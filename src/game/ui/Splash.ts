@@ -73,7 +73,6 @@ export class Splash {
       title: this.img('ORBITA', 4),
       sub: this.img('ÚLTIMA VIGÍLIA', 1),
       press: this.img('PRESSIONE QUALQUER TECLA', 1),
-      credit: this.img('TUDO DESENHADO COM CÓDIGO', 1),
     };
 
     parent.appendChild(this.root);
@@ -84,7 +83,7 @@ export class Splash {
     this.raf = requestAnimationFrame(this.frame);
   }
 
-  private texts: Record<'title' | 'sub' | 'press' | 'credit', { img: HTMLImageElement; w: number; h: number }>;
+  private texts: Record<'title' | 'sub' | 'press', { img: HTMLImageElement; w: number; h: number }>;
 
   private img(text: string, scale: number): { img: HTMLImageElement; w: number; h: number } {
     const t = pixelTextImage(text, scale);
@@ -287,7 +286,7 @@ export class Splash {
   }
 
   private titleBlock(g: CanvasRenderingContext2D, t: number): void {
-    const { title, sub, press, credit } = this.texts;
+    const { title, sub, press } = this.texts;
     if (!title.img.complete) return;
     const tx = 18;
     const ty = 28 + Math.round(Math.sin(t * 1.4) * 1.5);
@@ -302,7 +301,6 @@ export class Splash {
       g.fillRect(px - 4, 124, press.w + 8, press.h + 2);
       this.tinted(g, press.img, px, 125, C.creme);
     }
-    this.tinted(g, credit.img, W - credit.w - 4, H - credit.h - 2, C.lilas);
   }
 
   /** Desenha a máscara branca do texto numa cor (via canvas auxiliar). */
