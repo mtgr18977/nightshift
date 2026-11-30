@@ -24,6 +24,8 @@ export interface Settings {
   masterVolume: number;
   /** Volume dos efeitos (tiros, passos, inimigos, interface), 0 a 1. */
   sfxVolume: number;
+  /** Volume da música, 0 a 1. */
+  musicVolume: number;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   showFps: false,
   masterVolume: 0.8,
   sfxVolume: 1,
+  musicVolume: 0.6,
 };
 
 /** Limites dos controles da tela de ajustes. */
@@ -71,7 +74,7 @@ function sanitize(raw: Partial<Settings>): Settings {
   if (PIXEL_OPTIONS.some((o) => o.value === raw.pixelHeight)) s.pixelHeight = raw.pixelHeight!;
   if (CROSSHAIR_OPTIONS.some((o) => o.value === raw.crosshair)) s.crosshair = raw.crosshair!;
   if (typeof raw.showFps === 'boolean') s.showFps = raw.showFps;
-  for (const k of ['masterVolume', 'sfxVolume'] as const) {
+  for (const k of ['masterVolume', 'sfxVolume', 'musicVolume'] as const) {
     const v = raw[k];
     if (typeof v === 'number' && Number.isFinite(v)) s[k] = clamp(v, 0, 1);
   }
