@@ -9,6 +9,7 @@ import { LEVELS, levelById, type LevelDef } from './levels/levels';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
+import { sfx } from './audio/Sound';
 import { BossObjective, CoresObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
@@ -71,6 +72,8 @@ export class Match implements GameSystem {
   private visited = new Set<number>();
   private justUnlockedNightmare = false;
   private hudRaf = 0;
+  /** Último segundo da contagem que já bipou. */
+  private lastTick = 0;
   private lastFrame = performance.now();
   private readonly unsubscribers: (() => void)[] = [];
 
@@ -215,7 +218,10 @@ export class Match implements GameSystem {
         if (!this.combat) return;
         for (let i = 0; i < count; i++) this.spawnEnemy(kind, kind === 'wasp' ? 3 : 1, this.difficulty.enemyHp, i);
       },
-      banner: (text, seconds, sub) => this.hud.showBanner(text, seconds, sub),
+      banner: (text, seconds, sub) => {
+        this.hud.showBanner(text, seconds, sub);
+        sfx.play('objective');
+      },
       win: () => {
         this.waves.stop();
         this.win();
@@ -359,6 +365,7 @@ export class Match implements GameSystem {
     const left = o.count - this.hivesDestroyed;
     if (left > 0) {
       this.hud.showBanner('COLMEIA DESTRUÍDA', 2.5, `Faltam ${left}`);
+      sfx.play('objective');
     } else {
       this.waves.stop();
       this.win();
@@ -384,6 +391,7 @@ export class Match implements GameSystem {
       st.setReady(false);
       this.stationCooldown[i] = STATION_COOLDOWN;
       this.hud.showBanner(`+${Math.round(p.health - before)} DE VIDA`, 1.5);
+      sfx.play('heal');
     });
   }
 
@@ -415,6 +423,7 @@ export class Match implements GameSystem {
           ? ['Colmeias destruídas', `${this.hivesDestroyed} / ${o.count}`]
           : ['Ondas concluídas', `${st.wavesCleared} / ${this.waves.totalWaves}`];
       const victory = s === 'victory';
+      sfx.play(victory ? 'victory' : 'defeat');
       this.hud.setResult({
         victory,
         title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
@@ -439,6 +448,7 @@ export class Match implements GameSystem {
     switch (e.type) {
       case 'waveStart':
         this.game.setPhase('playing');
+        sfx.play('waveStart');
         this.hud.showBanner(
           `ONDA ${e.wave}`,
           2,
@@ -452,6 +462,7 @@ export class Match implements GameSystem {
           this.game.player.heal(this.difficulty.waveHeal);
           this.combat?.refillAmmo(WAVE_CLEAR_AMMO);
           const healed = Math.round(this.game.player.health - before);
+          sfx.play('waveClear');
           this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida · munição reposta` : 'Munição reposta');
           this.game.setPhase('waveBreak');
         }
@@ -483,6 +494,10 @@ export class Match implements GameSystem {
     this.lastFrame = now;
     const w = this.combat?.weapon;
     const breakLeft = this.waves.inBreak ? this.waves.breakRemaining : null;
+    // Bipe nos 3 últimos segundos da contagem entre ondas.
+    const sec = this.game.state === 'waveBreak' && breakLeft !== null ? Math.ceil(breakLeft) : 0;
+    if (sec !== this.lastTick && sec > 0 && sec <= 3) sfx.play('tick');
+    this.lastTick = sec;
     const remaining = this.waves.remaining;
     this.hud.update(
       {

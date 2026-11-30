@@ -9,6 +9,7 @@ import {
   type Settings,
 } from '../settings/settings';
 import { pixelEl, setPixelText } from './pixelFont';
+import { sfx } from '../audio/Sound';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -33,6 +34,16 @@ export class SettingsScreen {
     this.root.setAttribute('aria-label', 'Ajustes');
     const panel = el('div', 'panel');
     panel.appendChild(pixelEl('h2', 'screen-title', 'AJUSTES', 4));
+
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    panel.appendChild(pixelEl('span', 'menu-label', 'SOM', 2));
+    const volRows = [
+      this.slider('Volume geral', LIMITS.volume, (s) => s.masterVolume, (v) => ({ masterVolume: v }), pct),
+      this.slider('Efeitos', LIMITS.volume, (s) => s.sfxVolume, (v) => ({ sfxVolume: v }), pct),
+    ];
+    // Ao soltar a barra, um som curto para ouvir o volume novo.
+    for (const r of volRows) r.querySelector('input')?.addEventListener('change', () => sfx.play('kill'));
+    panel.append(...volRows);
 
     panel.appendChild(pixelEl('span', 'menu-label', 'MOUSE', 2));
     panel.appendChild(

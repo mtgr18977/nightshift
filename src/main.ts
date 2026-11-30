@@ -3,6 +3,10 @@ import './styles/ui.css';
 import { Game } from './game/Game';
 import { Match } from './game/Match';
 import { attachCombat } from './game/combat/attach';
+import { sfx } from './game/audio/Sound';
+import { Scatter } from './game/weapons/Scatter';
+import { ArcLance } from './game/weapons/ArcLance';
+import { PlasmaMortar } from './game/weapons/PlasmaMortar';
 
 function hasWebGL(): boolean {
   try {
@@ -29,17 +33,37 @@ if (!hasWebGL()) {
 } else {
   try {
     const game = new Game(app);
+    // Áudio: o navegador só libera depois de um gesto (clique ou tecla).
+    sfx.setListener(game.camera);
+    const unlock = () => sfx.unlock();
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    // Clique em qualquer botão das telas.
+    document.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.('.ui-root .btn')) sfx.play('ui');
+    });
     // Os eventos do combate alimentam estatísticas e feedback do HUD.
     let match: Match | null = null;
     const combat = attachCombat(game, {
-      onShot: () => match?.recordShot(),
-      onHit: (_damage, killed, weak) => match?.recordHit(killed, weak),
+      onShot: () => {
+        match?.recordShot();
+        const w = combat.weapon;
+        sfx.play(w instanceof Scatter ? 'scatter' : w instanceof ArcLance ? 'arcRelease' : w instanceof PlasmaMortar ? 'mortarLaunch' : 'rifle');
+      },
+      onHit: (_damage, killed, weak) => {
+        match?.recordHit(killed, weak);
+        sfx.play(killed ? 'kill' : 'hit');
+      },
       onEnemyKilled: (enemy) => match?.recordKill(enemy),
+      onPlayerDamaged: (amount) => sfx.play('hurt', { gain: Math.min(1, 0.5 + amount / 40) }),
+      onReloadStart: () => sfx.play('reloadStart'),
+      onReloadEnd: () => sfx.play('reloadEnd'),
+      onWeaponSwitch: () => sfx.play('switch'),
     });
     match = new Match(app, game);
     match.setCombat(combat);
     // Acesso pelo console para depuração: window.game, window.combat, window.match, window.progress
-    Object.assign(window, { game, combat, match, progress: match.progress });
+    Object.assign(window, { game, combat, match, progress: match.progress, sfx });
   } catch (err) {
     console.error(err);
     showFatal(app, err instanceof Error ? err.message : String(err));
