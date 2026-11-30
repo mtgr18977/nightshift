@@ -307,7 +307,7 @@ export class Greenhouse implements LevelMap {
   }
 
   private buildCells(): void {
-    const bedTex = makePanelTexture({ base: PALETTE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 91, rivets: true });
+    const bedTex = makePanelTexture({ base: PALETTE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 91, pattern: 'brick' });
     this.textures.push(bedTex);
     const bedMat = this.mat(toon({ map: bedTex }));
     const soilMat = this.mat(toon({ color: PALETTE.berinjela }));

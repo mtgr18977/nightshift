@@ -13,13 +13,27 @@ export const CONFIG = {
     /** Layer da arma em primeira pessoa: desenhada numa segunda passada, por cima do cenário. */
     viewModelLayer: 1,
     /** Pixel art: altura interna aproximada da imagem (linhas). A tela é um múltiplo inteiro disto. */
-    pixelHeight: 270,
+    pixelHeight: 200,
     /** Força do dithering ordenado (0 = sem padrão xadrez). */
-    dither: 0.06,
+    dither: 0.0,
     /** Contorno escuro de 1 pixel nas silhuetas. */
     outline: true,
     /** Exposição antes de reduzir à paleta. */
     exposure: 1.05,
+    /** Saturação antes de reduzir à paleta (1 = igual). Acima de 1 puxa os pixels para as cores vivas. */
+    saturation: 1.25,
+    /** Neblina em faixas (0 = contínua). Cada faixa vira um degrau de cor, como nos FPS antigos. */
+    fogSteps: 4,
+    /** Mipmaps com filtro Nearest nas texturas: tira o "chuvisco" do piso ao longe sem borrar. */
+    textureMipmaps: true,
+    /** Arma com textura de bisel e luz mais contrastada. */
+    weaponBevel: true,
+    /** Inimigos viram em degraus (8 = de 45° em 45°, como sprites de 8 lados). 0 = giro suave. */
+    enemyYawSteps: 8,
+    /** Balanço da arma em degraus: quadros por segundo (0 = suave). */
+    swayFps: 12,
+    /** Contorno também nas quinas internas (onde a superfície muda de direção). */
+    creaseOutline: true,
   },
   camera: {
     fov: 75,

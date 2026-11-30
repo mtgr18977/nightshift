@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CONFIG } from '../config';
 
 /** Tipos de inimigo. A ordem é a de apresentação nas ondas. */
 export type EnemyKind = 'drone' | 'crawler' | 'wasp' | 'sentinel' | 'guardian' | 'hive' | 'specter' | 'prism' | 'heart';
@@ -250,8 +251,19 @@ export abstract class Enemy {
   /** Vira `obj` em Y suavemente para olhar na direção `dir`. */
   protected faceYaw(obj: THREE.Object3D, dir: THREE.Vector3, dt: number, rate = 6): void {
     const yaw = Math.atan2(-dir.x, -dir.z);
-    let dy = yaw - obj.rotation.y;
+    // O giro contínuo fica guardado; o que aparece é o giro em degraus
+    // (CONFIG.render.enemyYawSteps), para o inimigo ler como um sprite de 8 lados.
+    const cur: number = obj.userData.yaw ?? obj.rotation.y;
+    let dy = yaw - cur;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    obj.rotation.y += dy * Math.min(1, dt * rate);
+    const next = cur + dy * Math.min(1, dt * rate);
+    obj.userData.yaw = next;
+    const steps = CONFIG.render.enemyYawSteps;
+    if (steps > 0) {
+      const step = (Math.PI * 2) / steps;
+      obj.rotation.y = Math.round(next / step) * step;
+    } else {
+      obj.rotation.y = next;
+    }
   }
 }

@@ -246,7 +246,7 @@ export class Arena implements LevelMap {
     const { size, wallHeight: h, wallThickness: t } = CONFIG.arena;
     const half = size / 2;
     const tex = this.tex(
-      makePanelTexture({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 23, hazardStripe: true }),
+      makePanelTexture({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 23, hazardStripe: true, pattern: 'brick' }),
     );
     const mat = this.mat(toon({ map: tex, roughness: 0.6, metalness: 0.5 }));
     const stripAccent = this.mat(new THREE.MeshBasicMaterial({ color: C.accent }));
@@ -308,7 +308,7 @@ export class Arena implements LevelMap {
   private buildPillars(): void {
     const h = CONFIG.arena.wallHeight;
     const tex = this.tex(
-      makePanelTexture({ base: PALETTE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.4, seed: 37, rivets: true }),
+      makePanelTexture({ base: PALETTE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.4, seed: 37, pattern: 'pipes' }),
     );
     const mat = this.mat(toon({ map: tex, roughness: 0.45, metalness: 0.7 }));
     const trimMat = this.mat(toon({ color: C.shadow, roughness: 0.8, metalness: 0.4 }));
@@ -431,7 +431,7 @@ export class Arena implements LevelMap {
     const len = 2 * (HATCH_X + 1.5);
     const ceil = 2.7;
 
-    const floorTex = this.tex(makePanelTexture({ base: PALETTE.noite, line: PALETTE.berinjela, divisions: 2, grime: 0.8, seed: 61 }));
+    const floorTex = this.tex(makePanelTexture({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 2, grime: 0.8, seed: 61, pattern: 'grate' }));
     floorTex.repeat.set(len / 2, depth / 2);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(len, depth + 1), this.mat(toon({ map: floorTex })));
     this.geometries.add(floor.geometry);

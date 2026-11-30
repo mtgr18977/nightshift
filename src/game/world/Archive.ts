@@ -56,7 +56,7 @@ export class Archive extends MapBase {
     this.carve();
     this.maze = { cols: COLS, rows: ROWS, cell: CELL, originX: ox, originZ: oz, walls: this.walls };
 
-    const floorMat = this.toon({ map: this.panel({ base: ARCHIVE.grafite, line: PALETTE.noite, divisions: 2, grime: 0.6, seed: 41 }, 20, 20) });
+    const floorMat = this.toon({ map: this.panel({ base: ARCHIVE.grafite, line: PALETTE.noite, divisions: 2, grime: 0.6, seed: 41, pattern: 'tiles' }, 20, 20) });
     this.floor(floorMat);
     const roomMat = this.toon({ color: ARCHIVE.grafite });
     this.outerWalls(roomMat, 5);

@@ -6,6 +6,7 @@ import type { LevelMap } from './world/LevelMap';
 import { Player } from './player/Player';
 import { SIMULATING, type GameState } from './GameState';
 import { PixelPipeline } from './render/PixelPipeline';
+import { installFogBands } from './render/fogBands';
 import { PerfOverlay } from './render/PerfOverlay';
 import { disposeToonGradient } from './render/materials';
 
@@ -55,6 +56,7 @@ export class Game {
   private disposed = false;
 
   constructor(container: HTMLElement) {
+    installFogBands();
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
