@@ -7,6 +7,10 @@ export const CONFIG = {
     /** dt máximo por quadro (s). Evita saltos ao voltar de uma aba inativa. */
     maxDelta: 0.05,
   },
+  render: {
+    /** Layer da arma em primeira pessoa: desenhada numa segunda passada, por cima do cenário. */
+    viewModelLayer: 1,
+  },
   camera: {
     fov: 75,
     near: 0.05,

@@ -2,6 +2,7 @@ import './styles/global.css';
 import './styles/ui.css';
 import { Game } from './game/Game';
 import { Match } from './game/Match';
+import { attachCombat } from './game/combat/attach';
 
 function hasWebGL(): boolean {
   try {
@@ -28,9 +29,17 @@ if (!hasWebGL()) {
 } else {
   try {
     const game = new Game(app);
-    const match = new Match(app, game);
-    // Acesso pelo console para depuração: window.game, window.match
-    Object.assign(window, { game, match });
+    // Os eventos do combate alimentam estatísticas e feedback do HUD.
+    let match: Match | null = null;
+    const combat = attachCombat(game, {
+      onShot: () => match?.recordShot(),
+      onHit: (_damage, killed) => match?.recordHit(killed),
+      onDroneKilled: () => match?.recordKill(),
+    });
+    match = new Match(app, game);
+    match.setCombat(combat);
+    // Acesso pelo console para depuração: window.game, window.combat, window.match
+    Object.assign(window, { game, combat, match });
   } catch (err) {
     console.error(err);
     showFatal(app, err instanceof Error ? err.message : String(err));

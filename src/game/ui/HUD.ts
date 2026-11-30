@@ -191,7 +191,7 @@ export class HUD {
   private controlsTable(): HTMLTableElement {
     const t = el('table', 'controls');
     const rows: [string, string][] = [
-      ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar'],
+      ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar (segure para rajada)'],
       ['R', 'Recarregar'], ['Shift', 'Correr'], ['Espaço', 'Pular'], ['Esc', 'Pausar'],
     ];
     for (const [k, v] of rows) {
