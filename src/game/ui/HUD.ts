@@ -2,6 +2,9 @@ import type { MazeInfo } from '../world/LevelMap';
 import type { GameState } from '../GameState';
 import { pixelEl, setPixelText } from './pixelFont';
 import { SettingsScreen } from './SettingsScreen';
+import { MainMenu, type MenuModel } from './MainMenu';
+
+export type { MenuModel } from './MainMenu';
 import { SETTINGS, onSettingsChange } from '../settings/settings';
 
 export interface HUDData {
@@ -43,25 +46,17 @@ export interface MinimapData {
 
 export interface ScreenActions {
   onStart: () => void;
+  onContinue: () => void;
   onResume: () => void;
   onRestart: () => void;
   onMenu: () => void;
+  onSaveAndQuit: () => void;
   onNext: () => void;
   onSelectLevel: (id: string) => void;
   onSelectDifficulty: (id: string) => void;
   onSelectPace: (id: string) => void;
-}
-
-/** O que o menu mostra: fases e dificuldades, com o que está bloqueado. */
-export interface MenuModel {
-  lead: string;
-  levels: { id: string; label: string; locked: boolean; cleared: boolean }[];
-  selectedLevel: string;
-  difficulties: { id: string; label: string; hint: string; locked: boolean; lockHint?: string }[];
-  selectedDifficulty: string;
-  /** Ritmo: Padrão ou Rápido (independente da dificuldade). */
-  paces: { id: string; label: string; hint: string }[];
-  selectedPace: string;
+  onSelectSlot: (slot: number) => void;
+  onEraseSlot: (slot: number) => void;
 }
 
 /** O que a tela de resultado mostra. */
@@ -70,6 +65,8 @@ export interface ResultModel {
   title: string;
   rows: [string, string][];
   hasNext: boolean;
+  /** Há jogo salvo para tentar de novo dali (na derrota). */
+  canContinue?: boolean;
   /** Aviso extra (ex.: "Pesadelo desbloqueado"). */
   note?: string;
 }
@@ -149,6 +146,7 @@ export class HUD {
   private readonly damage: HTMLDivElement;
   private readonly hitmarker: SVGGElement;
   private readonly menu: HTMLDivElement;
+  private readonly mainMenu: MainMenu;
   private readonly pause: HTMLDivElement;
   private readonly settings: SettingsScreen;
   private readonly offSettings: () => void;
@@ -157,12 +155,7 @@ export class HUD {
   private readonly resultStats: HTMLTableSectionElement;
   private readonly resultNote: HTMLParagraphElement;
   private readonly nextBtn: HTMLButtonElement;
-  private readonly menuLead: HTMLParagraphElement;
-  private readonly levelRow: HTMLDivElement;
-  private readonly diffRow: HTMLDivElement;
-  private readonly diffHint: HTMLParagraphElement;
-  private readonly paceRow: HTMLDivElement;
-  private readonly paceHint: HTMLParagraphElement;
+  private readonly continueBtn: HTMLButtonElement;
   private readonly countdown: HTMLDivElement;
   private readonly countdownNum: HTMLSpanElement;
   private lastCountdown = -1;
@@ -173,14 +166,12 @@ export class HUD {
   private readonly minimap: HTMLCanvasElement;
   private readonly minimapCtx: CanvasRenderingContext2D | null;
   private minimapTime = 0;
-  private actions: ScreenActions;
   private bannerTimer = 0;
   private hitTimer = 0;
   private damageLevel = 0;
   private last: Partial<HUDData> = {};
 
   constructor(parent: HTMLElement, actions: ScreenActions) {
-    this.actions = actions;
     this.root = el('div', 'ui-root');
 
     // ---------- HUD em jogo ----------
@@ -254,31 +245,20 @@ export class HUD {
     this.hud.appendChild(this.damage);
     this.root.appendChild(this.hud);
 
-    // ---------- Menu inicial ----------
-    this.menu = el('div', 'screen');
-    const mPanel = el('div', 'panel');
-    mPanel.append(pixelEl('h1', 'title', 'ORBITA', 9), pixelEl('p', 'subtitle', 'Última Vigília', 2));
-    mPanel.appendChild(pixelEl('span', 'menu-label', 'FASE', 2));
-    this.levelRow = el('div', 'choice-row');
-    mPanel.appendChild(this.levelRow);
-    this.menuLead = el('p', 'lead');
-    mPanel.appendChild(this.menuLead);
-    mPanel.appendChild(pixelEl('span', 'menu-label', 'DIFICULDADE', 2));
-    this.diffRow = el('div', 'choice-row choice-row-4');
-    mPanel.appendChild(this.diffRow);
-    this.diffHint = el('p', 'hint');
-    mPanel.appendChild(this.diffHint);
-    mPanel.appendChild(pixelEl('span', 'menu-label', 'RITMO', 2));
-    this.paceRow = el('div', 'choice-row choice-row-2');
-    mPanel.appendChild(this.paceRow);
-    this.paceHint = el('p', 'hint');
-    mPanel.appendChild(this.paceHint);
-    mPanel.appendChild(this.controlsTable());
-    mPanel.appendChild(button('Iniciar', () => actions.onStart(), true));
-    mPanel.appendChild(button('Ajustes', () => this.openSettings(this.menu)));
-    mPanel.appendChild(el('p', 'hint', 'Clique em Iniciar para capturar o mouse. Esc libera o cursor e pausa.'));
-    this.menu.appendChild(mPanel);
+    // ---------- Menu inicial (em etapas, ver MainMenu) ----------
+    this.mainMenu = new MainMenu({
+      onStart: () => actions.onStart(),
+      onContinue: () => actions.onContinue(),
+      onSelectLevel: (id) => actions.onSelectLevel(id),
+      onSelectDifficulty: (id) => actions.onSelectDifficulty(id),
+      onSelectPace: (id) => actions.onSelectPace(id),
+      onSelectSlot: (slot) => actions.onSelectSlot(slot),
+      onEraseSlot: (slot) => actions.onEraseSlot(slot),
+      onSettings: () => this.openSettings(this.menu),
+    });
+    this.menu = this.mainMenu.root;
     this.root.appendChild(this.menu);
+    window.addEventListener('keydown', this.onMenuKey);
 
     // ---------- Pausa ----------
     this.pause = el('div', 'screen screen-dim');
@@ -286,9 +266,9 @@ export class HUD {
     pPanel.append(pixelEl('h2', 'screen-title', 'PAUSADO', 4));
     pPanel.appendChild(button('Retomar', () => actions.onResume(), true));
     pPanel.appendChild(button('Ajustes', () => this.openSettings(this.pause)));
-    pPanel.appendChild(button('Reiniciar', () => actions.onRestart()));
-    pPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
-    pPanel.appendChild(el('p', 'hint', 'Enter ou clique em Retomar para voltar ao jogo e prender o cursor.'));
+    pPanel.appendChild(button('Reiniciar fase', () => actions.onRestart()));
+    pPanel.appendChild(button('Salvar e sair', () => actions.onSaveAndQuit()));
+    pPanel.appendChild(el('p', 'hint', 'Enter ou clique em Retomar para voltar ao jogo. Salvar e sair guarda vida, munição e objetivos; a onda em andamento recomeça.'));
     this.pause.appendChild(pPanel);
     this.root.appendChild(this.pause);
 
@@ -305,6 +285,8 @@ export class HUD {
     rPanel.appendChild(this.resultNote);
     this.nextBtn = button('Próxima fase', () => actions.onNext(), true);
     rPanel.appendChild(this.nextBtn);
+    this.continueBtn = button('Voltar ao ponto salvo', () => actions.onContinue(), true);
+    rPanel.appendChild(this.continueBtn);
     rPanel.appendChild(button('Jogar novamente', () => actions.onRestart()));
     rPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
     this.result.appendChild(rPanel);
@@ -323,62 +305,20 @@ export class HUD {
     this.setState('menu');
   }
 
-  private controlsTable(): HTMLTableElement {
-    const t = el('table', 'controls');
-    const rows: [string, string][] = [
-      ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar (segure; no lança-arco, segure e solte)'],
-      ['1 2 3 4', 'Rifle, Espalhador, Lança-arco, Morteiro'], ['Roda / Q', 'Próxima arma / arma anterior'],
-      ['R', 'Recarregar'], ['Shift', 'Correr'], ['Espaço', 'Pular (no Rápido, segure para pular em sequência)'], ['Esc', 'Pausar'],
-    ];
-    for (const [k, v] of rows) {
-      const tr = el('tr');
-      const td1 = el('td');
-      td1.appendChild(el('kbd', undefined, k));
-      tr.append(td1, el('td', undefined, v));
-      t.appendChild(tr);
-    }
-    return t;
-  }
+  /** Esc no menu sobe uma etapa (os ajustes cuidam do próprio Esc). */
+  private onMenuKey = (e: KeyboardEvent): void => {
+    if (e.code !== 'Escape' || this.root.dataset.state !== 'menu' || this.settings.isOpen) return;
+    if (this.mainMenu.back()) e.preventDefault();
+  };
 
-  /** Redesenha as escolhas do menu (fase e dificuldade). */
+  /** Redesenha o menu (fases, dificuldades, ritmo, perfis, jogo salvo). */
   setMenu(m: MenuModel): void {
-    this.menuLead.textContent = m.lead;
-    this.levelRow.replaceChildren(
-      ...m.levels.map((l) =>
-        this.choice(l.label, l.id === m.selectedLevel, l.locked, () => this.actions.onSelectLevel(l.id), l.cleared),
-      ),
-    );
-    this.diffRow.replaceChildren(
-      ...m.difficulties.map((d) => this.choice(d.label, d.id === m.selectedDifficulty, d.locked, () => this.actions.onSelectDifficulty(d.id))),
-    );
-    const sel = m.difficulties.find((d) => d.id === m.selectedDifficulty);
-    const locked = m.difficulties.find((d) => d.locked);
-    this.diffHint.textContent = [sel?.hint, locked?.lockHint].filter(Boolean).join(" - ");
-    this.paceRow.replaceChildren(
-      ...m.paces.map((p) => {
-        const b = this.choice(p.label, p.id === m.selectedPace, false, () => this.actions.onSelectPace(p.id));
-        if (p.id === 'rapido') b.classList.add('fast');
-        return b;
-      }),
-    );
-    this.paceHint.textContent = m.paces.find((p) => p.id === m.selectedPace)?.hint ?? '';
+    this.mainMenu.setModel(m);
   }
 
-  private choice(label: string, selected: boolean, locked: boolean, onPick: () => void, cleared = false): HTMLButtonElement {
-    const b = el('button', 'btn choice');
-    b.type = 'button';
-    b.appendChild(pixelEl('span', 'btn-label', label, 2));
-    b.setAttribute('aria-label', locked ? `${label} (bloqueado)` : cleared ? `${label} (vencida)` : label);
-    b.classList.toggle('cleared', cleared);
-    b.disabled = locked;
-    b.classList.toggle('selected', selected);
-    b.classList.toggle('locked', locked);
-    b.setAttribute('aria-pressed', String(selected));
-    b.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (!locked) onPick();
-    });
-    return b;
+  /** Foco no botão principal do menu (depois da splash). */
+  focusMenu(): void {
+    this.mainMenu.focusPrimary();
   }
 
   /** Preenche a tela de resultado (chamar antes de setState('victory'|'defeat')). */
@@ -386,6 +326,7 @@ export class HUD {
     setPixelText(this.resultTitle, r.title, 4);
     this.resultTitle.classList.toggle('danger', !r.victory);
     this.nextBtn.style.display = r.hasNext ? '' : 'none';
+    this.continueBtn.style.display = !r.victory && r.canContinue ? '' : 'none';
     this.resultNote.textContent = r.note ?? '';
     this.resultNote.style.display = r.note ? '' : 'none';
     this.resultStats.replaceChildren();
@@ -411,6 +352,7 @@ export class HUD {
 
   setState(state: GameState): void {
     if (state !== 'menu' && state !== 'paused') this.settings.close();
+    if (state === 'menu' && this.root.dataset.state !== 'menu') this.mainMenu.reset();
     const show = (e: HTMLElement, on: boolean) => e.classList.toggle('visible', on);
     show(this.menu, state === 'menu');
     show(this.pause, state === 'paused');
@@ -583,6 +525,7 @@ export class HUD {
   }
 
   dispose(): void {
+    window.removeEventListener('keydown', this.onMenuKey);
     this.settings.dispose();
     this.offSettings();
     this.root.remove();
