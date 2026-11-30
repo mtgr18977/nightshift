@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from './random';
 import { PALETTE } from '../render/palette';
+import { CONFIG } from '../config';
 
 /**
  * Texturas geradas em canvas, em tempo de execução. Nenhuma imagem externa.
@@ -9,6 +10,56 @@ import { PALETTE } from '../render/palette';
 
 function hex(c: number): string {
   return '#' + c.toString(16).padStart(6, '0');
+}
+
+const COOL = new THREE.Color(PALETTE.violeta);
+const WARM = new THREE.Color(PALETTE.pessego);
+
+/**
+ * Tom mais claro ou mais escuro "à mão": como um pixel artist faz, a sombra
+ * puxa para o violeta e o realce para o pêssego, em vez de só escurecer ou
+ * clarear a mesma cor (que fica cinzenta e com cara de filtro).
+ */
+export function hueShift(base: THREE.Color, k: number): THREE.Color {
+  const c = base.clone().multiplyScalar(k);
+  if (k < 1) c.lerp(COOL.clone().multiplyScalar(k * 0.6), Math.min(0.35, (1 - k) * 1.2));
+  else if (k > 1) c.lerp(WARM.clone().multiplyScalar(Math.min(1, c.getHSL({ h: 0, s: 0, l: 0 }).l * 2.2)), Math.min(0.18, (k - 1) * 0.45));
+  return c;
+}
+
+/**
+ * Textura de "bisel" para peças pequenas (arma, inimigos): borda clara de 1
+ * pixel em cima e à esquerda, escura embaixo e à direita, e alguns riscos.
+ * Numa caixa, cada face recebe a textura inteira: a peça ganha relevo de
+ * pixel art sem precisar de mais polígonos.
+ */
+export function makeBevelTexture(base: number, seed = 1, size = 10): THREE.CanvasTexture {
+  const rng = createRng(seed);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D indisponível');
+  const c = new THREE.Color(base);
+  const fill = (k: number, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = '#' + hueShift(c, k).getHexString();
+    ctx.fillRect(x, y, w, h);
+  };
+  fill(1, 0, 0, size, size);
+  fill(1.7, 0, 0, size, 1);
+  fill(1.4, 0, 0, 1, size);
+  fill(0.45, 0, size - 1, size, 1);
+  fill(0.6, size - 1, 0, 1, size);
+  for (let i = 0; i < 2; i++) {
+    const x = 2 + Math.floor(rng() * (size - 5));
+    const y = 2 + Math.floor(rng() * (size - 4));
+    fill(0.78, x, y, 2, 1);
+    fill(1.2, x, y + 1, 2, 1);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
 }
 
 export interface PanelTextureOptions {
@@ -39,7 +90,7 @@ export function makePanelTexture(opts: PanelTextureOptions, size = 32): THREE.Ca
   ctx.imageSmoothingEnabled = false;
 
   const base = new THREE.Color(opts.base);
-  const shade = (k: number) => '#' + base.clone().multiplyScalar(k).getHexString();
+  const shade = (k: number) => '#' + hueShift(base, k).getHexString();
   const px = (x: number, y: number, c: string) => {
     ctx.fillStyle = c;
     ctx.fillRect(x, y, 1, 1);
@@ -110,7 +161,8 @@ export function makePanelTexture(opts: PanelTextureOptions, size = 32): THREE.Ca
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
+  const mip = CONFIG.render.textureMipmaps;
+  tex.minFilter = mip ? THREE.NearestMipmapNearestFilter : THREE.NearestFilter;
+  tex.generateMipmaps = mip;
   return tex;
 }

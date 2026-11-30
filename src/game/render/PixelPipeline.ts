@@ -34,7 +34,7 @@ export class PixelPipeline {
     const palette = PALETTE_LIST.map(
       (hex) => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255),
     );
-    const { dither, outline, exposure } = CONFIG.render;
+    const { dither, outline, exposure, saturation } = CONFIG.render;
 
     this.material = new THREE.ShaderMaterial({
       depthTest: false,
@@ -51,6 +51,7 @@ export class PixelPipeline {
         uDither: { value: dither },
         uOutline: { value: outline ? 1 : 0 },
         uExposure: { value: exposure },
+        uSaturation: { value: saturation },
         uPalette: { value: palette },
       },
       vertexShader: /* glsl */ `
@@ -68,6 +69,7 @@ export class PixelPipeline {
         uniform float uDither;
         uniform float uOutline;
         uniform float uExposure;
+        uniform float uSaturation;
         uniform vec3 uPalette[${palette.length}];
 
         float linDepth(sampler2D t, vec2 uv) {
@@ -105,6 +107,8 @@ export class PixelPipeline {
 
           // Linear HDR -> 0..1 -> sRGB aproximado.
           col = pow(aces(col * uExposure), vec3(1.0 / 2.2));
+          float l0 = dot(col, vec3(0.299, 0.587, 0.114));
+          col = clamp(mix(vec3(l0), col, uSaturation), 0.0, 1.0);
           col += (bayer4(cell) - 0.5) * uDither;
 
           const vec3 lum = vec3(0.299, 0.587, 0.114);

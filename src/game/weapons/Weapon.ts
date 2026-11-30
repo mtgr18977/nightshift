@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { VIEWMODEL_LAYER } from '../combat/config';
 import { toon, type ToonParams } from '../render/materials';
 import { PALETTE } from '../render/palette';
+import { CONFIG } from '../config';
+import { makeBevelTexture } from '../world/textures';
 
 /** Estado do gatilho neste quadro. */
 export interface Trigger {
@@ -85,6 +87,7 @@ export abstract class Weapon {
   draw = 0;
 
   private mats: THREE.Material[] = [];
+  private textures: THREE.Texture[] = [];
   private geos: THREE.BufferGeometry[] = [];
   private lastCamPos = new THREE.Vector3();
   private bob = 0;
@@ -189,6 +192,7 @@ export abstract class Weapon {
     this.view.removeFromParent();
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
+    for (const t of this.textures) t.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -233,8 +237,8 @@ export abstract class Weapon {
     this.view.name = name;
     // A arma vive num layer próprio (ver PixelPipeline) com luzes próprias,
     // para ter a mesma leitura em qualquer canto da arena.
-    const hemi = new THREE.HemisphereLight(PALETTE.lavanda, PALETTE.berinjela, 1.6);
-    const key = new THREE.DirectionalLight(PALETTE.creme, 1.8);
+    const hemi = new THREE.HemisphereLight(PALETTE.lavanda, PALETTE.berinjela, CONFIG.render.weaponBevel ? 1.3 : 1.6);
+    const key = new THREE.DirectionalLight(PALETTE.creme, CONFIG.render.weaponBevel ? 2.2 : 1.8);
     key.position.set(0.6, 1, 0.4);
     key.target.position.set(0, 0, -1);
     this.view.add(hemi, key, key.target);
@@ -278,6 +282,12 @@ export abstract class Weapon {
   }
 
   protected mat(params: ToonParams): THREE.MeshToonMaterial {
+    // Peças sem brilho próprio ganham a textura de bisel (relevo de 1 pixel).
+    if (CONFIG.render.weaponBevel && !params.map && !params.emissive && params.color !== undefined) {
+      const t = makeBevelTexture(new THREE.Color(params.color).getHex(), this.mats.length + 3);
+      this.textures.push(t);
+      params = { ...params, map: t };
+    }
     const m = toon(params);
     this.mats.push(m);
     return m;
