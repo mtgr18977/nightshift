@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLORS, DRONE, EFFECTS, MORTAR } from './config';
+import { COLORS, DRONE, EFFECTS, MORTAR, PRISM } from './config';
 import { PALETTE } from '../render/palette';
 import { Arsenal } from '../weapons/Arsenal';
 import { Grenades } from '../weapons/Grenades';
@@ -11,6 +11,7 @@ import { Wasp, Swarm } from '../enemies/Wasp';
 import { Sentinel } from '../enemies/Sentinel';
 import { Guardian } from '../enemies/Guardian';
 import { Specter } from '../enemies/Specter';
+import { Prism } from '../enemies/Prism';
 import { Hive } from '../enemies/Hive';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
@@ -195,6 +196,9 @@ export class Combat {
           p.y = 0;
           e = new Hive(this.scene, p, hpMultiplier);
           break;
+        case 'prism':
+          e = new Prism(this.scene, p, hpMultiplier);
+          break;
         case 'specter':
           e = new Specter(this.scene, p, hpMultiplier);
           break;
@@ -355,6 +359,7 @@ export class Combat {
     let total = 0;
     let anyKill = false;
     let anyWeak = false;
+    let reflected = false;
     const dir = new THREE.Vector3();
     for (let p = 0; p < shot.pellets; p++) {
       // Ponto aleatório num disco: espalha por igual no cone.
@@ -380,6 +385,14 @@ export class Combat {
         const enemy = h.object.userData.enemy as Enemy | undefined;
         if (!enemy || !enemy.alive || struck.has(enemy)) continue;
         struck.add(enemy);
+        if (enemy.reflectsShots()) {
+          // Prisma fechado: sem dano; um projétil volta (só um por disparo, mesmo com chumbo).
+          if (!reflected) this.reflectShot(enemy, h.point);
+          reflected = true;
+          endDist = h.distance;
+          stoppedByEnemy = true;
+          break;
+        }
         const zone = (h.object.userData.zone as number | undefined) ?? 1;
         const dmg = shot.damage * falloff(shot, h.distance);
         const killed = enemy.takeDamage(dmg, zone);
@@ -469,6 +482,15 @@ export class Combat {
       if (killed) this.kill(e, true);
     }
     if (total > 0) this.events.onHit?.(total, anyKill, false);
+  }
+
+  /** Tiro em inimigo que reflete (Prisma fechado): sem dano, volta um projétil contra o jogador. */
+  private reflectShot(enemy: Enemy, point: THREE.Vector3): void {
+    enemy.onShotReflected();
+    const back = tmpC.copy(this.ctx.playerEye).sub(point).normalize();
+    this.effects.sparksAt(point, back, PALETTE.rosa, 6, 5);
+    this.effects.impactFlash(point, PALETTE.creme, 0.14);
+    this.fireProjectile(point.clone().addScaledVector(back, 0.4), back.clone(), PRISM.reflectDamage);
   }
 
   /** Tira o inimigo do jogo: explosão, efeito de morte próprio e evento de abate. */

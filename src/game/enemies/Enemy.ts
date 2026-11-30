@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Tipos de inimigo. A ordem é a de apresentação nas ondas. */
-export type EnemyKind = 'drone' | 'crawler' | 'wasp' | 'sentinel' | 'guardian' | 'hive' | 'specter';
+export type EnemyKind = 'drone' | 'crawler' | 'wasp' | 'sentinel' | 'guardian' | 'hive' | 'specter' | 'prism';
 
 /** O que um inimigo pode ver e fazer no mundo. O Combat monta isto. */
 export interface EnemyContext {
@@ -116,6 +116,17 @@ export abstract class Enemy {
    * para todos antes dos updates do quadro, para ninguém ver o efeito atrasado.
    */
   applyAura(_others: readonly Enemy[]): void {}
+
+  /**
+   * Se true, o tiro que acertar não causa dano e volta contra o jogador
+   * (o Prisma fechado). O Combat chama isto antes de aplicar o dano.
+   */
+  reflectsShots(): boolean {
+    return false;
+  }
+
+  /** Avisado quando um tiro foi devolvido (só visual; o Combat cuida do tiro de volta). */
+  onShotReflected(): void {}
 
   /** Chamado uma vez quando morre (antes do dispose). */
   onDeath(_ctx: EnemyContext, _byPlayer: boolean): void {}

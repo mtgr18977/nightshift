@@ -186,6 +186,25 @@ export const SPECTER = {
   recover: 1,
 } as const;
 
+/** Prisma: torre flutuante. Fechado, devolve os tiros; abre para disparar e fica exposto. */
+export const PRISM = {
+  maxHp: 120,
+  radius: 0.6,
+  hover: 2.2,
+  speed: 1.5,
+  preferredRange: 11,
+  /** Tempo fechado (s): mínimo e máximo. */
+  closedTime: [2.6, 3.6],
+  /** Abrindo (aviso), aberto e fechando (s). */
+  opening: 0.45,
+  openTime: 1.6,
+  closing: 0.3,
+  shots: 3,
+  projectileDamage: 7,
+  /** Dano do tiro do jogador devolvido quando está fechado. */
+  reflectDamage: 4,
+} as const;
+
 /** Colmeia da Estufa: alvo parado que solta vespas. */
 export const HIVE = {
   maxHp: 300,
