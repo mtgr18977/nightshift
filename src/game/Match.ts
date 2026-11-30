@@ -9,17 +9,29 @@ import { LEVELS, levelById, type LevelDef } from './levels/levels';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress } from './levels/progress';
 
-/** O que o Match precisa do sistema de combate (rifle + inimigos). */
+/** O que o Match precisa do sistema de combate (armas + inimigos). */
 export interface CombatPort {
   spawnGroup(kind: EnemyKind, position: THREE.Vector3, count: number, hpMultiplier: number): WaveEnemy[];
-  readonly rifle: {
+  /** Arma em mãos. */
+  readonly weapon: {
+    readonly label: string;
     readonly ammo: number;
     readonly reserve: number;
     readonly magSize: number;
     readonly reloading: boolean;
     readonly reloadProgress: number;
+    readonly charge: number;
   };
+  readonly arsenal: {
+    /** Arma escolhida (0..), já contando uma troca em andamento. */
+    readonly selected: number;
+    readonly weapons: readonly { readonly label: string; readonly ammo: number }[];
+  };
+  refillAmmo(fraction: number): void;
 }
+
+/** Fração da reserva de cada arma devolvida ao fim de uma onda. */
+const WAVE_CLEAR_AMMO = 0.4;
 
 /** Distância mínima (m) entre o jogador e o ponto onde um inimigo nasce. */
 const MIN_SPAWN_DISTANCE = 12;
@@ -342,8 +354,9 @@ export class Match implements GameSystem {
         if (this.waves.looping || e.wave < this.waves.totalWaves) {
           const before = this.game.player.health;
           this.game.player.heal(this.difficulty.waveHeal);
+          this.combat?.refillAmmo(WAVE_CLEAR_AMMO);
           const healed = Math.round(this.game.player.health - before);
-          this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida` : undefined);
+          this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida · munição reposta` : 'Munição reposta');
           this.game.setPhase('waveBreak');
         }
         break;
@@ -372,18 +385,22 @@ export class Match implements GameSystem {
     this.hudRaf = requestAnimationFrame(this.tickHud);
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
-    const rifle = this.combat?.rifle;
+    const w = this.combat?.weapon;
     const breakLeft = this.waves.inBreak ? this.waves.breakRemaining : null;
     const remaining = this.waves.remaining;
     this.hud.update(
       {
         health: this.game.player.health,
         maxHealth: this.game.player.maxHealth,
-        ammo: rifle?.ammo ?? 0,
-        magazine: rifle?.magSize ?? 0,
-        reserve: rifle?.reserve ?? 0,
-        reloading: rifle?.reloading ?? false,
-        reloadProgress: rifle?.reloadProgress ?? 0,
+        weaponName: w?.label ?? '',
+        weaponSlot: this.combat?.arsenal.selected ?? 0,
+        weaponCount: this.combat?.arsenal.weapons.length ?? 1,
+        charge: w?.charge ?? 0,
+        ammo: w?.ammo ?? 0,
+        magazine: w?.magSize ?? 0,
+        reserve: Math.floor(w?.reserve ?? 0),
+        reloading: w?.reloading ?? false,
+        reloadProgress: w?.reloadProgress ?? 0,
         objective: this.objectiveText(),
         detail:
           this.level.objective.kind === 'hives'

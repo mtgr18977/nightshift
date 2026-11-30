@@ -14,6 +14,59 @@ export const RIFLE = {
   spread: 0.0035, // radianos
 } as const;
 
+/** Espalhador: espingarda de energia de curta distância. */
+export const SCATTER = {
+  pellets: 8,
+  damage: 13, // por bolinha (8 × 13 = 104 de perto: derruba um drone)
+  fireRate: 1.3,
+  magSize: 6,
+  reserveMax: 30,
+  reserveRechargePerSec: 0.6,
+  /** Recarga um cartucho por vez; atirar interrompe. */
+  shellTime: 0.42,
+  range: 40,
+  spread: 0.075, // radianos, cone das bolinhas
+  /** Dano cheio até falloffStart, cai até falloffMin no falloffEnd. */
+  falloffStart: 6,
+  falloffEnd: 18,
+  falloffMin: 0.3,
+} as const;
+
+/** Lança-arco: segura para carregar, solta um raio que atravessa inimigos. */
+export const ARC = {
+  damage: 150,
+  chargeTime: 0.7,
+  /** Quantos inimigos o raio atravessa antes de parar. */
+  pierce: 4,
+  fireRate: 1.1,
+  magSize: 4,
+  reserveMax: 16,
+  reserveRechargePerSec: 0.25,
+  reloadTime: 2,
+  range: 160,
+} as const;
+
+/** Morteiro de plasma: granada em arco que explode no impacto. */
+export const MORTAR = {
+  damage: 90, // no centro
+  minDamage: 20, // na borda do raio
+  radius: 3.5,
+  /** Fração do dano que o próprio jogador leva se estiver no raio. */
+  selfDamage: 0.35,
+  speed: 21,
+  gravity: 14,
+  fuse: 3,
+  fireRate: 1.1,
+  magSize: 3,
+  reserveMax: 12,
+  reserveRechargePerSec: 0.2,
+  reloadTime: 1.9,
+  maxGrenades: 8,
+} as const;
+
+/** Troca de arma: abaixar a atual + subir a nova (s). */
+export const SWITCH_TIME = 0.26;
+
 export const DRONE = {
   maxHp: 100,
   radius: 0.55,
@@ -118,7 +171,7 @@ export const HIVE = {
 
 export const EFFECTS = {
   maxSparks: 220,
-  maxTracers: 10,
+  maxTracers: 28,
   maxFlashes: 24,
   maxProjectiles: 40,
   maxDebris: 160,

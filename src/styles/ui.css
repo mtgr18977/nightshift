@@ -41,6 +41,13 @@
 .reload { display: none; flex-direction: column; gap: 4px; margin-top: 6px; }
 .reload .hud-label { color: var(--ui-warning); }
 .reload .bar-fill { background: var(--ui-warning); transition: none; }
+.charge { display: none; flex-direction: column; gap: 4px; margin-top: 6px; }
+.charge .hud-label { color: #1fc9b8; }
+.charge .bar-fill { background: #1fc9b8; transition: none; }
+.charge .bar-fill.full { background: var(--ui-text); }
+.weapon-slots { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 6px; }
+.weapon-slots .slot { display: flex; padding: 3px 5px; border: 2px solid var(--ui-line); color: var(--ui-muted); }
+.weapon-slots .slot.active { border-color: var(--ui-player); color: var(--ui-ink); background: var(--ui-player); }
 
 .hud-wave { top: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .wave-num { font-size: 18px; font-weight: 700; letter-spacing: 0.15em; color: var(--ui-player); }
