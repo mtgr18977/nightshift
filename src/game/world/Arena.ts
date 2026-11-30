@@ -4,8 +4,14 @@ import { createRng, range } from './random';
 import { makePanelTexture } from './textures';
 import { toon } from '../render/materials';
 import { PALETTE } from '../render/palette';
+import type { LevelMap } from './LevelMap';
+import { HealthStation } from './HealthStation';
 
 const C = CONFIG.colors;
+/** Escotilhas da parede norte: centro em x = ±HATCH_X, largura e altura (m). */
+const HATCH_X = 12;
+const HATCH_W = 1.6;
+const HATCH_H = 2.5;
 
 /**
  * Arena procedural: piso, paredes, pilares, coberturas, caixas técnicas,
@@ -15,7 +21,7 @@ const C = CONFIG.colors;
  *  - `colliders`: caixas alinhadas aos eixos (Box3) para o jogador e os drones.
  *  - `colliderMeshes`: meshes sólidos para raycast (tiro, linha de visão), inclui o piso.
  */
-export class Arena {
+export class Arena implements LevelMap {
   readonly group = new THREE.Group();
   readonly colliders: THREE.Box3[] = [];
   readonly colliderMeshes: THREE.Object3D[] = [];
@@ -26,6 +32,9 @@ export class Arena {
   readonly droneSpawns: THREE.Vector3[] = [];
   /** Metade do lado interno da arena (m). */
   readonly halfSize: number;
+  /** O jogador pode sair da sala pelo corredor escondido atrás da parede norte. */
+  readonly playerBound = 24;
+  readonly healthStations: HealthStation[] = [];
 
   private readonly rng: () => number;
   private readonly materials: THREE.Material[] = [];
@@ -45,6 +54,8 @@ export class Arena {
     this.buildPillars();
     this.buildCoverWalls();
     this.buildBridge();
+    this.buildStairs();
+    this.buildSecretCorridor();
     this.buildCrates();
     this.buildDroneSpawns();
 
@@ -57,6 +68,7 @@ export class Arena {
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();
+    for (const h of this.healthStations) h.dispose();
     this.geometries.clear();
   }
 
@@ -248,12 +260,30 @@ export class Arena {
       [half + t / 2, 0, t, size],
     ];
     for (const [x, z, w, d] of walls) {
-      const g = this.box(w, h, d);
-      // Textura com ~3.5 m por painel duplo; v = 1 cobre a altura toda (faixa embaixo).
-      this.worldScaleUV(g, w, h, d, h);
-      const wall = new THREE.Mesh(g, mat);
-      wall.position.set(x, h / 2, z);
-      this.addSolid(wall);
+      // Parede norte: duas escotilhas de manutenção (x = ±12) levam ao corredor escondido.
+      // Peças: [centro no eixo da parede, comprimento, base y, altura].
+      const outer = half + t;
+      const side = outer - (HATCH_X + HATCH_W / 2);
+      const pieces: [number, number, number, number][] =
+        w > d && z < 0
+          ? [
+              [-(outer - side / 2), side, 0, h],
+              [0, 2 * (HATCH_X - HATCH_W / 2), 0, h],
+              [outer - side / 2, side, 0, h],
+              [-HATCH_X, HATCH_W, HATCH_H, h - HATCH_H],
+              [HATCH_X, HATCH_W, HATCH_H, h - HATCH_H],
+            ]
+          : [[w > d ? x : z, Math.max(w, d), 0, h]];
+      for (const [c, len, y0, ph] of pieces) {
+        const pw = w > d ? len : w;
+        const pd = w > d ? d : len;
+        const g = this.box(pw, ph, pd);
+        // Textura com ~3.5 m por painel duplo; v = 1 cobre a altura toda (faixa embaixo).
+        this.worldScaleUV(g, pw, ph, pd, h);
+        const wall = new THREE.Mesh(g, mat);
+        wall.position.set(w > d ? c : x, y0 + ph / 2, w > d ? z : c);
+        this.addSolid(wall);
+      }
 
       // Faixa luminosa contínua a 3 m de altura, encostada na face interna.
       const alongX = w > d;
@@ -367,6 +397,99 @@ export class Arena {
     }
   }
 
+  /** Escada encostada na parede leste: 10 degraus de 0,45 m até a passarela (sobe andando). */
+  private buildStairs(): void {
+    const steps = 10;
+    const rise = 0.45;
+    const depth = 0.8;
+    const x0 = this.halfSize - 1.3;
+    const tex = this.tex(makePanelTexture({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 2, grime: 0.4, seed: 57, rivets: true }));
+    const mat = this.mat(toon({ map: tex }));
+    const edgeMat = this.mat(new THREE.MeshBasicMaterial({ color: C.accent }));
+    for (let i = 0; i < steps; i++) {
+      const top = rise * (i + 1);
+      const z = 9.3 - depth * i - depth / 2;
+      const step = new THREE.Mesh(this.box(2.6, top, depth), mat);
+      step.position.set(x0, top / 2, z);
+      this.addSolid(step);
+      const edge = new THREE.Mesh(this.box(2.62, 0.05, 0.08), edgeMat);
+      edge.position.set(x0, top + 0.02, z + depth / 2 - 0.04);
+      this.group.add(edge);
+    }
+    // Recompensa no alto: estação de vida na ponta oeste da passarela.
+    this.addStation(new THREE.Vector3(-this.halfSize + 2.5, 4.55, 0));
+  }
+
+  /**
+   * Corredor de manutenção atrás da parede norte (z de -21 a -23,5), baixo e
+   * escuro, entre as duas escotilhas. As entradas ficam atrás de caixas.
+   */
+  private buildSecretCorridor(): void {
+    const zIn = -this.halfSize - 1; // face externa da parede norte
+    const depth = 2.6;
+    const zc = zIn - depth / 2;
+    const len = 2 * (HATCH_X + 1.5);
+    const ceil = 2.7;
+
+    const floorTex = this.tex(makePanelTexture({ base: PALETTE.noite, line: PALETTE.berinjela, divisions: 2, grime: 0.8, seed: 61 }));
+    floorTex.repeat.set(len / 2, depth / 2);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(len, depth + 1), this.mat(toon({ map: floorTex })));
+    this.geometries.add(floor.geometry);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0.002, zc + 0.5);
+    floor.name = 'floor';
+    this.group.add(floor);
+    this.colliderMeshes.push(floor);
+
+    const wallMat = this.mat(toon({ color: PALETTE.berinjela }));
+    const back = new THREE.Mesh(this.box(len + 2, ceil + 0.3, 1), wallMat);
+    back.position.set(0, (ceil + 0.3) / 2, zIn - depth - 0.5);
+    this.addSolid(back);
+    for (const sx of [-1, 1]) {
+      const end = new THREE.Mesh(this.box(1, ceil + 0.3, depth + 1), wallMat);
+      end.position.set(sx * (len / 2 + 0.5), (ceil + 0.3) / 2, zc);
+      this.addSolid(end);
+    }
+    const roof = new THREE.Mesh(this.box(len + 2, 0.3, depth + 1), wallMat);
+    roof.position.set(0, ceil + 0.15, zc - 0.5);
+    this.addSolid(roof);
+
+    // Canos na parede do fundo e lâmpadas laranja fracas.
+    const pipeMat = this.mat(toon({ color: PALETTE.vinho }));
+    for (const y of [0.5, 2.2]) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, len, 6), pipeMat);
+      this.geometries.add(pipe.geometry);
+      pipe.rotation.z = Math.PI / 2;
+      pipe.position.set(0, y, zIn - depth + 0.2);
+      this.group.add(pipe);
+    }
+    const lampMat = this.mat(new THREE.MeshBasicMaterial({ color: C.warning }));
+    for (const x of [-8, 0, 8]) {
+      const lamp = new THREE.Mesh(this.box(0.5, 0.08, 0.2), lampMat);
+      lamp.position.set(x, ceil - 0.05, zc);
+      this.group.add(lamp);
+    }
+    const light = new THREE.PointLight(C.warning, 12, 14, 1.8);
+    light.position.set(0, ceil - 0.4, zc);
+    this.group.add(light);
+
+    this.addStation(new THREE.Vector3(0, 0, zc));
+
+    // Caixas na frente de cada escotilha: escondem a entrada, mas deixam passar pelos lados.
+    const crateMat = this.mat(toon({ color: PALETTE.vinho }));
+    const stripe = this.mat(new THREE.MeshBasicMaterial({ color: C.warning }));
+    for (const sx of [-1, 1]) {
+      this.addCrate(sx * HATCH_X, 0, -this.halfSize + 2.2, 1.3, 0, crateMat, stripe);
+      this.addCrate(sx * HATCH_X + sx * 0.1, 1.3, -this.halfSize + 2.2, 0.8, 0.3, crateMat, stripe);
+    }
+  }
+
+  private addStation(p: THREE.Vector3): void {
+    const st = new HealthStation(p);
+    this.group.add(st.group);
+    this.healthStations.push(st);
+  }
+
   private buildCrates(): void {
     const { crateCount, spawnClearRadius } = CONFIG.arena;
     const variants = [PALETTE.vinho, PALETTE.ameixa, PALETTE.violeta].map((base, i) =>
@@ -393,7 +516,7 @@ export class Arena {
 
     let placed = 0;
     for (let attempt = 0; attempt < 400 && placed < crateCount; attempt++) {
-      const s = range(this.rng, 1.0, 1.6);
+      const s = range(this.rng, 0.9, 1.4); // dá para subir pulando (alcance ~1,5 m)
       const x = range(this.rng, -lim, lim);
       const z = range(this.rng, -lim, lim);
       const candidate = new THREE.Box3(new THREE.Vector3(x - s / 2, 0, z - s / 2), new THREE.Vector3(x + s / 2, s, z + s / 2));

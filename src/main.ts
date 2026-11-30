@@ -34,12 +34,12 @@ if (!hasWebGL()) {
     const combat = attachCombat(game, {
       onShot: () => match?.recordShot(),
       onHit: (_damage, killed, weak) => match?.recordHit(killed, weak),
-      onEnemyKilled: () => match?.recordKill(),
+      onEnemyKilled: (enemy) => match?.recordKill(enemy),
     });
     match = new Match(app, game);
     match.setCombat(combat);
-    // Acesso pelo console para depuração: window.game, window.combat, window.match
-    Object.assign(window, { game, combat, match });
+    // Acesso pelo console para depuração: window.game, window.combat, window.match, window.progress
+    Object.assign(window, { game, combat, match, progress: match.progress });
   } catch (err) {
     console.error(err);
     showFatal(app, err instanceof Error ? err.message : String(err));

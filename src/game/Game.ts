@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG } from './config';
 import { InputManager } from './input/InputManager';
-import { Arena } from './world/Arena';
+import { World } from './world/World';
+import type { LevelMap } from './world/LevelMap';
 import { Player } from './player/Player';
 import { SIMULATING, type GameState } from './GameState';
 import { PixelPipeline } from './render/PixelPipeline';
@@ -37,7 +38,8 @@ export class Game {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly input: InputManager;
-  readonly arena: Arena;
+  /** Mapa da fase atual. As listas (colliders etc.) são estáveis entre fases. */
+  readonly arena: World;
   readonly player: Player;
   /** Pixel art: render em baixa resolução + contorno + paleta. */
   readonly pixel: PixelPipeline;
@@ -74,11 +76,8 @@ export class Game {
     this.perf = new PerfOverlay(container, this.renderer, this.pixel);
 
     this.input = new InputManager(this.renderer.domElement);
-    this.arena = new Arena();
-    this.scene.add(this.arena.group);
-
+    this.arena = new World(this.scene);
     this.player = new Player(this.camera, this.arena.colliders, this.arena.halfSize);
-    this.player.spawn(this.arena.spawnPoint, this.arena.spawnYaw);
 
     // Esc (ou qualquer perda do Pointer Lock) pausa.
     this.input.onLockChange((locked) => {
@@ -92,6 +91,22 @@ export class Game {
 
     this.timer.connect(document);
     this.rafId = requestAnimationFrame(this.frame);
+  }
+
+  /**
+   * Troca o mapa, a paleta e a névoa (só fora de partida: menu ou resultado).
+   * Player, Combat e inimigos continuam válidos porque as listas são as mesmas.
+   */
+  loadLevel(map: LevelMap, palette: readonly number[], fog: { color: number; near: number; far: number }): void {
+    this.arena.load(map);
+    this.player.setArenaHalf(this.arena.playerBound);
+    this.player.spawn(this.arena.spawnPoint, this.arena.spawnYaw);
+    this.pixel.setPalette(palette);
+    (this.scene.background as THREE.Color).setHex(fog.color);
+    const f = this.scene.fog as THREE.Fog;
+    f.color.setHex(fog.color);
+    f.near = fog.near;
+    f.far = fog.far;
   }
 
   get state(): GameStateName {
@@ -198,6 +213,7 @@ export class Game {
 
     if (SIMULATING.has(this._state)) {
       this.player.update(dt, this.input);
+      this.arena.update(dt, this.player.position);
       for (const s of this.systems) s.update(dt);
     }
     this.input.endFrame();

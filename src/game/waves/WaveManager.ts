@@ -11,9 +11,12 @@ export interface SpawnUnit {
  * Monta a fila da onda alternando os tipos (drone, rastejador, vespa...),
  * para a mistura aparecer desde o começo. Vespas vão em bandos.
  */
-export function buildQueue(def: WaveDef): SpawnUnit[] {
+export function buildQueue(def: WaveDef, countMult = 1): SpawnUnit[] {
   const lists: SpawnUnit[][] = [];
-  for (const [kind, n] of Object.entries(def.enemies) as [EnemyKind, number][]) {
+  for (const [kind, base] of Object.entries(def.enemies) as [EnemyKind, number][]) {
+    // A dificuldade muda a quantidade dos inimigos comuns; Sentinela e Guardião ficam como estão.
+    const scalable = kind === 'drone' || kind === 'crawler' || kind === 'wasp';
+    const n = scalable && base > 0 ? Math.max(1, Math.round(base * countMult)) : base;
     const list: SpawnUnit[] = [];
     const band = kind === 'wasp' ? WASP_BAND : 1;
     for (let left = n; left > 0; left -= band) list.push({ kind, size: Math.min(band, left) });
@@ -48,16 +51,42 @@ export class WaveManager<E extends WaveEnemy> {
   /** Grupos vivos (um bando de vespas é um grupo). */
   private active: E[][] = [];
   private finished = false;
+  /** Ondas iniciadas nesta partida (passa de N quando as ondas se repetem). */
+  private round = 0;
+  private loop = false;
+  private breakSeconds = WAVE_BREAK_SECONDS;
+  private countMult = 1;
+  private hpMult = 1;
 
   constructor(
     private readonly spawn: (kind: EnemyKind, size: number, hpMultiplier: number, spawnIndex: number) => E[],
     private readonly emit: (e: WaveEvent) => void,
-    private readonly waves: readonly WaveDef[] = WAVES,
+    private waves: readonly WaveDef[] = WAVES,
   ) {}
 
-  /** Número da onda atual, de 1 a N (0 antes de começar). */
+  /**
+   * Ajusta para a fase e a dificuldade. `loop`: depois da última onda, ela se
+   * repete (a fase acaba por outro objetivo).
+   */
+  configure(opts: { waves: readonly WaveDef[]; loop: boolean; breakSeconds: number; countMult: number; hpMult: number }): void {
+    this.waves = opts.waves;
+    this.loop = opts.loop;
+    this.breakSeconds = opts.breakSeconds;
+    this.countMult = opts.countMult;
+    this.hpMult = opts.hpMult;
+    this.reset();
+  }
+
+  /** Número da onda atual, de 1 a N (0 antes de começar). Com repetição, continua contando. */
   get wave(): number {
-    return this.waveIndex + 1;
+    return this.round;
+  }
+  get looping(): boolean {
+    return this.loop;
+  }
+  /** Duração total da contagem entre ondas (s). */
+  get breakDuration(): number {
+    return this.breakSeconds;
   }
   get totalWaves(): number {
     return this.waves.length;
@@ -92,6 +121,13 @@ export class WaveManager<E extends WaveEnemy> {
     this.breakTimer = 0;
     this.active = [];
     this.finished = false;
+    this.round = 0;
+  }
+
+  /** Para de criar inimigos (o objetivo da fase foi cumprido). */
+  stop(): void {
+    this.finished = true;
+    this.breakTimer = 0;
   }
 
   update(dt: number): void {
@@ -101,7 +137,7 @@ export class WaveManager<E extends WaveEnemy> {
       this.breakTimer -= dt;
       if (this.breakTimer <= 0) {
         this.breakTimer = 0;
-        this.beginWave(this.waveIndex + 1);
+        this.beginWave(Math.min(this.waveIndex + 1, this.waves.length - 1));
       }
       return;
     }
@@ -113,7 +149,7 @@ export class WaveManager<E extends WaveEnemy> {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         const unit = this.queue[this.spawned];
-        this.active.push(this.spawn(unit.kind, unit.size, def.hpMultiplier, this.spawned));
+        this.active.push(this.spawn(unit.kind, unit.size, def.hpMultiplier * this.hpMult, this.spawned));
         this.spawned++;
         this.spawnTimer = def.spawnInterval;
       }
@@ -121,11 +157,11 @@ export class WaveManager<E extends WaveEnemy> {
 
     if (this.spawned >= this.queue.length && this.active.length === 0) {
       this.emit({ type: 'waveCleared', wave: this.wave });
-      if (this.waveIndex + 1 >= this.waves.length) {
+      if (this.waveIndex + 1 >= this.waves.length && !this.loop) {
         this.finished = true;
         this.emit({ type: 'allCleared' });
       } else {
-        this.breakTimer = WAVE_BREAK_SECONDS;
+        this.breakTimer = this.breakSeconds;
       }
     }
   }
@@ -138,7 +174,8 @@ export class WaveManager<E extends WaveEnemy> {
 
   private beginWave(index: number): void {
     this.waveIndex = index;
-    this.queue = buildQueue(this.waves[index]);
+    this.round++;
+    this.queue = buildQueue(this.waves[index], this.countMult);
     this.spawned = 0;
     this.spawnTimer = 0.5;
     this.active = [];

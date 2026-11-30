@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
-import { HUD } from './ui/HUD';
-import type { EnemyKind } from './enemies/Enemy';
+import { HUD, type MenuModel } from './ui/HUD';
+import type { Enemy, EnemyKind } from './enemies/Enemy';
+import type { Hive } from './enemies/Hive';
 import { WaveManager, type WaveEnemy, type WaveEvent } from './waves/WaveManager';
-import { WAVE_CLEAR_HEAL } from './waves/waveConfig';
+import { LEVELS, levelById, type LevelDef } from './levels/levels';
+import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
+import { Progress } from './levels/progress';
 
 /** O que o Match precisa do sistema de combate (rifle + inimigos). */
 export interface CombatPort {
@@ -20,28 +23,57 @@ export interface CombatPort {
 
 /** Distância mínima (m) entre o jogador e o ponto onde um inimigo nasce. */
 const MIN_SPAWN_DISTANCE = 12;
+/** Estação de vida: quanto cura e quanto tempo leva para voltar (s). PALPITE. */
+const STATION_HEAL = 40;
+const STATION_COOLDOWN = 30;
+
+interface HiveSlot {
+  hive: Hive;
+  timer: number;
+  wasps: WaveEnemy[];
+}
 
 /**
- * Ciclo da partida: ondas, condição de vitória/derrota, estatísticas e HUD.
- * Plugado no Game como sistema; as telas chamam game.start/resume/toMenu.
+ * Ciclo da partida: fase e dificuldade escolhidas, ondas, objetivo da fase,
+ * vitória/derrota, progresso salvo e HUD. Plugado no Game como sistema.
  */
 export class Match implements GameSystem {
   readonly hud: HUD;
   readonly waves: WaveManager<WaveEnemy>;
+  readonly progress = new Progress(LEVELS.map((l) => l.id));
   stats: MatchStats = emptyStats();
+  level: LevelDef;
+  difficulty: Difficulty;
 
   private combat: CombatPort | null = null;
   private pendingStart = true;
+  private hives: HiveSlot[] = [];
+  /** Tempo até cada estação de vida voltar (s), pela ordem do mapa. */
+  private stationCooldown: number[] = [];
+  private hivesDestroyed = 0;
+  private justUnlockedNightmare = false;
   private hudRaf = 0;
   private lastFrame = performance.now();
   private readonly unsubscribers: (() => void)[] = [];
 
   constructor(container: HTMLElement, private readonly game: Game) {
+    this.level = levelById(this.progress.lastLevel);
+    if (!this.progress.isLevelUnlocked(this.level.id)) this.level = LEVELS[0];
+    const last = this.progress.lastDifficulty;
+    this.difficulty = difficultyById(last && this.isDifficultyUnlocked(last) ? last : 'normal');
+
     this.hud = new HUD(container, {
-      onStart: () => game.start(),
+      onStart: () => this.startLevel(),
       onResume: () => game.resume(),
-      onRestart: () => game.start(),
+      onRestart: () => this.startLevel(),
       onMenu: () => game.toMenu(),
+      onNext: () => {
+        const next = this.nextLevel();
+        if (next) this.select(next.id, this.difficulty.id);
+        this.startLevel();
+      },
+      onSelectLevel: (id) => this.select(id, this.difficulty.id),
+      onSelectDifficulty: (id) => this.select(this.level.id, id as DifficultyId),
     });
     this.waves = new WaveManager<WaveEnemy>(
       (kind, size, hp, i) => this.spawnEnemy(kind, size, hp, i),
@@ -55,12 +87,26 @@ export class Match implements GameSystem {
       }),
     );
     game.addSystem(this);
-    // O HUD continua animando (banner, vinheta) mesmo pausado; barato, só toca no DOM quando muda.
+    this.applyLevel();
+    this.refreshMenu();
     this.hudRaf = requestAnimationFrame(this.tickHud);
   }
 
   setCombat(combat: CombatPort): void {
     this.combat = combat;
+  }
+
+  /** Escolhe fase e dificuldade no menu (ignora o que estiver bloqueado). */
+  select(levelId: string, difficultyId: DifficultyId): void {
+    const level = levelById(levelId);
+    if (this.progress.isLevelUnlocked(level.id) && level !== this.level) {
+      this.level = level;
+      this.applyLevel();
+    }
+    if (this.isDifficultyUnlocked(difficultyId)) this.difficulty = difficultyById(difficultyId);
+    this.progress.remember(this.level.id, this.difficulty.id);
+    this.applyDifficulty();
+    this.refreshMenu();
   }
 
   // ---------- Eventos do combate (ligar em CombatEvents) ----------
@@ -72,7 +118,7 @@ export class Match implements GameSystem {
     this.stats.shotsHit++;
     this.hud.flashHit(killed);
   }
-  recordKill(): void {
+  recordKill(_enemy?: Enemy): void {
     this.stats.kills++;
   }
 
@@ -80,18 +126,26 @@ export class Match implements GameSystem {
   update(dt: number): void {
     if (this.pendingStart) {
       this.pendingStart = false;
+      this.spawnHives();
       this.waves.start();
     }
     this.stats.timeSeconds += dt;
     this.waves.update(dt);
+    this.updateHives(dt);
+    this.updateStations(dt);
     if (this.game.player.dead) {
       this.game.end('defeat');
     }
   }
 
   reset(): void {
-    this.waves.reset();
+    this.applyDifficulty();
     this.stats = emptyStats();
+    this.hives = [];
+    this.hivesDestroyed = 0;
+    this.stationCooldown = [];
+    for (const st of this.game.arena.healthStations) st.setReady(true);
+    this.justUnlockedNightmare = false;
     this.pendingStart = true;
   }
 
@@ -101,29 +155,200 @@ export class Match implements GameSystem {
     this.hud.dispose();
   }
 
-  // ---------- Internos ----------
+  // ---------- Fase e dificuldade ----------
+  private startLevel(): void {
+    this.game.start();
+  }
+
+  private applyLevel(): void {
+    const l = this.level;
+    this.game.loadLevel(l.makeMap(), l.palette, l.fog);
+  }
+
+  private applyDifficulty(): void {
+    const d = this.difficulty;
+    this.game.player.damageTakenMult = d.damageTaken;
+    this.waves.configure({
+      waves: this.level.waves,
+      loop: this.level.loopWaves,
+      breakSeconds: d.breakSeconds,
+      countMult: d.enemyCount,
+      hpMult: d.enemyHp,
+    });
+  }
+
+  private isDifficultyUnlocked(id: DifficultyId): boolean {
+    return id !== 'pesadelo' || this.progress.nightmareUnlocked;
+  }
+
+  private nextLevel(): LevelDef | undefined {
+    const next = LEVELS[LEVELS.indexOf(this.level) + 1];
+    return next && this.progress.isLevelUnlocked(next.id) ? next : undefined;
+  }
+
+  private refreshMenu(): void {
+    const m: MenuModel = {
+      lead: this.level.lead,
+      levels: LEVELS.map((l) => ({
+        id: l.id,
+        label: `${l.number} ${l.name}`,
+        locked: !this.progress.isLevelUnlocked(l.id),
+        cleared: this.progress.clearedOn(l.id).length > 0,
+      })),
+      selectedLevel: this.level.id,
+      difficulties: DIFFICULTIES.map((d) => ({
+        id: d.id,
+        label: d.name,
+        hint: d.hint,
+        locked: !this.isDifficultyUnlocked(d.id),
+        lockHint: d.id === 'pesadelo' ? 'Pesadelo: vença todas as fases no Difícil para liberar' : undefined,
+      })),
+      selectedDifficulty: this.difficulty.id,
+    };
+    this.hud.setMenu(m);
+  }
+
+  // ---------- Colmeias (Fase 2) ----------
+  private spawnHives(): void {
+    if (this.level.objective.kind !== 'hives' || !this.combat) return;
+    const spots = this.game.arena.hiveSpots;
+    const o = this.level.objective;
+    this.hives = spots.slice(0, o.count).map((p, i) => ({
+      hive: this.combat!.spawnGroup('hive', p.clone(), 1, this.difficulty.enemyHp)[0] as unknown as Hive,
+      // Primeiro bando sai escalonado, para as 3 não soltarem juntas.
+      timer: o.spawnEvery * (0.5 + i * 0.35),
+      wasps: [],
+    }));
+  }
+
+  private updateHives(dt: number): void {
+    const o = this.level.objective;
+    if (o.kind !== 'hives' || !this.combat) return;
+    // Conta pela vida da colmeia (não pelo abate): explosão de rastejador também derruba.
+    const dead = this.hives.filter((s) => !s.hive.alive).length;
+    while (this.hivesDestroyed < dead) this.onHiveDestroyed();
+    if (this.game.state === 'victory') return;
+    let alive = 0;
+    for (const s of this.hives) s.wasps = s.wasps.filter((w) => w.alive);
+    for (const s of this.hives) alive += s.wasps.length;
+    for (const s of this.hives) {
+      if (!s.hive.alive) continue;
+      s.timer -= dt;
+      s.hive.charge = THREE.MathUtils.clamp(1 - s.timer / o.spawnEvery, 0, 1);
+      if (s.timer > 0) continue;
+      s.timer = o.spawnEvery;
+      if (alive >= o.maxWasps) continue;
+      const n = Math.max(1, Math.round(o.waspsPerSpawn * this.difficulty.enemyCount));
+      const from = s.hive.position.clone().add(new THREE.Vector3(0, 3, 0));
+      const band = this.combat.spawnGroup('wasp', from, n, this.difficulty.enemyHp);
+      s.wasps.push(...band);
+      alive += band.length;
+    }
+  }
+
+  private onHiveDestroyed(): void {
+    const o = this.level.objective;
+    if (o.kind !== 'hives') return;
+    this.hivesDestroyed++;
+    const left = o.count - this.hivesDestroyed;
+    if (left > 0) {
+      this.hud.showBanner('COLMEIA DESTRUÍDA', 2.5, `Faltam ${left}`);
+    } else {
+      this.waves.stop();
+      this.win();
+    }
+  }
+
+  // ---------- Estações de vida ----------
+  private updateStations(dt: number): void {
+    const p = this.game.player;
+    this.game.arena.healthStations.forEach((st, i) => {
+      if (!st.isReady) {
+        this.stationCooldown[i] = (this.stationCooldown[i] ?? STATION_COOLDOWN) - dt;
+        if (this.stationCooldown[i] <= 0) st.setReady(true);
+        return;
+      }
+      if (p.health >= p.maxHealth) return;
+      const dx = p.position.x - st.position.x;
+      const dz = p.position.z - st.position.z;
+      const feet = p.position.y - 1.65;
+      if (dx * dx + dz * dz > 1.1 * 1.1 || Math.abs(feet - st.position.y) > 1) return;
+      const before = p.health;
+      p.heal(STATION_HEAL);
+      st.setReady(false);
+      this.stationCooldown[i] = STATION_COOLDOWN;
+      this.hud.showBanner(`+${Math.round(p.health - before)} DE VIDA`, 1.5);
+    });
+  }
+
+  // ---------- Fim de fase ----------
+  private win(): void {
+    this.stats.wavesCleared = Math.max(this.stats.wavesCleared, this.waves.wave);
+    this.justUnlockedNightmare = this.progress.recordClear(this.level.id, this.difficulty.id);
+    this.refreshMenu();
+    this.game.end('victory');
+  }
+
+  private objectiveText(): string {
+    const o = this.level.objective;
+    if (o.kind === 'hives') return `COLMEIAS ${this.hivesDestroyed}/${o.count}`;
+    return `ONDA ${Math.max(1, this.waves.wave)}/${this.waves.totalWaves}`;
+  }
+
   private onStateChange(s: GameState): void {
-    this.hud.setState(s, this.stats);
+    if (s === 'victory' || s === 'defeat') {
+      const st = this.stats;
+      const acc = st.shotsFired > 0 ? Math.round((st.shotsHit / st.shotsFired) * 100) : 0;
+      const min = Math.floor(st.timeSeconds / 60);
+      const sec = Math.floor(st.timeSeconds % 60).toString().padStart(2, '0');
+      const o = this.level.objective;
+      const goal: [string, string] =
+        o.kind === 'hives'
+          ? ['Colmeias destruídas', `${this.hivesDestroyed} / ${o.count}`]
+          : ['Ondas concluídas', `${st.wavesCleared} / ${this.waves.totalWaves}`];
+      const victory = s === 'victory';
+      this.hud.setResult({
+        victory,
+        title: victory ? (o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
+        rows: [
+          ['Fase', `${this.level.number} ${this.level.name}`],
+          ['Dificuldade', this.difficulty.name],
+          goal,
+          ['Inimigos abatidos', String(st.kills)],
+          ['Precisão', `${acc}% (${st.shotsHit}/${st.shotsFired})`],
+          ['Dano recebido', String(Math.round(st.damageTaken))],
+          ['Tempo', `${min}:${sec}`],
+        ],
+        hasNext: victory && !!this.nextLevel(),
+        note: victory && this.justUnlockedNightmare ? 'PESADELO DESBLOQUEADO' : undefined,
+      });
+    }
+    if (s === 'menu') this.refreshMenu();
+    this.hud.setState(s);
   }
 
   private onWaveEvent(e: WaveEvent): void {
     switch (e.type) {
       case 'waveStart':
         this.game.setPhase('playing');
-        this.hud.showBanner(`ONDA ${e.wave}`, 2, e.wave === this.waves.totalWaves ? 'Última onda' : undefined);
+        this.hud.showBanner(
+          `ONDA ${e.wave}`,
+          2,
+          this.waves.looping ? 'Reforços chegando' : e.wave === this.waves.totalWaves ? 'Última onda' : undefined,
+        );
         break;
       case 'waveCleared':
         this.stats.wavesCleared = e.wave;
-        if (e.wave < this.waves.totalWaves) {
+        if (this.waves.looping || e.wave < this.waves.totalWaves) {
           const before = this.game.player.health;
-          this.game.player.heal(WAVE_CLEAR_HEAL);
+          this.game.player.heal(this.difficulty.waveHeal);
           const healed = Math.round(this.game.player.health - before);
-          this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida · próxima onda em instantes` : 'Próxima onda em instantes');
+          this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida` : undefined);
           this.game.setPhase('waveBreak');
         }
         break;
       case 'allCleared':
-        this.game.end('victory');
+        if (this.level.objective.kind === 'waves') this.win();
         break;
     }
   }
@@ -148,6 +373,8 @@ export class Match implements GameSystem {
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     const rifle = this.combat?.rifle;
+    const breakLeft = this.waves.inBreak ? this.waves.breakRemaining : null;
+    const remaining = this.waves.remaining;
     this.hud.update(
       {
         health: this.game.player.health,
@@ -157,9 +384,12 @@ export class Match implements GameSystem {
         reserve: rifle?.reserve ?? 0,
         reloading: rifle?.reloading ?? false,
         reloadProgress: rifle?.reloadProgress ?? 0,
-        wave: Math.max(1, this.waves.wave),
-        totalWaves: this.waves.totalWaves,
-        enemiesRemaining: this.waves.remaining,
+        objective: this.objectiveText(),
+        detail:
+          this.level.objective.kind === 'hives'
+            ? `onda ${Math.max(1, this.waves.wave)} - ${remaining} inimigos`
+            : `${remaining} inimigos restantes`,
+        countdown: this.game.state === 'waveBreak' ? breakLeft : null,
       },
       dt,
     );
