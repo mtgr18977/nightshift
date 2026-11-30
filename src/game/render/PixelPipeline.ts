@@ -175,9 +175,12 @@ export class PixelPipeline {
     }
   }
 
+  /** Linhas internas desejadas (ajuste "Pixels"). Chamar setSize depois de trocar. */
+  pixelHeight: number = CONFIG.render.pixelHeight;
+
   /** Recalcula a resolução interna a partir do tamanho real do canvas (em pixels do dispositivo). */
   setSize(drawWidth: number, drawHeight: number): void {
-    this.scale = Math.max(1, Math.round(drawHeight / CONFIG.render.pixelHeight));
+    this.scale = Math.max(1, Math.round(drawHeight / this.pixelHeight));
     const w = Math.max(1, Math.ceil(drawWidth / this.scale));
     const h = Math.max(1, Math.ceil(drawHeight / this.scale));
     this.size.set(w, h);

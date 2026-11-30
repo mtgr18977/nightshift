@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { PixelPipeline } from './PixelPipeline';
+import { SETTINGS, onSettingsChange, updateSettings } from '../settings/settings';
 
 /**
  * Medidor de desempenho (tecla F3): FPS, ms por quadro, chamadas de desenho
@@ -8,6 +9,7 @@ import type { PixelPipeline } from './PixelPipeline';
 export class PerfOverlay {
   private readonly el = document.createElement('div');
   private visible = false;
+  private readonly offSettings: () => void;
   private frames = 0;
   private acc = 0;
   private calls = 0;
@@ -22,6 +24,8 @@ export class PerfOverlay {
     this.el.style.display = 'none';
     container.appendChild(this.el);
     window.addEventListener('keydown', this.onKey);
+    this.offSettings = onSettingsChange((st) => this.setVisible(st.showFps));
+    this.setVisible(SETTINGS.showFps);
     // As várias passadas do quadro somam numa contagem só; zera no início de cada quadro.
     renderer.info.autoReset = false;
   }
@@ -55,15 +59,21 @@ export class PerfOverlay {
     }
   }
 
+  setVisible(on: boolean): void {
+    this.visible = on;
+    this.el.style.display = on ? 'block' : 'none';
+  }
+
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
+    this.offSettings();
     this.el.remove();
   }
 
   private onKey = (e: KeyboardEvent): void => {
     if (e.code !== 'F3') return;
     e.preventDefault();
-    this.visible = !this.visible;
-    this.el.style.display = this.visible ? 'block' : 'none';
+    // F3 e a tela de ajustes mexem no mesmo ajuste.
+    updateSettings({ showFps: !SETTINGS.showFps });
   };
 }

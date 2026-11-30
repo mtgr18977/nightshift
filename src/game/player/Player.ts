@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { InputManager } from '../input/InputManager';
 import { PACE } from '../pace';
+import { SETTINGS } from '../settings/settings';
 
 const P = CONFIG.player;
 
@@ -105,8 +106,9 @@ export class Player {
 
     // --- olhar
     const { dx, dy } = input.consumeMouseDelta();
-    this.yaw -= dx * P.mouseSensitivity;
-    this.pitch -= dy * P.mouseSensitivity;
+    const sens = P.mouseSensitivity * SETTINGS.sensitivity;
+    this.yaw -= dx * sens;
+    this.pitch -= dy * sens * (SETTINGS.invertY ? -1 : 1);
     this.pitch = THREE.MathUtils.clamp(this.pitch, -P.maxPitch, P.maxPitch);
     this.applyRotation();
 

@@ -1,6 +1,8 @@
 import type { MazeInfo } from '../world/LevelMap';
 import type { GameState } from '../GameState';
 import { pixelEl, setPixelText } from './pixelFont';
+import { SettingsScreen } from './SettingsScreen';
+import { SETTINGS, onSettingsChange } from '../settings/settings';
 
 export interface HUDData {
   health: number;
@@ -148,6 +150,8 @@ export class HUD {
   private readonly hitmarker: SVGGElement;
   private readonly menu: HTMLDivElement;
   private readonly pause: HTMLDivElement;
+  private readonly settings: SettingsScreen;
+  private readonly offSettings: () => void;
   private readonly result: HTMLDivElement;
   private readonly resultTitle: HTMLHeadingElement;
   private readonly resultStats: HTMLTableSectionElement;
@@ -271,6 +275,7 @@ export class HUD {
     mPanel.appendChild(this.paceHint);
     mPanel.appendChild(this.controlsTable());
     mPanel.appendChild(button('Iniciar', () => actions.onStart(), true));
+    mPanel.appendChild(button('Ajustes', () => this.openSettings(this.menu)));
     mPanel.appendChild(el('p', 'hint', 'Clique em Iniciar para capturar o mouse. Esc libera o cursor e pausa.'));
     this.menu.appendChild(mPanel);
     this.root.appendChild(this.menu);
@@ -280,6 +285,7 @@ export class HUD {
     const pPanel = el('div', 'panel');
     pPanel.append(pixelEl('h2', 'screen-title', 'PAUSADO', 4));
     pPanel.appendChild(button('Retomar', () => actions.onResume(), true));
+    pPanel.appendChild(button('Ajustes', () => this.openSettings(this.pause)));
     pPanel.appendChild(button('Reiniciar', () => actions.onRestart()));
     pPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
     pPanel.appendChild(el('p', 'hint', 'Enter ou clique em Retomar para voltar ao jogo e prender o cursor.'));
@@ -306,6 +312,12 @@ export class HUD {
 
     this.lockHint = el('div', 'lock-hint', 'Clique na tela para recapturar o mouse');
     this.root.appendChild(this.lockHint);
+
+    // ---------- Ajustes (por cima do menu ou da pausa) ----------
+    this.settings = new SettingsScreen();
+    this.root.appendChild(this.settings.root);
+    this.offSettings = onSettingsChange((st) => (this.root.dataset.crosshair = st.crosshair));
+    this.root.dataset.crosshair = SETTINGS.crosshair;
 
     parent.appendChild(this.root);
     this.setState('menu');
@@ -388,7 +400,17 @@ export class HUD {
     }
   }
 
+  /** Abre os ajustes; ao fechar, devolve o foco ao botão principal da tela de baixo. */
+  private openSettings(from: HTMLElement): void {
+    from.classList.add('behind');
+    this.settings.open(() => {
+      from.classList.remove('behind');
+      from.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
+    });
+  }
+
   setState(state: GameState): void {
+    if (state !== 'menu' && state !== 'paused') this.settings.close();
     const show = (e: HTMLElement, on: boolean) => e.classList.toggle('visible', on);
     show(this.menu, state === 'menu');
     show(this.pause, state === 'paused');
@@ -561,6 +583,8 @@ export class HUD {
   }
 
   dispose(): void {
+    this.settings.dispose();
+    this.offSettings();
     this.root.remove();
   }
 }

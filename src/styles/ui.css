@@ -130,3 +130,31 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 .prompt-text { color: var(--ui-text); }
 .hud-minimap { display: none; position: absolute; top: 20px; right: 20px; width: 180px; height: 180px; image-rendering: pixelated; border: 2px solid var(--ui-line); background: var(--ui-ink); }
 .hud-minimap.visible { display: block; }
+
+/* ---------- Ajustes ---------- */
+.settings-screen { z-index: 2; }
+.screen.behind .panel { visibility: hidden; }
+.settings-screen .panel { width: min(560px, calc(100vw - 32px)); max-width: none; box-sizing: border-box; }
+.setting { display: grid; grid-template-columns: 190px 1fr; align-items: center; gap: 12px; min-height: 36px; }
+.setting-label { color: var(--ui-text); }
+.setting-control { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.setting-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.setting-choices .btn.choice, .setting-toggle { padding: 7px 6px; }
+.setting-toggle { min-width: 72px; }
+.setting-value { color: var(--ui-player); min-width: 52px; justify-content: flex-end; }
+.settings-hint { margin: -6px 0 0; text-align: left; }
+.settings-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+
+/* Barra deslizante em blocos: trilha escura, preenchimento lima, cursor quadrado. */
+.setting-range { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 12px; margin: 0; cursor: pointer;
+  background: linear-gradient(to right, var(--ui-player) var(--fill, 50%), var(--ui-ink) var(--fill, 50%)); border: 2px solid var(--ui-line); }
+.setting-range:focus-visible { outline: none; border-color: var(--ui-player); }
+.setting-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 22px; background: var(--ui-text); border: 2px solid var(--ui-ink); box-shadow: 2px 2px 0 var(--ui-ink); }
+.setting-range::-moz-range-thumb { width: 14px; height: 22px; border-radius: 0; background: var(--ui-text); border: 2px solid var(--ui-ink); box-shadow: 2px 2px 0 var(--ui-ink); }
+
+/* Tamanho da mira (ajuste "Mira"). */
+.ui-root[data-crosshair='pequena'] .crosshair { width: 28px; height: 28px; }
+.ui-root[data-crosshair='grande'] .crosshair { width: 60px; height: 60px; }
+.ui-root[data-crosshair='grande'] .crosshair line, .ui-root[data-crosshair='grande'] .crosshair rect { stroke-width: 2.5; }
+
+@media (max-width: 520px) { .setting { grid-template-columns: 1fr; gap: 4px; } }
