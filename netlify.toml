@@ -1,0 +1,10 @@
+# Configuração de deploy no Netlify.
+# Vale mais que o que estiver na interface do Netlify, então o site
+# sempre compila com o comando, a pasta e a versão do Node certos.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Vite 8 exige Node 20.19+ ou 22.12+.
+  NODE_VERSION = "22"
