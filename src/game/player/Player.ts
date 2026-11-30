@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import { CONFIG } from '../config';
+import type { InputManager } from '../input/InputManager';
+
+const P = CONFIG.player;
+
+/**
+ * Jogador em primeira pessoa.
+ *
+ * `position` é a POSIÇÃO DOS OLHOS e é o mesmo objeto que `camera.position`:
+ * mover um move o outro. Os pés ficam em `position.y - eyeHeight`.
+ *
+ * Colisão: cilindro vertical (raio P.radius) contra as Box3 da arena,
+ * resolvida eixo a eixo (X, Z e depois Y), o que permite deslizar nas paredes
+ * e subir em caixas com pulo.
+ */
+export class Player {
+  readonly camera: THREE.PerspectiveCamera;
+  readonly position: THREE.Vector3;
+  readonly velocity = new THREE.Vector3();
+
+  maxHealth: number = P.maxHealth;
+  health: number = P.maxHealth;
+  dead = false;
+  onGround = true;
+  isSprinting = false;
+  /** Tempo (s) desde o último dano: útil para HUD/vinheta. */
+  timeSinceDamage = Infinity;
+
+  private yaw = 0;
+  private pitch = 0;
+  private readonly colliders: THREE.Box3[];
+  private readonly arenaHalf: number;
+  private readonly damageListeners = new Set<(amount: number) => void>();
+
+  private readonly tmpForward = new THREE.Vector3();
+  private readonly tmpRight = new THREE.Vector3();
+  private readonly tmpWish = new THREE.Vector3();
+  private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+  constructor(camera: THREE.PerspectiveCamera, colliders: THREE.Box3[], arenaHalf: number) {
+    this.camera = camera;
+    this.position = camera.position;
+    this.colliders = colliders;
+    this.arenaHalf = arenaHalf;
+  }
+
+  get feetY(): number {
+    return this.position.y - P.eyeHeight;
+  }
+
+  /** Direção (unitária) para onde a câmera olha. */
+  getAimDirection(out = new THREE.Vector3()): THREE.Vector3 {
+    return this.camera.getWorldDirection(out);
+  }
+
+  spawn(point: THREE.Vector3, yaw: number): void {
+    this.position.copy(point);
+    this.velocity.set(0, 0, 0);
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.health = this.maxHealth;
+    this.dead = false;
+    this.onGround = true;
+    this.timeSinceDamage = Infinity;
+    this.applyRotation();
+  }
+
+  takeDamage(amount: number): void {
+    if (this.dead || amount <= 0) return;
+    this.health = Math.max(0, this.health - amount);
+    this.timeSinceDamage = 0;
+    if (this.health === 0) this.dead = true;
+    for (const cb of this.damageListeners) cb(amount);
+  }
+
+  heal(amount: number): void {
+    if (this.dead || amount <= 0) return;
+    this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  onDamage(cb: (amount: number) => void): () => void {
+    this.damageListeners.add(cb);
+    return () => this.damageListeners.delete(cb);
+  }
+
+  update(dt: number, input: InputManager): void {
+    this.timeSinceDamage += dt;
+    if (this.dead) return;
+
+    // --- olhar
+    const { dx, dy } = input.consumeMouseDelta();
+    this.yaw -= dx * P.mouseSensitivity;
+    this.pitch -= dy * P.mouseSensitivity;
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -P.maxPitch, P.maxPitch);
+    this.applyRotation();
+
+    // --- intenção de movimento (no plano XZ, relativa ao yaw)
+    this.tmpForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    this.tmpRight.set(-this.tmpForward.z, 0, this.tmpForward.x);
+    const f = (input.isDown('KeyW') || input.isDown('ArrowUp') ? 1 : 0) - (input.isDown('KeyS') || input.isDown('ArrowDown') ? 1 : 0);
+    const r = (input.isDown('KeyD') || input.isDown('ArrowRight') ? 1 : 0) - (input.isDown('KeyA') || input.isDown('ArrowLeft') ? 1 : 0);
+    this.tmpWish.set(0, 0, 0).addScaledVector(this.tmpForward, f).addScaledVector(this.tmpRight, r);
+    if (this.tmpWish.lengthSq() > 0) this.tmpWish.normalize();
+
+    // Correr só para frente (evita strafe mais rápido que o normal).
+    this.isSprinting = (input.isDown('ShiftLeft') || input.isDown('ShiftRight')) && f > 0;
+    const speed = this.isSprinting ? P.sprintSpeed : P.walkSpeed;
+    this.tmpWish.multiplyScalar(speed);
+
+    // Aproxima a velocidade horizontal da desejada com aceleração limitada.
+    const maxDv = P.acceleration * dt;
+    const dvx = this.tmpWish.x - this.velocity.x;
+    const dvz = this.tmpWish.z - this.velocity.z;
+    const dvLen = Math.hypot(dvx, dvz);
+    const k = dvLen > maxDv ? maxDv / dvLen : 1;
+    this.velocity.x += dvx * k;
+    this.velocity.z += dvz * k;
+
+    // --- pulo e gravidade
+    if (this.onGround && input.wasPressed('Space')) {
+      this.velocity.y = P.jumpSpeed;
+      this.onGround = false;
+    }
+    this.velocity.y -= P.gravity * dt;
+
+    // --- integra e resolve colisões, um eixo por vez
+    this.position.x += this.velocity.x * dt;
+    this.resolveHorizontal();
+    this.position.z += this.velocity.z * dt;
+    this.resolveHorizontal();
+    this.position.y += this.velocity.y * dt;
+    this.resolveVertical();
+  }
+
+  private applyRotation(): void {
+    this.euler.set(this.pitch, this.yaw, 0);
+    this.camera.quaternion.setFromEuler(this.euler);
+  }
+
+  /** Empurra o cilindro para fora de cada caixa que ele sobrepõe no plano XZ. */
+  private resolveHorizontal(): void {
+    const rad = P.radius;
+    const feet = this.feetY;
+    const head = this.position.y + 0.1;
+    const stepTolerance = 0.05;
+
+    for (const b of this.colliders) {
+      // Ignora caixas inteiramente abaixo dos pés ou acima da cabeça.
+      if (b.max.y <= feet + stepTolerance || b.min.y >= head) continue;
+
+      const cx = THREE.MathUtils.clamp(this.position.x, b.min.x, b.max.x);
+      const cz = THREE.MathUtils.clamp(this.position.z, b.min.z, b.max.z);
+      let dx = this.position.x - cx;
+      let dz = this.position.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= rad * rad) continue;
+
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2);
+        const push = rad - d;
+        dx /= d;
+        dz /= d;
+        this.position.x += dx * push;
+        this.position.z += dz * push;
+        // Remove a componente da velocidade que aponta para dentro da caixa.
+        const vn = this.velocity.x * dx + this.velocity.z * dz;
+        if (vn < 0) {
+          this.velocity.x -= vn * dx;
+          this.velocity.z -= vn * dz;
+        }
+      } else {
+        // Centro dentro da caixa (raro, ex.: dt grande): sai pela face mais próxima.
+        const exits = [
+          { d: this.position.x - b.min.x, x: -1, z: 0 },
+          { d: b.max.x - this.position.x, x: 1, z: 0 },
+          { d: this.position.z - b.min.z, x: 0, z: -1 },
+          { d: b.max.z - this.position.z, x: 0, z: 1 },
+        ].sort((a, c) => a.d - c.d)[0];
+        this.position.x += exits.x * (exits.d + rad);
+        this.position.z += exits.z * (exits.d + rad);
+      }
+    }
+
+    // Limite final da arena (redundante com as paredes, mas impede escapar por qualquer fresta).
+    const lim = this.arenaHalf - rad;
+    this.position.x = THREE.MathUtils.clamp(this.position.x, -lim, lim);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, -lim, lim);
+  }
+
+  /** Piso (y = 0), topo de caixas ao cair e teto de caixas ao subir. */
+  private resolveVertical(): void {
+    const rad = P.radius;
+    let groundY = 0;
+    let ceilingY = Infinity;
+    const feet = this.feetY;
+    const head = this.position.y + 0.1;
+
+    for (const b of this.colliders) {
+      const cx = THREE.MathUtils.clamp(this.position.x, b.min.x, b.max.x);
+      const cz = THREE.MathUtils.clamp(this.position.z, b.min.z, b.max.z);
+      const dx = this.position.x - cx;
+      const dz = this.position.z - cz;
+      // Usa um raio um pouco menor para não "grudar" no topo ao roçar a lateral.
+      if (dx * dx + dz * dz >= rad * rad * 0.8) continue;
+
+      // Topo abaixo dos pés (com folga de meio passo): candidato a chão.
+      if (b.max.y <= feet + 0.3 && b.max.y > groundY) groundY = b.max.y;
+      // Base acima da cabeça: candidato a teto.
+      if (b.min.y >= head - 0.3 && b.min.y < ceilingY) ceilingY = b.min.y;
+    }
+
+    if (this.velocity.y > 0 && head > ceilingY) {
+      this.position.y = ceilingY - 0.1;
+      this.velocity.y = 0;
+    }
+
+    if (this.feetY <= groundY) {
+      this.position.y = groundY + P.eyeHeight;
+      this.velocity.y = 0;
+      this.onGround = true;
+    } else {
+      this.onGround = false;
+    }
+  }
+}
