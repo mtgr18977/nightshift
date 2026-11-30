@@ -111,6 +111,11 @@ export const GUARDIAN = {
   maxLinks: 12,
 } as const;
 
+/** Colmeia da Estufa: alvo parado que solta vespas. */
+export const HIVE = {
+  maxHp: 300,
+} as const;
+
 export const EFFECTS = {
   maxSparks: 220,
   maxTracers: 10,

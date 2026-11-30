@@ -4,6 +4,7 @@ import { createRng, range } from './random';
 import { makePanelTexture } from './textures';
 import { toon } from '../render/materials';
 import { PALETTE } from '../render/palette';
+import type { LevelMap } from './LevelMap';
 
 const C = CONFIG.colors;
 
@@ -15,7 +16,7 @@ const C = CONFIG.colors;
  *  - `colliders`: caixas alinhadas aos eixos (Box3) para o jogador e os drones.
  *  - `colliderMeshes`: meshes sólidos para raycast (tiro, linha de visão), inclui o piso.
  */
-export class Arena {
+export class Arena implements LevelMap {
   readonly group = new THREE.Group();
   readonly colliders: THREE.Box3[] = [];
   readonly colliderMeshes: THREE.Object3D[] = [];

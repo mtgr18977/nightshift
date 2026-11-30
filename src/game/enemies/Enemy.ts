@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Tipos de inimigo. A ordem é a de apresentação nas ondas. */
-export type EnemyKind = 'drone' | 'crawler' | 'wasp' | 'sentinel' | 'guardian';
+export type EnemyKind = 'drone' | 'crawler' | 'wasp' | 'sentinel' | 'guardian' | 'hive';
 
 /** O que um inimigo pode ver e fazer no mundo. O Combat monta isto. */
 export interface EnemyContext {

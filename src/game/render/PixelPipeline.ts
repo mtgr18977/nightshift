@@ -139,6 +139,18 @@ export class PixelPipeline {
     return t;
   }
 
+  /**
+   * Troca as 16 cores da paleta (cada fase tem a sua). A primeira cor é a do
+   * contorno, então deve ser a mais escura.
+   */
+  setPalette(colors: readonly number[]): void {
+    const list = this.material.uniforms.uPalette.value as THREE.Vector3[];
+    for (let i = 0; i < list.length; i++) {
+      const hex = colors[i] ?? colors[colors.length - 1];
+      list[i].set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
+    }
+  }
+
   /** Recalcula a resolução interna a partir do tamanho real do canvas (em pixels do dispositivo). */
   setSize(drawWidth: number, drawHeight: number): void {
     this.scale = Math.max(1, Math.round(drawHeight / CONFIG.render.pixelHeight));

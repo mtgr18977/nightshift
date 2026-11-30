@@ -30,7 +30,9 @@ export class Player {
   private yaw = 0;
   private pitch = 0;
   private readonly colliders: THREE.Box3[];
-  private readonly arenaHalf: number;
+  private arenaHalf: number;
+  /** Multiplicador do dano recebido (dificuldade). */
+  damageTakenMult = 1;
   private readonly damageListeners = new Set<(amount: number) => void>();
 
   private readonly tmpForward = new THREE.Vector3();
@@ -66,8 +68,14 @@ export class Player {
     this.applyRotation();
   }
 
+  /** Limite das paredes externas (muda com a fase). */
+  setArenaHalf(half: number): void {
+    this.arenaHalf = half;
+  }
+
   takeDamage(amount: number): void {
     if (this.dead || amount <= 0) return;
+    amount *= this.damageTakenMult;
     this.health = Math.max(0, this.health - amount);
     this.timeSinceDamage = 0;
     if (this.health === 0) this.dead = true;

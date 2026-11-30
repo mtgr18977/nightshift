@@ -1,4 +1,4 @@
-import type { GameState, MatchStats } from '../GameState';
+import type { GameState } from '../GameState';
 import { pixelEl, setPixelText } from './pixelFont';
 
 export interface HUDData {
@@ -10,9 +10,12 @@ export interface HUDData {
   reloading: boolean;
   /** 0..1 progresso da recarga, quando reloading. */
   reloadProgress: number;
-  wave: number;
-  totalWaves: number;
-  enemiesRemaining: number;
+  /** Linha principal do topo ("ONDA 2/5", "COLMEIAS 1/3"). */
+  objective: string;
+  /** Linha menor embaixo ("6 inimigos restantes"). */
+  detail: string;
+  /** Segundos até a próxima onda, ou null fora da pausa entre ondas. */
+  countdown: number | null;
 }
 
 export interface ScreenActions {
@@ -20,6 +23,28 @@ export interface ScreenActions {
   onResume: () => void;
   onRestart: () => void;
   onMenu: () => void;
+  onNext: () => void;
+  onSelectLevel: (id: string) => void;
+  onSelectDifficulty: (id: string) => void;
+}
+
+/** O que o menu mostra: fases e dificuldades, com o que está bloqueado. */
+export interface MenuModel {
+  lead: string;
+  levels: { id: string; label: string; locked: boolean; cleared: boolean }[];
+  selectedLevel: string;
+  difficulties: { id: string; label: string; hint: string; locked: boolean; lockHint?: string }[];
+  selectedDifficulty: string;
+}
+
+/** O que a tela de resultado mostra. */
+export interface ResultModel {
+  victory: boolean;
+  title: string;
+  rows: [string, string][];
+  hasNext: boolean;
+  /** Aviso extra (ex.: "Pesadelo desbloqueado"). */
+  note?: string;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -97,13 +122,24 @@ export class HUD {
   private readonly result: HTMLDivElement;
   private readonly resultTitle: HTMLHeadingElement;
   private readonly resultStats: HTMLTableSectionElement;
+  private readonly resultNote: HTMLParagraphElement;
+  private readonly nextBtn: HTMLButtonElement;
+  private readonly menuLead: HTMLParagraphElement;
+  private readonly levelRow: HTMLDivElement;
+  private readonly diffRow: HTMLDivElement;
+  private readonly diffHint: HTMLParagraphElement;
+  private readonly countdown: HTMLDivElement;
+  private readonly countdownNum: HTMLSpanElement;
+  private lastCountdown = -1;
   private readonly lockHint: HTMLDivElement;
+  private actions: ScreenActions;
   private bannerTimer = 0;
   private hitTimer = 0;
   private damageLevel = 0;
   private last: Partial<HUDData> = {};
 
   constructor(parent: HTMLElement, actions: ScreenActions) {
+    this.actions = actions;
     this.root = el('div', 'ui-root');
 
     // ---------- HUD em jogo ----------
@@ -146,6 +182,11 @@ export class HUD {
 
     this.banner = el('div', 'banner');
     this.hud.appendChild(this.banner);
+    this.countdown = el('div', 'countdown');
+    this.countdown.appendChild(pixelEl('span', 'countdown-label', 'PRÓXIMA ONDA EM', 2));
+    this.countdownNum = el('span', 'countdown-num');
+    this.countdown.appendChild(this.countdownNum);
+    this.hud.appendChild(this.countdown);
     this.damage = el('div', 'damage-vignette');
     this.hud.appendChild(this.damage);
     this.root.appendChild(this.hud);
@@ -154,7 +195,16 @@ export class HUD {
     this.menu = el('div', 'screen');
     const mPanel = el('div', 'panel');
     mPanel.append(pixelEl('h1', 'title', 'ORBITA', 9), pixelEl('p', 'subtitle', 'Última Vigília', 2));
-    mPanel.appendChild(el('p', 'lead', 'Sobreviva a 5 ondas de máquinas corrompidas. Flanqueie a Sentinela e derrube o Guardião primeiro.'));
+    mPanel.appendChild(pixelEl('span', 'menu-label', 'FASE', 2));
+    this.levelRow = el('div', 'choice-row');
+    mPanel.appendChild(this.levelRow);
+    this.menuLead = el('p', 'lead');
+    mPanel.appendChild(this.menuLead);
+    mPanel.appendChild(pixelEl('span', 'menu-label', 'DIFICULDADE', 2));
+    this.diffRow = el('div', 'choice-row choice-row-4');
+    mPanel.appendChild(this.diffRow);
+    this.diffHint = el('p', 'hint');
+    mPanel.appendChild(this.diffHint);
     mPanel.appendChild(this.controlsTable());
     mPanel.appendChild(button('Iniciar', () => actions.onStart(), true));
     mPanel.appendChild(el('p', 'hint', 'Clique em Iniciar para capturar o mouse. Esc libera o cursor e pausa.'));
@@ -181,7 +231,11 @@ export class HUD {
     this.resultStats = el('tbody');
     table.appendChild(this.resultStats);
     rPanel.appendChild(table);
-    rPanel.appendChild(button('Jogar novamente', () => actions.onRestart(), true));
+    this.resultNote = el('p', 'result-note');
+    rPanel.appendChild(this.resultNote);
+    this.nextBtn = button('Próxima fase', () => actions.onNext(), true);
+    rPanel.appendChild(this.nextBtn);
+    rPanel.appendChild(button('Jogar novamente', () => actions.onRestart()));
     rPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
     this.result.appendChild(rPanel);
     this.root.appendChild(this.result);
@@ -209,7 +263,59 @@ export class HUD {
     return t;
   }
 
-  setState(state: GameState, stats?: MatchStats): void {
+  /** Redesenha as escolhas do menu (fase e dificuldade). */
+  setMenu(m: MenuModel): void {
+    this.menuLead.textContent = m.lead;
+    this.levelRow.replaceChildren(
+      ...m.levels.map((l) =>
+        this.choice(l.label, l.id === m.selectedLevel, l.locked, () => this.actions.onSelectLevel(l.id), l.cleared),
+      ),
+    );
+    this.diffRow.replaceChildren(
+      ...m.difficulties.map((d) => this.choice(d.label, d.id === m.selectedDifficulty, d.locked, () => this.actions.onSelectDifficulty(d.id))),
+    );
+    const sel = m.difficulties.find((d) => d.id === m.selectedDifficulty);
+    const locked = m.difficulties.find((d) => d.locked);
+    this.diffHint.textContent = [sel?.hint, locked?.lockHint].filter(Boolean).join(" - ");
+  }
+
+  private choice(label: string, selected: boolean, locked: boolean, onPick: () => void, cleared = false): HTMLButtonElement {
+    const b = el('button', 'btn choice');
+    b.type = 'button';
+    b.appendChild(pixelEl('span', 'btn-label', label, 2));
+    b.setAttribute('aria-label', locked ? `${label} (bloqueado)` : cleared ? `${label} (vencida)` : label);
+    b.classList.toggle('cleared', cleared);
+    b.disabled = locked;
+    b.classList.toggle('selected', selected);
+    b.classList.toggle('locked', locked);
+    b.setAttribute('aria-pressed', String(selected));
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!locked) onPick();
+    });
+    return b;
+  }
+
+  /** Preenche a tela de resultado (chamar antes de setState('victory'|'defeat')). */
+  setResult(r: ResultModel): void {
+    setPixelText(this.resultTitle, r.title, 4);
+    this.resultTitle.classList.toggle('danger', !r.victory);
+    this.nextBtn.style.display = r.hasNext ? '' : 'none';
+    this.resultNote.textContent = r.note ?? '';
+    this.resultNote.style.display = r.note ? '' : 'none';
+    this.resultStats.replaceChildren();
+    for (const [k, v] of r.rows) {
+      const tr = el('tr');
+      const th = el('th');
+      th.appendChild(pixelEl('span', 'stat-k', k, 2));
+      const td = el('td');
+      td.appendChild(pixelEl('span', 'stat-v', v, 2));
+      tr.append(th, td);
+      this.resultStats.appendChild(tr);
+    }
+  }
+
+  setState(state: GameState): void {
     const show = (e: HTMLElement, on: boolean) => e.classList.toggle('visible', on);
     show(this.menu, state === 'menu');
     show(this.pause, state === 'paused');
@@ -218,40 +324,14 @@ export class HUD {
     this.root.dataset.state = state;
     // Foco no botão principal: Enter/Espaço acionam a tela sem precisar do mouse.
     const screen = state === 'menu' ? this.menu : state === 'paused' ? this.pause : state === 'victory' || state === 'defeat' ? this.result : null;
-    screen?.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
+    const primary = [...(screen?.querySelectorAll<HTMLButtonElement>('.btn-primary') ?? [])].find((b) => b.style.display !== 'none');
+    primary?.focus();
     if (state !== 'playing' && state !== 'waveBreak') this.showLockHint(false);
-    if ((state === 'victory' || state === 'defeat') && stats) {
-      setPixelText(this.resultTitle, state === 'victory' ? 'ESTAÇÃO DEFENDIDA' : 'VOCÊ CAIU', 4);
-      this.resultTitle.classList.toggle('danger', state === 'defeat');
-      this.fillStats(stats);
-    }
+    if (state !== 'waveBreak') this.setCountdown(null);
     if (state === 'menu' || state === 'victory' || state === 'defeat') {
       this.damageLevel = 0;
       this.damage.style.opacity = '0';
       this.banner.classList.remove('visible');
-    }
-  }
-
-  private fillStats(s: MatchStats): void {
-    const acc = s.shotsFired > 0 ? Math.round((s.shotsHit / s.shotsFired) * 100) : 0;
-    const min = Math.floor(s.timeSeconds / 60);
-    const sec = Math.floor(s.timeSeconds % 60).toString().padStart(2, '0');
-    const rows: [string, string][] = [
-      ['Ondas concluídas', `${s.wavesCleared} / 5`],
-      ['Inimigos abatidos', String(s.kills)],
-      ['Precisão', `${acc}% (${s.shotsHit}/${s.shotsFired})`],
-      ['Dano recebido', String(Math.round(s.damageTaken))],
-      ['Tempo', `${min}:${sec}`],
-    ];
-    this.resultStats.replaceChildren();
-    for (const [k, v] of rows) {
-      const tr = el('tr');
-      const th = el('th');
-      th.appendChild(pixelEl('span', 'stat-k', k, 2));
-      const td = el('td');
-      td.appendChild(pixelEl('span', 'stat-v', v, 2));
-      tr.append(th, td);
-      this.resultStats.appendChild(tr);
     }
   }
 
@@ -270,8 +350,9 @@ export class HUD {
     if (l.reserve !== d.reserve) setPixelText(this.reserveText, `/ ${d.reserve}`, 2);
     this.reloadBar.classList.toggle('visible', d.reloading);
     if (d.reloading) this.reloadFill.style.width = `${Math.min(1, d.reloadProgress) * 100}%`;
-    if (l.wave !== d.wave || l.totalWaves !== d.totalWaves) setPixelText(this.waveText, `ONDA ${d.wave}/${d.totalWaves}`, 3);
-    if (l.enemiesRemaining !== d.enemiesRemaining) setPixelText(this.enemiesText, `${d.enemiesRemaining} inimigos restantes`, 2);
+    if (l.objective !== d.objective) setPixelText(this.waveText, d.objective, 3);
+    if (l.detail !== d.detail) setPixelText(this.enemiesText, d.detail, 2);
+    this.setCountdown(d.countdown);
     this.last = { ...d };
 
     if (this.bannerTimer > 0) {
@@ -285,6 +366,18 @@ export class HUD {
     if (this.damageLevel > 0) {
       this.damageLevel = Math.max(0, this.damageLevel - dt * 1.5);
       this.damage.style.opacity = String(this.damageLevel);
+    }
+  }
+
+  /** Contagem regressiva entre ondas: número grande no centro; null esconde. */
+  private setCountdown(seconds: number | null): void {
+    const n = seconds === null ? -1 : Math.max(1, Math.ceil(seconds));
+    if (n === this.lastCountdown) return;
+    this.lastCountdown = n;
+    this.countdown.classList.toggle('visible', n > 0);
+    if (n > 0) {
+      setPixelText(this.countdownNum, String(n), 10);
+      this.countdownNum.classList.toggle('urgent', n <= 3);
     }
   }
 
