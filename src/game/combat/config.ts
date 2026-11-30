@@ -39,6 +39,8 @@ export const EFFECTS = {
   maxTracers: 10,
   maxFlashes: 24,
   maxProjectiles: 40,
+  maxDebris: 160,
+  maxSmoke: 60,
 } as const;
 
 /** Cores do combate, tiradas da paleta fixa: jogador lima, inimigo laranja, perigo magenta. */

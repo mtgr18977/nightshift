@@ -18,7 +18,7 @@
 /* ---------- HUD ---------- */
 .hud { display: none; position: absolute; inset: 0; }
 .crosshair { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); overflow: visible; }
-.crosshair line, .crosshair circle { stroke: var(--ui-player); stroke-width: 1.6; fill: var(--ui-player); filter: drop-shadow(1px 1px 0 var(--ui-ink)); }
+.crosshair line, .crosshair rect { stroke: var(--ui-player); stroke-width: 2; fill: var(--ui-player); filter: drop-shadow(1px 1px 0 var(--ui-ink)); }
 .hitmarker { opacity: 0; transition: opacity 60ms; }
 .hitmarker.visible { opacity: 1; }
 .hitmarker line { stroke: var(--ui-text); stroke-width: 2.2; }
@@ -86,3 +86,10 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 }
 
 .perf-overlay { position: fixed; top: 8px; left: 8px; z-index: 50; padding: 6px 8px; white-space: pre; font: 12px/1.3 var(--ui-font); color: var(--ui-player); background: var(--ui-bg); border: 2px solid var(--ui-line); pointer-events: none; }
+
+/* Fonte pixel: o texto é uma máscara; a cor vem de `color`. */
+.ptext { display: inline-block; flex: none; background-color: currentColor; mask-repeat: no-repeat; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; -webkit-mask-size: 100% 100%; vertical-align: middle; filter: drop-shadow(2px 2px 0 var(--ui-ink)); }
+.title.ptext { margin: 0 auto; filter: drop-shadow(5px 5px 0 var(--ui-ink)) drop-shadow(-3px -3px 0 var(--ui-danger)); }
+.subtitle.ptext, .screen-title.ptext { margin-left: auto; margin-right: auto; }
+.btn .ptext { filter: none; }
+.stats th .ptext, .stats td .ptext { filter: none; }
