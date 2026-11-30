@@ -98,7 +98,7 @@ export class HUD {
   private damageLevel = 0;
   private last: Partial<HUDData> = {};
 
-  constructor(parent: HTMLElement, private readonly actions: ScreenActions) {
+  constructor(parent: HTMLElement, actions: ScreenActions) {
     this.root = el('div', 'ui-root');
 
     // ---------- HUD em jogo ----------
@@ -163,7 +163,7 @@ export class HUD {
     pPanel.appendChild(button('Retomar', () => actions.onResume(), true));
     pPanel.appendChild(button('Reiniciar', () => actions.onRestart()));
     pPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
-    pPanel.appendChild(el('p', 'hint', 'Enter ou clique em Retomar para voltar ao jogo.'));
+    pPanel.appendChild(el('p', 'hint', 'Enter ou clique em Retomar para voltar ao jogo e prender o cursor.'));
     this.pause.appendChild(pPanel);
     this.root.appendChild(this.pause);
 
@@ -211,6 +211,9 @@ export class HUD {
     show(this.result, state === 'victory' || state === 'defeat');
     show(this.hud, state !== 'menu');
     this.root.dataset.state = state;
+    // Foco no botão principal: Enter/Espaço acionam a tela sem precisar do mouse.
+    const screen = state === 'menu' ? this.menu : state === 'paused' ? this.pause : state === 'victory' || state === 'defeat' ? this.result : null;
+    screen?.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
     if (state !== 'playing' && state !== 'waveBreak') this.showLockHint(false);
     if ((state === 'victory' || state === 'defeat') && stats) {
       this.resultTitle.textContent = state === 'victory' ? 'ESTAÇÃO DEFENDIDA' : 'VOCÊ CAIU';

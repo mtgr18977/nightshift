@@ -1,6 +1,7 @@
 import './styles/global.css';
+import './styles/ui.css';
 import { Game } from './game/Game';
-import { Overlay } from './game/ui/Overlay';
+import { Match } from './game/Match';
 
 function hasWebGL(): boolean {
   try {
@@ -27,9 +28,9 @@ if (!hasWebGL()) {
 } else {
   try {
     const game = new Game(app);
-    new Overlay(app, game);
-    // Acesso pelo console para depuração: window.game
-    (window as unknown as { game: Game }).game = game;
+    const match = new Match(app, game);
+    // Acesso pelo console para depuração: window.game, window.match
+    Object.assign(window, { game, match });
   } catch (err) {
     console.error(err);
     showFatal(app, err instanceof Error ? err.message : String(err));

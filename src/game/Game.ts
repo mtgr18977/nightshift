@@ -3,13 +3,14 @@ import { CONFIG } from './config';
 import { InputManager } from './input/InputManager';
 import { Arena } from './world/Arena';
 import { Player } from './player/Player';
+import { SIMULATING, type GameState } from './GameState';
 
-/** Estados mínimos desta etapa. A thread de ondas/HUD substitui por GameState.ts. */
-export type GameStateName = 'menu' | 'playing' | 'paused';
+/** Mantido por compatibilidade com módulos que já importam este nome. */
+export type GameStateName = GameState;
 
 /** Qualquer sistema plugável no loop (combate, ondas, efeitos...). */
 export interface GameSystem {
-  /** Chamado só no estado 'playing', com dt já limitado a CONFIG.loop.maxDelta. */
+  /** Chamado só nos estados que simulam ('playing' e 'waveBreak'), com dt já limitado a CONFIG.loop.maxDelta. */
   update(dt: number): void;
   /** Volta ao estado inicial de uma partida nova (sem recarregar a página). */
   reset?(): void;
@@ -37,6 +38,8 @@ export class Game {
   readonly player: Player;
 
   private _state: GameStateName = 'menu';
+  /** Estado para onde a pausa volta ('playing' ou 'waveBreak'). */
+  private resumeTo: GameStateName = 'playing';
   private readonly systems: GameSystem[] = [];
   private readonly stateListeners = new Set<(s: GameStateName, prev: GameStateName) => void>();
   private readonly timer = new THREE.Timer();
@@ -69,7 +72,10 @@ export class Game {
 
     // Esc (ou qualquer perda do Pointer Lock) pausa.
     this.input.onLockChange((locked) => {
-      if (!locked && this._state === 'playing') this.setState('paused');
+      if (!locked && SIMULATING.has(this._state)) {
+        this.resumeTo = this._state;
+        this.setState('paused');
+      }
     });
     window.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibility);
@@ -95,11 +101,18 @@ export class Game {
   start(): void {
     this.reset();
     this.input.requestLock();
+    this.resumeTo = 'playing';
     this.setState('playing');
   }
 
+  /** Partida em andamento (simulando ou pausada), fora de menu e de tela de resultado. */
+  get inMatch(): boolean {
+    return SIMULATING.has(this._state) || this._state === 'paused';
+  }
+
   pause(): void {
-    if (this._state !== 'playing') return;
+    if (!SIMULATING.has(this._state)) return;
+    this.resumeTo = this._state;
     this.input.exitLock();
     this.setState('paused');
   }
@@ -108,7 +121,23 @@ export class Game {
   resume(): void {
     if (this._state !== 'paused') return;
     this.input.requestLock();
-    this.setState('playing');
+    this.setState(this.resumeTo);
+  }
+
+  /** Encerra a partida (vitória ou derrota) e solta o cursor. */
+  end(result: 'victory' | 'defeat'): void {
+    if (!SIMULATING.has(this._state)) return;
+    this.input.exitLock();
+    this.setState(result);
+  }
+
+  /** Troca entre 'playing' e 'waveBreak' sem mexer no Pointer Lock. */
+  setPhase(phase: 'playing' | 'waveBreak'): void {
+    if (this._state === 'paused') {
+      this.resumeTo = phase;
+      return;
+    }
+    if (SIMULATING.has(this._state)) this.setState(phase);
   }
 
   toMenu(): void {
@@ -153,7 +182,7 @@ export class Game {
     this.timer.update(timestamp);
     const dt = Math.min(this.timer.getDelta(), CONFIG.loop.maxDelta);
 
-    if (this._state === 'playing') {
+    if (SIMULATING.has(this._state)) {
       this.player.update(dt, this.input);
       for (const s of this.systems) s.update(dt);
     }
