@@ -9,6 +9,7 @@ import { PixelPipeline } from './render/PixelPipeline';
 import { installFogBands } from './render/fogBands';
 import { PerfOverlay } from './render/PerfOverlay';
 import { disposeToonGradient } from './render/materials';
+import { SETTINGS, onSettingsChange } from './settings/settings';
 
 /** Mantido por compatibilidade com módulos que já importam este nome. */
 export type GameStateName = GameState;
@@ -74,6 +75,7 @@ export class Game {
     this.scene.add(this.camera);
 
     this.pixel = new PixelPipeline(this.camera);
+    this.pixel.pixelHeight = SETTINGS.pixelHeight;
     this.syncPixelSize();
     this.perf = new PerfOverlay(container, this.renderer, this.pixel);
 
@@ -90,6 +92,13 @@ export class Game {
     });
     window.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibility);
+    this.offSettings = onSettingsChange((st) => {
+      if (st.pixelHeight !== this.pixel.pixelHeight) {
+        this.pixel.pixelHeight = st.pixelHeight;
+        this.syncPixelSize();
+      }
+      this.setFov(this.baseFov);
+    });
 
     this.timer.connect(document);
     this.rafId = requestAnimationFrame(this.frame);
@@ -111,9 +120,14 @@ export class Game {
     f.far = fog.far;
   }
 
-  /** Campo de visão (graus). O ritmo Rápido abre mais. */
+  /** Campo de visão do ritmo, antes do ajuste do jogador. */
+  private baseFov: number = CONFIG.camera.fov;
+  private readonly offSettings: () => void;
+
+  /** Campo de visão (graus). O ritmo Rápido abre mais; o ajuste do jogador soma por cima. */
   setFov(fov: number): void {
-    this.camera.fov = fov;
+    this.baseFov = fov;
+    this.camera.fov = fov + SETTINGS.fovOffset;
     this.camera.updateProjectionMatrix();
   }
 
@@ -206,6 +220,7 @@ export class Game {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResize);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.offSettings();
     for (const s of this.systems) s.dispose?.();
     this.systems.length = 0;
     this.input.dispose();

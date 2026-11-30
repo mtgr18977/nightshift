@@ -9,6 +9,8 @@ import { LEVELS, levelById, type LevelDef } from './levels/levels';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
+import { sfx } from './audio/Sound';
+import { music, type Intensity } from './audio/Music';
 import { BossObjective, CoresObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
@@ -71,6 +73,8 @@ export class Match implements GameSystem {
   private visited = new Set<number>();
   private justUnlockedNightmare = false;
   private hudRaf = 0;
+  /** Último segundo da contagem que já bipou. */
+  private lastTick = 0;
   private lastFrame = performance.now();
   private readonly unsubscribers: (() => void)[] = [];
 
@@ -110,6 +114,8 @@ export class Match implements GameSystem {
     game.addSystem(this);
     this.applyLevel();
     this.refreshMenu();
+    // Fica pedido: começa a tocar no primeiro clique ou tecla (o navegador exige um gesto).
+    music.play(this.level.id, 'calma');
     this.hudRaf = requestAnimationFrame(this.tickHud);
   }
 
@@ -128,6 +134,7 @@ export class Match implements GameSystem {
     this.progress.remember(this.level.id, this.difficulty.id);
     this.applyDifficulty();
     this.refreshMenu();
+    if (this.game.state === 'menu') music.play(this.level.id, 'calma');
   }
 
   /** Ritmo Padrão/Rápido, independente da dificuldade. */
@@ -215,7 +222,10 @@ export class Match implements GameSystem {
         if (!this.combat) return;
         for (let i = 0; i < count; i++) this.spawnEnemy(kind, kind === 'wasp' ? 3 : 1, this.difficulty.enemyHp, i);
       },
-      banner: (text, seconds, sub) => this.hud.showBanner(text, seconds, sub),
+      banner: (text, seconds, sub) => {
+        this.hud.showBanner(text, seconds, sub);
+        sfx.play('objective');
+      },
       win: () => {
         this.waves.stop();
         this.win();
@@ -359,6 +369,7 @@ export class Match implements GameSystem {
     const left = o.count - this.hivesDestroyed;
     if (left > 0) {
       this.hud.showBanner('COLMEIA DESTRUÍDA', 2.5, `Faltam ${left}`);
+      sfx.play('objective');
     } else {
       this.waves.stop();
       this.win();
@@ -384,6 +395,7 @@ export class Match implements GameSystem {
       st.setReady(false);
       this.stationCooldown[i] = STATION_COOLDOWN;
       this.hud.showBanner(`+${Math.round(p.health - before)} DE VIDA`, 1.5);
+      sfx.play('heal');
     });
   }
 
@@ -415,6 +427,7 @@ export class Match implements GameSystem {
           ? ['Colmeias destruídas', `${this.hivesDestroyed} / ${o.count}`]
           : ['Ondas concluídas', `${st.wavesCleared} / ${this.waves.totalWaves}`];
       const victory = s === 'victory';
+      sfx.play(victory ? 'victory' : 'defeat');
       this.hud.setResult({
         victory,
         title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
@@ -432,13 +445,30 @@ export class Match implements GameSystem {
       });
     }
     if (s === 'menu') this.refreshMenu();
+    this.updateMusic(s);
     this.hud.setState(s);
+  }
+
+  /** Música: calma no menu e entre ondas, combate nas ondas, final na última onda ou no chefe. */
+  private combatIntensity(): Intensity {
+    const last = !this.waves.looping && this.waves.wave >= this.waves.totalWaves;
+    return this.level.objective.kind === 'boss' || last ? 'final' : 'combate';
+  }
+
+  private updateMusic(s: GameState): void {
+    music.duck(s === 'paused');
+    if (s === 'menu') music.play(this.level.id, 'calma');
+    else if (s === 'playing') music.play(this.level.id, this.combatIntensity());
+    else if (s === 'waveBreak') music.setIntensity('calma');
+    else if (s === 'victory' || s === 'defeat') music.stop();
   }
 
   private onWaveEvent(e: WaveEvent): void {
     switch (e.type) {
       case 'waveStart':
         this.game.setPhase('playing');
+        sfx.play('waveStart');
+        music.setIntensity(this.combatIntensity());
         this.hud.showBanner(
           `ONDA ${e.wave}`,
           2,
@@ -452,6 +482,7 @@ export class Match implements GameSystem {
           this.game.player.heal(this.difficulty.waveHeal);
           this.combat?.refillAmmo(WAVE_CLEAR_AMMO);
           const healed = Math.round(this.game.player.health - before);
+          sfx.play('waveClear');
           this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida · munição reposta` : 'Munição reposta');
           this.game.setPhase('waveBreak');
         }
@@ -483,6 +514,10 @@ export class Match implements GameSystem {
     this.lastFrame = now;
     const w = this.combat?.weapon;
     const breakLeft = this.waves.inBreak ? this.waves.breakRemaining : null;
+    // Bipe nos 3 últimos segundos da contagem entre ondas.
+    const sec = this.game.state === 'waveBreak' && breakLeft !== null ? Math.ceil(breakLeft) : 0;
+    if (sec !== this.lastTick && sec > 0 && sec <= 3) sfx.play('tick');
+    this.lastTick = sec;
     const remaining = this.waves.remaining;
     this.hud.update(
       {

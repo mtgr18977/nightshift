@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { InputManager } from '../input/InputManager';
 import { PACE } from '../pace';
+import { SETTINGS } from '../settings/settings';
+import { sfx } from '../audio/Sound';
+
+/** Metros entre dois sons de passo. */
+const STEP_LENGTH = 2.3;
 
 const P = CONFIG.player;
 
@@ -24,6 +29,8 @@ export class Player {
   health: number = P.maxHealth;
   dead = false;
   onGround = true;
+  /** Distância andada desde o último passo (m). */
+  private stepDistance = 0;
   isSprinting = false;
   /** Tempo (s) desde o último dano: útil para HUD/vinheta. */
   timeSinceDamage = Infinity;
@@ -105,8 +112,9 @@ export class Player {
 
     // --- olhar
     const { dx, dy } = input.consumeMouseDelta();
-    this.yaw -= dx * P.mouseSensitivity;
-    this.pitch -= dy * P.mouseSensitivity;
+    const sens = P.mouseSensitivity * SETTINGS.sensitivity;
+    this.yaw -= dx * sens;
+    this.pitch -= dy * sens * (SETTINGS.invertY ? -1 : 1);
     this.pitch = THREE.MathUtils.clamp(this.pitch, -P.maxPitch, P.maxPitch);
     this.applyRotation();
 
@@ -152,6 +160,7 @@ export class Player {
       }
       this.velocity.y = PACE.jumpSpeed;
       this.onGround = false;
+      sfx.play('jump');
       this.groundTime = 0;
     }
     this.velocity.y -= PACE.gravity * dt;
@@ -163,6 +172,18 @@ export class Player {
     this.resolveHorizontal();
     this.position.y += this.velocity.y * dt;
     this.resolveVertical();
+
+    // Passos: um a cada STEP_LENGTH metros andados no chão.
+    const hSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    if (this.onGround && hSpeed > 1.5) {
+      this.stepDistance += hSpeed * dt;
+      if (this.stepDistance >= STEP_LENGTH) {
+        this.stepDistance -= STEP_LENGTH;
+        sfx.play('step', { gain: this.isSprinting ? 1.2 : 0.9 });
+      }
+    } else if (this.onGround) {
+      this.stepDistance = STEP_LENGTH * 0.6;
+    }
   }
 
   private applyRotation(): void {
@@ -262,6 +283,8 @@ export class Player {
     }
 
     if (this.feetY <= groundY) {
+      // Pouso de uma queda de verdade (não de um degrau).
+      if (!this.onGround && this.velocity.y < -5) sfx.play('land', { gain: Math.min(1.2, -this.velocity.y / 12) });
       this.position.y = groundY + P.eyeHeight;
       this.velocity.y = 0;
       if (!this.onGround) this.groundTime = 0;
