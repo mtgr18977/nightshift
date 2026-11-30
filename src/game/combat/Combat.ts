@@ -5,6 +5,8 @@ import { EnergyRifle } from '../weapons/EnergyRifle';
 import { Drone } from '../enemies/Drone';
 import { Crawler } from '../enemies/Crawler';
 import { Wasp, Swarm } from '../enemies/Wasp';
+import { Sentinel } from '../enemies/Sentinel';
+import { Guardian } from '../enemies/Guardian';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
 
@@ -136,6 +138,7 @@ export class Combat {
       boxes: this.colliderBoxes,
       others: this.enemies,
       hasLineOfSight: (from, to) => this.hasLineOfSight(from, to),
+      castRay: (from, dir, max) => this.castRay(from, dir, max),
       fireProjectile: (from, dir, damage) => this.fireProjectile(from, dir, damage),
       emitSparks: (p, color, n) => this.effects.sparksAt(p, tmpC.set(0, 1, 0), color, n, 3),
       damagePlayer: (amount, from) => this.damagePlayer(amount, from),
@@ -171,11 +174,16 @@ export class Combat {
         case 'wasp':
           e = new Wasp(this.scene, p, hpMultiplier, swarm!);
           break;
+        case 'sentinel':
+          p.y = 0;
+          e = new Sentinel(this.scene, p, hpMultiplier);
+          break;
+        case 'guardian':
+          e = new Guardian(this.scene, p, hpMultiplier);
+          break;
         case 'drone':
           e = new Drone(this.scene, p, hpMultiplier);
           break;
-        default:
-          throw new Error(`Combat: tipo de inimigo ainda não existe: ${kind}`);
       }
       this.enemies.push(e);
       out.push(e);
@@ -203,6 +211,7 @@ export class Combat {
       e.damageTakenMult = 1;
       e.shielded = false;
     }
+    for (const e of this.enemies) if (e.alive) e.applyAura(this.enemies);
     // Cópia: um inimigo pode matar outro (explosão) durante o update.
     for (const e of [...this.enemies]) if (e.alive) e.update(dt, this.ctx);
     // Quem morreu sozinho (autodestruição) sai da lista sem contar abate.
@@ -366,6 +375,16 @@ export class Combat {
     this.hits.length = 0;
     this.losRay.intersectObjects(this.colliderMeshes, true, this.hits);
     return this.hits.length === 0;
+  }
+
+  private castRay(from: THREE.Vector3, dir: THREE.Vector3, max: number): number {
+    this.losRay.set(from, dir);
+    this.losRay.far = max;
+    this.hits.length = 0;
+    this.losRay.intersectObjects(this.colliderMeshes, true, this.hits);
+    const d = this.hits.length ? this.hits[0].distance : max;
+    this.hits.length = 0;
+    return d;
   }
 
   private fireProjectile(from: THREE.Vector3, dir: THREE.Vector3, damage: number = DRONE.projectileDamage): void {

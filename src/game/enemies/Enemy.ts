@@ -12,6 +12,8 @@ export interface EnemyContext {
   /** Todos os inimigos vivos (inclui o próprio). */
   others: readonly Enemy[];
   hasLineOfSight(from: THREE.Vector3, to: THREE.Vector3): boolean;
+  /** Distância até a primeira parede na direção `dir` (normalizada), no máximo `max`. */
+  castRay(from: THREE.Vector3, dir: THREE.Vector3, max: number): number;
   /** Projétil lento e visível. */
   fireProjectile(from: THREE.Vector3, dir: THREE.Vector3, damage?: number): void;
   emitSparks(point: THREE.Vector3, color: number, count: number): void;
@@ -108,6 +110,12 @@ export abstract class Enemy {
     }
     this.tick(dt, ctx);
   }
+
+  /**
+   * Efeitos de área sobre os outros (o escudo do Guardião). O Combat chama isto
+   * para todos antes dos updates do quadro, para ninguém ver o efeito atrasado.
+   */
+  applyAura(_others: readonly Enemy[]): void {}
 
   /** Chamado uma vez quando morre (antes do dispose). */
   onDeath(_ctx: EnemyContext, _byPlayer: boolean): void {}
