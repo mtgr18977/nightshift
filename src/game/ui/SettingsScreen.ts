@@ -41,9 +41,10 @@ export class SettingsScreen {
       this.slider('Volume geral', LIMITS.volume, (s) => s.masterVolume, (v) => ({ masterVolume: v }), pct),
       this.slider('Efeitos', LIMITS.volume, (s) => s.sfxVolume, (v) => ({ sfxVolume: v }), pct),
     ];
+    const musicRow = this.slider('Música', LIMITS.volume, (s) => s.musicVolume, (v) => ({ musicVolume: v }), pct);
     // Ao soltar a barra, um som curto para ouvir o volume novo.
     for (const r of volRows) r.querySelector('input')?.addEventListener('change', () => sfx.play('kill'));
-    panel.append(...volRows);
+    panel.append(...volRows, musicRow);
 
     panel.appendChild(pixelEl('span', 'menu-label', 'MOUSE', 2));
     panel.appendChild(

@@ -4,6 +4,7 @@ import { Game } from './game/Game';
 import { Match } from './game/Match';
 import { attachCombat } from './game/combat/attach';
 import { sfx } from './game/audio/Sound';
+import { music } from './game/audio/Music';
 import { Scatter } from './game/weapons/Scatter';
 import { ArcLance } from './game/weapons/ArcLance';
 import { PlasmaMortar } from './game/weapons/PlasmaMortar';
@@ -35,7 +36,10 @@ if (!hasWebGL()) {
     const game = new Game(app);
     // Áudio: o navegador só libera depois de um gesto (clique ou tecla).
     sfx.setListener(game.camera);
-    const unlock = () => sfx.unlock();
+    const unlock = () => {
+      sfx.unlock();
+      music.resumePending();
+    };
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
     // Clique em qualquer botão das telas.
@@ -63,7 +67,7 @@ if (!hasWebGL()) {
     match = new Match(app, game);
     match.setCombat(combat);
     // Acesso pelo console para depuração: window.game, window.combat, window.match, window.progress
-    Object.assign(window, { game, combat, match, progress: match.progress, sfx });
+    Object.assign(window, { game, combat, match, progress: match.progress, sfx, music });
   } catch (err) {
     console.error(err);
     showFatal(app, err instanceof Error ? err.message : String(err));

@@ -10,6 +10,7 @@ import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from
 import { Progress } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
 import { sfx } from './audio/Sound';
+import { music, type Intensity } from './audio/Music';
 import { BossObjective, CoresObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
@@ -113,6 +114,8 @@ export class Match implements GameSystem {
     game.addSystem(this);
     this.applyLevel();
     this.refreshMenu();
+    // Fica pedido: começa a tocar no primeiro clique ou tecla (o navegador exige um gesto).
+    music.play(this.level.id, 'calma');
     this.hudRaf = requestAnimationFrame(this.tickHud);
   }
 
@@ -131,6 +134,7 @@ export class Match implements GameSystem {
     this.progress.remember(this.level.id, this.difficulty.id);
     this.applyDifficulty();
     this.refreshMenu();
+    if (this.game.state === 'menu') music.play(this.level.id, 'calma');
   }
 
   /** Ritmo Padrão/Rápido, independente da dificuldade. */
@@ -441,7 +445,22 @@ export class Match implements GameSystem {
       });
     }
     if (s === 'menu') this.refreshMenu();
+    this.updateMusic(s);
     this.hud.setState(s);
+  }
+
+  /** Música: calma no menu e entre ondas, combate nas ondas, final na última onda ou no chefe. */
+  private combatIntensity(): Intensity {
+    const last = !this.waves.looping && this.waves.wave >= this.waves.totalWaves;
+    return this.level.objective.kind === 'boss' || last ? 'final' : 'combate';
+  }
+
+  private updateMusic(s: GameState): void {
+    music.duck(s === 'paused');
+    if (s === 'menu') music.play(this.level.id, 'calma');
+    else if (s === 'playing') music.play(this.level.id, this.combatIntensity());
+    else if (s === 'waveBreak') music.setIntensity('calma');
+    else if (s === 'victory' || s === 'defeat') music.stop();
   }
 
   private onWaveEvent(e: WaveEvent): void {
@@ -449,6 +468,7 @@ export class Match implements GameSystem {
       case 'waveStart':
         this.game.setPhase('playing');
         sfx.play('waveStart');
+        music.setIntensity(this.combatIntensity());
         this.hud.showBanner(
           `ONDA ${e.wave}`,
           2,
