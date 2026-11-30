@@ -34,6 +34,83 @@ export const DRONE = {
   hitFlash: 0.09,
 } as const;
 
+/** Rastejador: kamikaze de chão. Chega perto, pisca e explode. */
+export const CRAWLER = {
+  maxHp: 50,
+  radius: 0.45,
+  /** Altura do centro do corpo (m). */
+  height: 0.42,
+  speed: 7, // entre andar (5) e correr (8,5) do jogador
+  accel: 10,
+  armRange: 2.2,
+  /** Aviso antes de explodir (s). */
+  armTime: 0.6,
+  blastRadius: 3,
+  blastDamage: 20,
+  separation: 1.3,
+} as const;
+
+/** Vespa: anda em bando de 5, orbita o jogador e mergulha. */
+export const WASP = {
+  maxHp: 25,
+  radius: 0.25,
+  speed: 9,
+  diveSpeed: 13,
+  orbitRadius: 7,
+  orbitHeight: 1.4,
+  /** Velocidade angular da órbita do bando (rad/s). */
+  orbitSpin: 0.7,
+  /** Tremida antes do mergulho (s). */
+  windup: 0.35,
+  contactDamage: 5,
+  retreat: 1,
+  /** Intervalo entre mergulhos de uma mesma vespa (s): mínimo e máximo. */
+  diveEvery: [1.6, 3.2],
+  /** Quantas vespas do bando podem mergulhar ao mesmo tempo. */
+  maxDiving: 2,
+  separation: 0.8,
+} as const;
+
+/** Sentinela: tanque lento. Frente blindada, núcleo exposto nas costas, feixe que varre. */
+export const SENTINEL = {
+  maxHp: 400,
+  /** Raio do corpo no chão (m) e altura do centro do corpo. */
+  radius: 0.95,
+  height: 1.1,
+  speed: 1.8,
+  accel: 3,
+  /** Quão rápido gira para o jogador (menor = mais fácil de flanquear). */
+  turnRate: 1.1,
+  preferredRange: 9,
+  attackRange: 22,
+  /** Laser fino de aviso antes do feixe (s). */
+  telegraph: 1.5,
+  /** Duração do feixe (s) e quanto ele ainda segue o jogador (rad/s). */
+  beamTime: 1.6,
+  beamTrack: 0.45,
+  beamDps: 30,
+  beamWidth: 0.55,
+  cooldown: 2.4,
+  /** Multiplicadores de dano por zona. */
+  armorZone: 0.25,
+  coreZone: 2,
+} as const;
+
+/** Guardião: suporte voador. Protege aliados por perto e foge do jogador. */
+export const GUARDIAN = {
+  maxHp: 150,
+  radius: 0.6,
+  speed: 3.5,
+  accel: 3,
+  shieldRadius: 8,
+  /** Dano que os protegidos recebem (0,5 = metade). */
+  shieldMult: 0.5,
+  /** Distância que tenta manter do jogador. */
+  keepAway: 13,
+  hover: 3.2,
+  maxLinks: 12,
+} as const;
+
 export const EFFECTS = {
   maxSparks: 220,
   maxTracers: 10,

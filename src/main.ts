@@ -33,8 +33,8 @@ if (!hasWebGL()) {
     let match: Match | null = null;
     const combat = attachCombat(game, {
       onShot: () => match?.recordShot(),
-      onHit: (_damage, killed) => match?.recordHit(killed),
-      onDroneKilled: () => match?.recordKill(),
+      onHit: (_damage, killed, weak) => match?.recordHit(killed, weak),
+      onEnemyKilled: () => match?.recordKill(),
     });
     match = new Match(app, game);
     match.setCombat(combat);

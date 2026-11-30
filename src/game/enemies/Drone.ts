@@ -2,19 +2,11 @@ import * as THREE from 'three';
 import { COLORS, DRONE } from '../combat/config';
 import { toon } from '../render/materials';
 import { PALETTE } from '../render/palette';
+import { Enemy, type EnemyContext } from './Enemy';
+import { HealthBar } from './HealthBar';
 
-export type DroneState = 'chase' | 'windup' | 'recover';
-
-/** O que o drone precisa do mundo a cada frame. O Combat monta isso. */
-export interface DroneContext {
-  playerEye: THREE.Vector3;
-  camera: THREE.Camera;
-  boxes: readonly THREE.Box3[];
-  others: readonly Drone[];
-  hasLineOfSight(from: THREE.Vector3, to: THREE.Vector3): boolean;
-  fireProjectile(from: THREE.Vector3, dir: THREE.Vector3): void;
-  emitSparks(point: THREE.Vector3, color: number, count: number): void;
-}
+/** Mantido para quem ainda importa o nome antigo. */
+export type DroneContext = EnemyContext;
 
 /** Geometrias compartilhadas por todos os drones (criadas uma vez). */
 let shared: {
@@ -24,13 +16,10 @@ let shared: {
   fin: THREE.BufferGeometry;
   lens: THREE.BufferGeometry;
   hitbox: THREE.BufferGeometry;
-  bar: THREE.BufferGeometry;
 } | null = null;
 
 function geometries() {
   if (!shared) {
-    const bar = new THREE.PlaneGeometry(0.8, 0.07);
-    bar.translate(0.4, 0, 0); // pivô na esquerda, para escalar em X
     shared = {
       hull: new THREE.IcosahedronGeometry(0.38, 0),
       core: new THREE.IcosahedronGeometry(0.17, 1),
@@ -38,7 +27,6 @@ function geometries() {
       fin: new THREE.BoxGeometry(0.42, 0.04, 0.16),
       lens: new THREE.CylinderGeometry(0.09, 0.12, 0.12, 10),
       hitbox: new THREE.SphereGeometry(DRONE.radius + 0.08, 10, 8),
-      bar,
     };
     shared.lens.rotateX(Math.PI / 2);
   }
@@ -59,20 +47,13 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Drone de segurança corrompido. Persegue o jogador, mantém distância de
- * ataque, telegrafa o disparo (núcleo fica vermelho e cresce) e atira um
+ * ataque, telegrafa o disparo (núcleo fica magenta e cresce) e atira um
  * projétil lento e visível, que dá para desviar.
  */
-export class Drone {
-  readonly root = new THREE.Group();
-  /** Esfera invisível usada pelo raycast do rifle. */
-  readonly hitbox: THREE.Mesh;
-  readonly position: THREE.Vector3;
-  readonly velocity = new THREE.Vector3();
-
-  alive = true;
-  hp: number;
-  readonly maxHp: number;
-  state: DroneState = 'chase';
+export class Drone extends Enemy {
+  readonly kind = 'drone' as const;
+  readonly deathScale = 1;
+  readonly debrisColors = [COLORS.hull, COLORS.deep, COLORS.warning] as const;
 
   private body = new THREE.Group();
   private ring: THREE.Mesh;
@@ -80,40 +61,22 @@ export class Drone {
   private hullMat: THREE.MeshToonMaterial;
   private coreMat: THREE.MeshToonMaterial;
   private trimMat: THREE.MeshToonMaterial;
-  private barBg: THREE.Mesh;
-  private barFg: THREE.Mesh;
-  private barMats: THREE.MeshBasicMaterial[];
-  private hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  private bar: HealthBar;
 
-  private stateTime = 0;
   private cooldown: number;
-  private hitFlash = 0;
-  private sightTimer = 0;
-  private canSee = false;
   private strafeSign = Math.random() < 0.5 ? -1 : 1;
   private strafeTimer = 0;
-  private stuckTimer = 0;
-  private detourTime = 0;
-  private detourDir = new THREE.Vector3();
-  private lastPos = new THREE.Vector3();
   private phase = Math.random() * Math.PI * 2;
   private damagedSparkTimer = 0;
-  private time = 0;
 
   constructor(scene: THREE.Scene, position: THREE.Vector3, hpMultiplier = 1) {
+    super(scene, position, DRONE.maxHp * hpMultiplier);
     const g = geometries();
-    this.maxHp = this.hp = Math.round(DRONE.maxHp * hpMultiplier);
     this.cooldown = 0.8 + Math.random() * 1.2; // não atira no instante em que nasce
 
-    this.hullMat = toon({
-      color: COLORS.hull,
-      metalness: 0.7,
-      roughness: 0.35,
-      flatShading: true,
-      emissive: 0x000000,
-    });
-    this.trimMat = toon({ color: COLORS.deep, metalness: 0.5, roughness: 0.5, emissive: COLORS.warning, emissiveIntensity: 0.25 });
-    this.coreMat = toon({ color: PALETTE.noite, emissive: COLORS.warning, emissiveIntensity: 2.2, roughness: 0.3 });
+    this.hullMat = toon({ color: COLORS.hull, emissive: 0x000000 });
+    this.trimMat = toon({ color: COLORS.deep, emissive: COLORS.warning, emissiveIntensity: 0.25 });
+    this.coreMat = toon({ color: PALETTE.noite, emissive: COLORS.warning, emissiveIntensity: 2.2 });
 
     // Casco facetado, com o núcleo exposto na frente.
     const hull = new THREE.Mesh(g.hull, this.hullMat);
@@ -138,80 +101,37 @@ export class Drone {
     this.body.add(this.ring);
     this.root.add(this.body);
 
-    this.hitbox = new THREE.Mesh(g.hitbox, this.hitMat);
-    this.hitbox.userData.drone = this;
-    this.root.add(this.hitbox);
-
-    // Barra de vida (aparece só depois do primeiro dano).
-    this.barMats = [
-      new THREE.MeshBasicMaterial({ color: PALETTE.noite }),
-      new THREE.MeshBasicMaterial({ color: COLORS.warning, toneMapped: false }),
-    ];
-    this.barBg = new THREE.Mesh(g.bar, this.barMats[0]);
-    this.barFg = new THREE.Mesh(g.bar, this.barMats[1]);
-    this.barFg.position.z = 0.004;
-    this.barBg.add(this.barFg);
-    this.barBg.position.y = 0.75;
-    this.barBg.visible = false;
-    this.root.add(this.barBg);
-
-    this.root.position.copy(position);
-    this.position = this.root.position;
-    this.lastPos.copy(position);
+    this.addHitbox(g.hitbox);
+    this.bar = new HealthBar(this.root, 0.75);
     this.root.name = 'drone';
-    scene.add(this.root);
   }
 
-  /** Aplica dano. Devolve true se o drone morreu com este golpe. */
-  takeDamage(amount: number): boolean {
-    if (!this.alive) return false;
-    this.hp = Math.max(0, this.hp - amount);
-    this.hitFlash = DRONE.hitFlash;
-    this.barBg.visible = true;
+  protected onDamaged(): void {
+    this.bar.show();
     // Às vezes um acerto interrompe o ataque que estava carregando.
     if (this.state === 'windup' && Math.random() < 0.25) this.interruptAttack();
-    if (this.hp <= 0) {
-      this.alive = false;
-      return true;
-    }
-    return false;
   }
 
-  update(dt: number, ctx: DroneContext): void {
-    if (!this.alive) return;
-    this.time += dt;
-    this.stateTime += dt;
+  protected tick(dt: number, ctx: EnemyContext): void {
     this.cooldown -= dt;
-    this.hitFlash = Math.max(0, this.hitFlash - dt);
-
     const toPlayer = tmpA.copy(ctx.playerEye).sub(this.position);
     const dist = toPlayer.length();
     const dir = toPlayer.divideScalar(Math.max(dist, 1e-4));
-
-    // Linha de visão é cara; checa algumas vezes por segundo.
-    this.sightTimer -= dt;
-    if (this.sightTimer <= 0) {
-      this.sightTimer = DRONE.sightInterval * (0.8 + Math.random() * 0.4);
-      this.canSee = ctx.hasLineOfSight(this.position, ctx.playerEye);
-    }
-
     this.think(dist, ctx);
     this.move(dt, dist, dir, ctx);
     this.animate(dt, dir, ctx);
   }
 
-  dispose(): void {
-    this.root.removeFromParent();
+  protected disposeMaterials(): void {
     this.hullMat.dispose();
     this.trimMat.dispose();
     this.coreMat.dispose();
-    this.hitMat.dispose();
-    for (const m of this.barMats) m.dispose();
+    this.bar.dispose();
   }
 
   // ---------------------------------------------------------------------------
 
-  private think(dist: number, ctx: DroneContext): void {
+  private think(dist: number, ctx: EnemyContext): void {
     switch (this.state) {
       case 'chase':
         if (this.canSee && dist < DRONE.attackRange && this.cooldown <= 0) this.setState('windup');
@@ -231,6 +151,8 @@ export class Drone {
           this.setState('chase');
         }
         break;
+      default:
+        this.setState('chase');
     }
   }
 
@@ -239,12 +161,7 @@ export class Drone {
     this.setState('chase');
   }
 
-  private setState(s: DroneState): void {
-    this.state = s;
-    this.stateTime = 0;
-  }
-
-  private move(dt: number, dist: number, dir: THREE.Vector3, ctx: DroneContext): void {
+  private move(dt: number, dist: number, dir: THREE.Vector3, ctx: EnemyContext): void {
     const desired = tmpB.set(0, 0, 0);
     const speed = DRONE.speed * (this.state === 'windup' ? 0.25 : 1);
 
@@ -258,7 +175,6 @@ export class Drone {
 
     if (this.detourTime > 0) {
       // Saindo de um obstáculo: anda de lado e sobe um pouco.
-      this.detourTime -= dt;
       desired.copy(this.detourDir).multiplyScalar(speed);
     } else if (!this.canSee || dist > DRONE.preferredRange) {
       desired.copy(dir).multiplyScalar(speed);
@@ -272,89 +188,26 @@ export class Drone {
     const targetY = ctx.playerEye.y + DRONE.hoverOffset + Math.sin(this.time * 1.3 + this.phase) * 0.35;
     if (this.detourTime <= 0) desired.y = (targetY - this.position.y) * 2;
 
-    // Separação entre drones.
-    for (const o of ctx.others) {
-      if (o === this || !o.alive) continue;
-      const d = this.position.distanceTo(o.position);
-      if (d < DRONE.separation && d > 1e-4) {
-        const push = (DRONE.separation - d) / DRONE.separation;
-        desired.addScaledVector(tmpC.copy(this.position).sub(o.position).normalize(), push * speed * 1.5);
-      }
-    }
+    this.separate(desired, ctx.others, DRONE.separation, speed * 1.5);
 
     const k = 1 - Math.exp(-DRONE.accel * dt);
     this.velocity.lerp(desired, k);
     this.position.addScaledVector(this.velocity, dt);
-    this.resolveCollisions(ctx.boxes);
+    this.resolveCollisions(ctx.boxes, DRONE.radius);
     this.position.y = THREE.MathUtils.clamp(this.position.y, DRONE.minY, DRONE.maxY);
-
-    // Detector de "preso": queria andar, mas quase não saiu do lugar.
-    const moved = this.position.distanceTo(this.lastPos);
-    this.lastPos.copy(this.position);
-    const wanted = desired.length() * dt;
-    if (this.detourTime <= 0 && wanted > 0.02 && moved < wanted * 0.3) {
-      this.stuckTimer += dt;
-      if (this.stuckTimer > 0.6) {
-        this.stuckTimer = 0;
-        this.detourTime = 0.9 + Math.random() * 0.6;
-        const s = Math.random() < 0.5 ? -1 : 1;
-        this.detourDir.set(-dir.z * s, 0.55, dir.x * s).normalize();
-      }
-    } else if (moved > wanted * 0.6) {
-      this.stuckTimer = 0;
-    }
+    this.checkStuck(dt, desired.length(), dir, 0.55);
   }
 
-  /** Empurra a esfera do drone para fora das caixas de colisão (desliza na parede). */
-  private resolveCollisions(boxes: readonly THREE.Box3[]): void {
-    const r = DRONE.radius;
-    for (const b of boxes) {
-      const p = this.position;
-      if (p.x < b.min.x - r || p.x > b.max.x + r || p.y < b.min.y - r || p.y > b.max.y + r || p.z < b.min.z - r || p.z > b.max.z + r) continue;
-      const closest = tmpC.copy(p).clamp(b.min, b.max);
-      const delta = closest.subVectors(p, closest);
-      const d2 = delta.lengthSq();
-      if (d2 > r * r) continue;
-      if (d2 > 1e-8) {
-        const d = Math.sqrt(d2);
-        p.addScaledVector(delta, (r - d) / d);
-        // Remove a componente da velocidade que entra na parede.
-        delta.divideScalar(d);
-        const vn = this.velocity.dot(delta);
-        if (vn < 0) this.velocity.addScaledVector(delta, -vn);
-      } else {
-        // Centro dentro da caixa: sai pelo lado mais próximo.
-        const opts = [
-          [p.x - b.min.x + r, -1, 0, 0],
-          [b.max.x - p.x + r, 1, 0, 0],
-          [p.y - b.min.y + r, 0, -1, 0],
-          [b.max.y - p.y + r, 0, 1, 0],
-          [p.z - b.min.z + r, 0, 0, -1],
-          [b.max.z - p.z + r, 0, 0, 1],
-        ];
-        opts.sort((a, c) => a[0] - c[0]);
-        const [pen, x, y, z] = opts[0];
-        p.x += x * pen;
-        p.y += y * pen;
-        p.z += z * pen;
-      }
-    }
-  }
-
-  private animate(dt: number, dir: THREE.Vector3, ctx: DroneContext): void {
+  private animate(dt: number, dir: THREE.Vector3, ctx: EnemyContext): void {
     // Vira o corpo para o jogador (só em Y, com uma leve inclinação pela velocidade).
-    const yaw = Math.atan2(-dir.x, -dir.z);
-    const cur = this.body.rotation.y;
-    let dy = yaw - cur;
-    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    this.body.rotation.y = cur + dy * Math.min(1, dt * 6);
+    this.faceYaw(this.body, dir, dt);
     const local = tmpC.copy(this.velocity).applyAxisAngle(UP, -this.body.rotation.y);
     this.body.rotation.x = THREE.MathUtils.lerp(this.body.rotation.x, local.z * 0.06, Math.min(1, dt * 5));
     this.body.rotation.z = THREE.MathUtils.lerp(this.body.rotation.z, -local.x * 0.06, Math.min(1, dt * 5));
 
     this.ring.rotation.z += dt * (this.state === 'windup' ? 14 : 3);
 
-    // Núcleo: âmbar em perseguição, vermelho pulsante e crescendo ao mirar.
+    // Núcleo: laranja em perseguição, magenta pulsante e crescendo ao mirar.
     let coreColor: number = COLORS.warning;
     let intensity = 2.2;
     let coreScale = 1;
@@ -372,11 +225,11 @@ export class Drone {
     this.coreMat.emissive.setHex(coreColor);
     this.coreMat.emissiveIntensity = intensity;
     this.core.scale.setScalar(coreScale);
-    this.trimMat.emissive.setHex(coreColor);
-    this.trimMat.emissiveIntensity = this.state === 'windup' ? 0.9 : 0.25;
+    this.trimMat.emissive.setHex(this.shielded ? PALETTE.turquesa : coreColor);
+    this.trimMat.emissiveIntensity = this.state === 'windup' || this.shielded ? 0.9 : 0.25;
 
-    // Flash branco ao receber dano.
-    const f = this.hitFlash / DRONE.hitFlash;
+    // Flash claro ao receber dano.
+    const f = this.hitFlash / 0.09;
     this.hullMat.emissive.setRGB(f, f, f);
     this.hullMat.emissiveIntensity = 1.5;
     this.body.position.set(0, 0, 0).addScaledVector(dir, -0.06 * f);
@@ -390,14 +243,6 @@ export class Drone {
       }
     }
 
-    // Barra de vida virada para a câmera.
-    if (this.barBg.visible) {
-      ctx.camera.getWorldQuaternion(this.barBg.quaternion);
-      this.barBg.position.set(0, 0.75, 0);
-      this.barBg.translateX(-0.4);
-      const frac = this.hp / this.maxHp;
-      this.barFg.scale.x = Math.max(0.001, frac);
-      this.barMats[1].color.setHex(frac > 0.35 ? COLORS.warning : COLORS.danger);
-    }
+    this.bar.update(ctx.camera, this.hp / this.maxHp);
   }
 }

@@ -1,4 +1,28 @@
-import { WAVES, WAVE_BREAK_SECONDS, type WaveDef } from './waveConfig';
+import type { EnemyKind } from '../enemies/Enemy';
+import { WAVES, WAVE_BREAK_SECONDS, WASP_BAND, type WaveDef } from './waveConfig';
+
+/** Uma entrada da fila de spawn: um tipo e quantos nascem juntos. */
+export interface SpawnUnit {
+  kind: EnemyKind;
+  size: number;
+}
+
+/**
+ * Monta a fila da onda alternando os tipos (drone, rastejador, vespa...),
+ * para a mistura aparecer desde o começo. Vespas vão em bandos.
+ */
+export function buildQueue(def: WaveDef): SpawnUnit[] {
+  const lists: SpawnUnit[][] = [];
+  for (const [kind, n] of Object.entries(def.enemies) as [EnemyKind, number][]) {
+    const list: SpawnUnit[] = [];
+    const band = kind === 'wasp' ? WASP_BAND : 1;
+    for (let left = n; left > 0; left -= band) list.push({ kind, size: Math.min(band, left) });
+    if (list.length) lists.push(list);
+  }
+  const out: SpawnUnit[] = [];
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+  return out;
+}
 
 /** O mínimo que o WaveManager precisa saber de um inimigo. */
 export interface WaveEnemy {
@@ -12,19 +36,21 @@ export type WaveEvent =
 
 /**
  * Controla a progressão das ondas. Não conhece Three.js: recebe uma função
- * que cria um inimigo (o ponto de spawn fica a cargo de quem chama) e conta
+ * que cria um grupo de inimigos (o ponto de spawn fica a cargo de quem chama) e conta
  * quantos ainda estão vivos.
  */
 export class WaveManager<E extends WaveEnemy> {
   private waveIndex = -1;
+  private queue: SpawnUnit[] = [];
   private spawned = 0;
   private spawnTimer = 0;
   private breakTimer = 0;
-  private active: E[] = [];
+  /** Grupos vivos (um bando de vespas é um grupo). */
+  private active: E[][] = [];
   private finished = false;
 
   constructor(
-    private readonly spawn: (hpMultiplier: number, spawnIndex: number) => E,
+    private readonly spawn: (kind: EnemyKind, size: number, hpMultiplier: number, spawnIndex: number) => E[],
     private readonly emit: (e: WaveEvent) => void,
     private readonly waves: readonly WaveDef[] = WAVES,
   ) {}
@@ -45,11 +71,12 @@ export class WaveManager<E extends WaveEnemy> {
   /** Inimigos que faltam derrotar na onda (vivos + ainda não criados). */
   get remaining(): number {
     if (this.waveIndex < 0 || this.finished) return 0;
-    const def = this.waves[this.waveIndex];
-    return def.count - this.spawned + this.aliveCount();
+    let pending = 0;
+    for (let i = this.spawned; i < this.queue.length; i++) pending += this.queue[i].size;
+    return pending + this.aliveCount();
   }
   get enemies(): readonly E[] {
-    return this.active;
+    return this.active.flat();
   }
 
   start(): void {
@@ -59,6 +86,7 @@ export class WaveManager<E extends WaveEnemy> {
 
   reset(): void {
     this.waveIndex = -1;
+    this.queue = [];
     this.spawned = 0;
     this.spawnTimer = 0;
     this.breakTimer = 0;
@@ -78,19 +106,20 @@ export class WaveManager<E extends WaveEnemy> {
       return;
     }
 
-    this.active = this.active.filter((e) => e.alive);
+    this.active = this.active.filter((g) => g.some((e) => e.alive));
     const def = this.waves[this.waveIndex];
 
-    if (this.spawned < def.count && this.active.length < def.maxAlive) {
+    if (this.spawned < this.queue.length && this.active.length < def.maxAlive) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.active.push(this.spawn(def.hpMultiplier, this.spawned));
+        const unit = this.queue[this.spawned];
+        this.active.push(this.spawn(unit.kind, unit.size, def.hpMultiplier, this.spawned));
         this.spawned++;
         this.spawnTimer = def.spawnInterval;
       }
     }
 
-    if (this.spawned >= def.count && this.active.length === 0) {
+    if (this.spawned >= this.queue.length && this.active.length === 0) {
       this.emit({ type: 'waveCleared', wave: this.wave });
       if (this.waveIndex + 1 >= this.waves.length) {
         this.finished = true;
@@ -103,12 +132,13 @@ export class WaveManager<E extends WaveEnemy> {
 
   private aliveCount(): number {
     let n = 0;
-    for (const e of this.active) if (e.alive) n++;
+    for (const g of this.active) for (const e of g) if (e.alive) n++;
     return n;
   }
 
   private beginWave(index: number): void {
     this.waveIndex = index;
+    this.queue = buildQueue(this.waves[index]);
     this.spawned = 0;
     this.spawnTimer = 0.5;
     this.active = [];

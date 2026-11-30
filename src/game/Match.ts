@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
 import { HUD } from './ui/HUD';
+import type { EnemyKind } from './enemies/Enemy';
 import { WaveManager, type WaveEnemy, type WaveEvent } from './waves/WaveManager';
 import { WAVE_CLEAR_HEAL } from './waves/waveConfig';
 
-/** O que o Match precisa do sistema de combate (rifle + drones). */
+/** O que o Match precisa do sistema de combate (rifle + inimigos). */
 export interface CombatPort {
-  spawnDrone(position: THREE.Vector3, hpMultiplier: number): WaveEnemy;
+  spawnGroup(kind: EnemyKind, position: THREE.Vector3, count: number, hpMultiplier: number): WaveEnemy[];
   readonly rifle: {
     readonly ammo: number;
     readonly reserve: number;
@@ -17,7 +18,7 @@ export interface CombatPort {
   };
 }
 
-/** Distância mínima (m) entre o jogador e o ponto onde um drone nasce. */
+/** Distância mínima (m) entre o jogador e o ponto onde um inimigo nasce. */
 const MIN_SPAWN_DISTANCE = 12;
 
 /**
@@ -43,7 +44,7 @@ export class Match implements GameSystem {
       onMenu: () => game.toMenu(),
     });
     this.waves = new WaveManager<WaveEnemy>(
-      (hp, i) => this.spawnEnemy(hp, i),
+      (kind, size, hp, i) => this.spawnEnemy(kind, size, hp, i),
       (e) => this.onWaveEvent(e),
     );
     this.unsubscribers.push(
@@ -66,7 +67,8 @@ export class Match implements GameSystem {
   recordShot(): void {
     this.stats.shotsFired++;
   }
-  recordHit(killed: boolean): void {
+  /** `weak` = acertou ponto fraco (ainda não aparece no HUD). */
+  recordHit(killed: boolean, _weak = false): void {
     this.stats.shotsHit++;
     this.hud.flashHit(killed);
   }
@@ -127,7 +129,7 @@ export class Match implements GameSystem {
   }
 
   /** Escolhe um ponto de spawn longe do jogador, variando entre os disponíveis. */
-  private spawnEnemy(hpMultiplier: number, index: number): WaveEnemy {
+  private spawnEnemy(kind: EnemyKind, size: number, hpMultiplier: number, index: number): WaveEnemy[] {
     const points = this.game.arena.droneSpawns;
     const player = this.game.player.position;
     const far = points.filter((p) => p.distanceTo(player) >= MIN_SPAWN_DISTANCE);
@@ -138,7 +140,7 @@ export class Match implements GameSystem {
       point = points.reduce((a, b) => (a.distanceTo(player) >= b.distanceTo(player) ? a : b));
     }
     if (!this.combat) throw new Error('Match: sistema de combate não conectado (setCombat).');
-    return this.combat.spawnDrone(point.clone(), hpMultiplier);
+    return this.combat.spawnGroup(kind, point.clone(), size, hpMultiplier);
   }
 
   private tickHud = (now: number): void => {

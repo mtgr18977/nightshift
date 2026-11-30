@@ -1,21 +1,26 @@
-/** Parâmetros de balanceamento das cinco ondas (um único lugar para ajustar). */
+import type { EnemyKind } from '../enemies/Enemy';
+
+/** Parâmetros de balanceamento das ondas (um único lugar para ajustar). */
 export interface WaveDef {
-  /** Total de drones na onda. */
-  count: number;
-  /** Multiplicador de vida dos drones. */
+  /** Quantos de cada tipo entram na onda. Vespas contam por indivíduo. */
+  enemies: Partial<Record<EnemyKind, number>>;
+  /** Multiplicador de vida dos inimigos. */
   hpMultiplier: number;
-  /** Máximo de drones vivos ao mesmo tempo. */
+  /** Máximo de grupos vivos ao mesmo tempo (um bando de vespas ocupa uma vaga). */
   maxAlive: number;
   /** Segundos entre um spawn e outro. */
   spawnInterval: number;
 }
 
+/** Vespas nascem em bandos deste tamanho. */
+export const WASP_BAND = 5;
+
 export const WAVES: readonly WaveDef[] = [
-  { count: 4, hpMultiplier: 1.0, maxAlive: 3, spawnInterval: 1.6 },
-  { count: 6, hpMultiplier: 1.0, maxAlive: 4, spawnInterval: 1.4 },
-  { count: 8, hpMultiplier: 1.2, maxAlive: 5, spawnInterval: 1.2 },
-  { count: 10, hpMultiplier: 1.4, maxAlive: 6, spawnInterval: 1.0 },
-  { count: 12, hpMultiplier: 1.7, maxAlive: 7, spawnInterval: 0.9 },
+  { enemies: { drone: 4 }, hpMultiplier: 1.0, maxAlive: 3, spawnInterval: 1.6 },
+  { enemies: { drone: 4, crawler: 4 }, hpMultiplier: 1.0, maxAlive: 5, spawnInterval: 1.4 },
+  { enemies: { drone: 4, crawler: 3, wasp: 10 }, hpMultiplier: 1.2, maxAlive: 6, spawnInterval: 1.2 },
+  { enemies: { drone: 4, crawler: 3, wasp: 5, sentinel: 1 }, hpMultiplier: 1.4, maxAlive: 7, spawnInterval: 1.0 },
+  { enemies: { drone: 5, crawler: 4, wasp: 10, sentinel: 1, guardian: 1 }, hpMultiplier: 1.5, maxAlive: 8, spawnInterval: 0.9 },
 ];
 
 /** Pausa entre ondas (segundos) e vida restaurada ao concluir uma onda. */
