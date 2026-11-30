@@ -4,6 +4,9 @@ import { InputManager } from './input/InputManager';
 import { Arena } from './world/Arena';
 import { Player } from './player/Player';
 import { SIMULATING, type GameState } from './GameState';
+import { PixelPipeline } from './render/PixelPipeline';
+import { PerfOverlay } from './render/PerfOverlay';
+import { disposeToonGradient } from './render/materials';
 
 /** Mantido por compatibilidade com módulos que já importam este nome. */
 export type GameStateName = GameState;
@@ -36,6 +39,9 @@ export class Game {
   readonly input: InputManager;
   readonly arena: Arena;
   readonly player: Player;
+  /** Pixel art: render em baixa resolução + contorno + paleta. */
+  readonly pixel: PixelPipeline;
+  private readonly perf: PerfOverlay;
 
   private _state: GameStateName = 'menu';
   /** Estado para onde a pausa volta ('playing' ou 'waveBreak'). */
@@ -47,21 +53,25 @@ export class Game {
   private disposed = false;
 
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    // Tom e cor são resolvidos no passe final do PixelPipeline (ACES + paleta).
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.domElement.classList.add('game-canvas');
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(CONFIG.colors.fog);
-    this.scene.fog = new THREE.Fog(CONFIG.colors.fog, 30, 110);
+    this.scene.fog = new THREE.Fog(CONFIG.colors.fog, 24, 95);
 
     const { fov, near, far } = CONFIG.camera;
     this.camera = new THREE.PerspectiveCamera(fov, container.clientWidth / container.clientHeight, near, far);
     this.scene.add(this.camera);
+
+    this.pixel = new PixelPipeline(this.camera);
+    this.syncPixelSize();
+    this.perf = new PerfOverlay(container, this.renderer, this.pixel);
 
     this.input = new InputManager(this.renderer.domElement);
     this.arena = new Arena();
@@ -164,6 +174,9 @@ export class Game {
     this.input.dispose();
     this.arena.dispose();
     this.timer.dispose();
+    this.perf.dispose();
+    this.pixel.dispose();
+    disposeToonGradient();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.stateListeners.clear();
@@ -179,6 +192,7 @@ export class Game {
   private frame = (timestamp: number): void => {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.frame);
+    this.perf.begin();
     this.timer.update(timestamp);
     const dt = Math.min(this.timer.getDelta(), CONFIG.loop.maxDelta);
 
@@ -188,28 +202,17 @@ export class Game {
     }
     this.input.endFrame();
     this.render();
+    this.perf.end();
   };
 
   /**
-   * Duas passadas: cenário (layer 0) e, com a profundidade limpa, a arma em
-   * primeira pessoa (layer CONFIG.render.viewModelLayer). Assim a arma nunca
-   * entra nas paredes, mesmo com o jogador encostado nelas.
+   * Pixel art: o PixelPipeline desenha o cenário (layer 0) e a arma
+   * (layer CONFIG.render.viewModelLayer) em render targets pequenos e depois
+   * amplia para a tela com contorno e paleta. A arma continua por cima das
+   * paredes, mesmo com o jogador encostado nelas.
    */
   private render(): void {
-    const r = this.renderer;
-    const layers = this.camera.layers;
-    layers.set(0);
-    r.render(this.scene, this.camera);
-    // Fundo em Color força limpar a tela; tira-se o fundo na segunda passada.
-    const bg = this.scene.background;
-    this.scene.background = null;
-    r.autoClear = false;
-    r.clearDepth();
-    layers.set(CONFIG.render.viewModelLayer);
-    r.render(this.scene, this.camera);
-    r.autoClear = true;
-    layers.set(0);
-    this.scene.background = bg;
+    this.pixel.render(this.renderer, this.scene, CONFIG.render.viewModelLayer);
   }
 
   private onResize = (): void => {
@@ -220,7 +223,13 @@ export class Game {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.syncPixelSize();
   };
+
+  private syncPixelSize(): void {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.pixel.setSize(size.x, size.y);
+  }
 
   private onVisibility = (): void => {
     if (document.hidden) this.pause();

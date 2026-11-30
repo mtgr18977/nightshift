@@ -1,3 +1,5 @@
+import { PALETTE } from './render/palette';
+
 /**
  * Parâmetros de jogo e de balanceamento num lugar só.
  * Valores marcados com "PALPITE" ainda não foram validados jogando.
@@ -10,6 +12,14 @@ export const CONFIG = {
   render: {
     /** Layer da arma em primeira pessoa: desenhada numa segunda passada, por cima do cenário. */
     viewModelLayer: 1,
+    /** Pixel art: altura interna aproximada da imagem (linhas). A tela é um múltiplo inteiro disto. */
+    pixelHeight: 270,
+    /** Força do dithering ordenado (0 = sem padrão xadrez). */
+    dither: 0.06,
+    /** Contorno escuro de 1 pixel nas silhuetas. */
+    outline: true,
+    /** Exposição antes de reduzir à paleta. */
+    exposure: 1.05,
   },
   camera: {
     fov: 75,
@@ -45,13 +55,19 @@ export const CONFIG = {
     spawnClearRadius: 4,
   },
   colors: {
-    graphite: 0x1c1f26,
-    navy: 0x0f1a2e,
-    steel: 0x5a6472,
-    steelLight: 0x8a96a6,
-    cyan: 0x22e6ff,
-    amber: 0xffb020,
-    red: 0xff3a3a,
-    fog: 0x0a0f1a,
+    /** Contornos, cantos escuros, base do cenário. */
+    shadow: PALETTE.berinjela,
+    deep: PALETTE.noite,
+    metal: PALETTE.ameixa,
+    metalLight: PALETTE.lilas,
+    /** Tudo o que é do jogador: arma, tiro, mira, HUD. */
+    player: PALETTE.lima,
+    /** Detalhes luminosos do cenário (faixas, anéis, telas). */
+    accent: PALETTE.turquesa,
+    /** Inimigo em estado normal e sinais de atenção. */
+    warning: PALETTE.laranja,
+    /** Ataque inimigo, dano, vida baixa. */
+    danger: PALETTE.magenta,
+    fog: PALETTE.noite,
   },
 } as const;

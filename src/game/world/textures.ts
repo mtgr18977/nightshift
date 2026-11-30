@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { createRng } from './random';
+import { PALETTE } from '../render/palette';
 
 /**
  * Texturas geradas em canvas, em tempo de execução. Nenhuma imagem externa.
+ * Estilo pixel art: canvas pequeno, cores da paleta, filtro Nearest.
  */
 
 function hex(c: number): string {
@@ -23,68 +25,63 @@ export interface PanelTextureOptions {
   hazardStripe?: boolean;
 }
 
-export function makePanelTexture(opts: PanelTextureOptions, size = 512): THREE.CanvasTexture {
+/**
+ * Textura de painel metálico em pixel art: poucos pixels (32×32 por padrão),
+ * cores chapadas e linhas de 1 pixel. Lida com NearestFilter, sem mipmap,
+ * para cada texel virar um quadradinho nítido.
+ */
+export function makePanelTexture(opts: PanelTextureOptions, size = 32): THREE.CanvasTexture {
   const rng = createRng(opts.seed);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D indisponível');
+  ctx.imageSmoothingEnabled = false;
+
+  const base = new THREE.Color(opts.base);
+  const shade = (k: number) => '#' + base.clone().multiplyScalar(k).getHexString();
+  const px = (x: number, y: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y, 1, 1);
+  };
 
   ctx.fillStyle = hex(opts.base);
   ctx.fillRect(0, 0, size, size);
 
-  const cell = size / opts.divisions;
+  const cell = Math.floor(size / opts.divisions);
 
-  // Leve variação de tom por painel, para não parecer um bloco chapado.
+  // Leve variação de tom por painel (em degraus, não em degradê).
   for (let y = 0; y < opts.divisions; y++) {
     for (let x = 0; x < opts.divisions; x++) {
-      const v = (rng() - 0.5) * 0.12;
-      ctx.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
+      const k = [0.9, 1, 1, 1.12][Math.floor(rng() * 4)];
+      ctx.fillStyle = shade(k);
       ctx.fillRect(x * cell, y * cell, cell, cell);
     }
   }
 
-  // Sujeira: manchas suaves.
-  const spots = Math.floor(80 * opts.grime);
+  // Sujeira: pixels soltos mais escuros, agrupados em pequenas manchas.
+  const spots = Math.floor(size * size * 0.05 * opts.grime);
   for (let i = 0; i < spots; i++) {
-    const r = 4 + rng() * cell * 0.6;
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-    g.addColorStop(0, `rgba(0,0,0,${0.18 * opts.grime})`);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.save();
-    ctx.translate(rng() * size, rng() * size);
-    ctx.fillStyle = g;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.restore();
+    const x = Math.floor(rng() * size);
+    const y = Math.floor(rng() * size);
+    px(x, y, shade(0.72));
+    if (rng() < 0.5) px((x + 1) % size, y, shade(0.72));
+    if (rng() < 0.3) px(x, (y + 1) % size, shade(0.72));
   }
 
-  // Juntas entre painéis: linha escura + realce claro (dá ideia de relevo).
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = hex(opts.line);
-  for (let i = 0; i <= opts.divisions; i++) {
-    const p = i * cell;
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
-  }
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  // Juntas: linha escura de 1 px + realce claro de 1 px ao lado (relevo).
   for (let i = 0; i < opts.divisions; i++) {
-    const p = i * cell + 3;
-    ctx.beginPath();
-    ctx.moveTo(p, 0);
-    ctx.lineTo(p, size);
-    ctx.moveTo(0, p);
-    ctx.lineTo(size, p);
-    ctx.stroke();
+    const p = i * cell;
+    ctx.fillStyle = hex(opts.line);
+    ctx.fillRect(p, 0, 1, size);
+    ctx.fillRect(0, p, size, 1);
+    ctx.fillStyle = shade(1.35);
+    ctx.fillRect(p + 1, 0, 1, size);
+    ctx.fillRect(0, p + 1, size, 1);
   }
 
   if (opts.rivets) {
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    const o = cell * 0.1;
+    const o = Math.max(2, Math.floor(cell * 0.15));
     for (let y = 0; y < opts.divisions; y++) {
       for (let x = 0; x < opts.divisions; x++) {
         for (const [dx, dy] of [
@@ -93,39 +90,27 @@ export function makePanelTexture(opts: PanelTextureOptions, size = 512): THREE.C
           [o, cell - o],
           [cell - o, cell - o],
         ]) {
-          ctx.beginPath();
-          ctx.arc(x * cell + dx, y * cell + dy, 2, 0, Math.PI * 2);
-          ctx.fill();
+          px(x * cell + dx, y * cell + dy, shade(1.6));
         }
       }
     }
   }
 
   if (opts.hazardStripe) {
-    const h = size * 0.08;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, size - h, size, h);
-    ctx.clip();
-    ctx.fillStyle = '#16181d';
-    ctx.fillRect(0, size - h, size, h);
-    ctx.fillStyle = '#c98a12';
-    const w = h;
-    for (let x = -h; x < size + h; x += w * 2) {
-      ctx.beginPath();
-      ctx.moveTo(x, size);
-      ctx.lineTo(x + w, size);
-      ctx.lineTo(x + w + h, size - h);
-      ctx.lineTo(x + h, size - h);
-      ctx.closePath();
-      ctx.fill();
+    // Faixa de aviso: diagonais de 2 px em coral e noite.
+    const h = Math.max(3, Math.round(size * 0.12));
+    for (let y = size - h; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        px(x, y, ((x + y) >> 1) % 2 === 0 ? hex(PALETTE.coral) : hex(PALETTE.noite));
+      }
     }
-    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   return tex;
 }

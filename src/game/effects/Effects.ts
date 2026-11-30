@@ -47,7 +47,7 @@ export class Effects {
   private rings: Timed[] = [];
 
   /** Uma única luz reaproveitada; trocar o número de luzes recompila shaders. */
-  private blastLight = new THREE.PointLight(COLORS.amber, 0, 9, 2);
+  private blastLight = new THREE.PointLight(COLORS.warning, 0, 9, 2);
   private blastLife = 0;
 
   private geos: THREE.BufferGeometry[] = [];
@@ -65,7 +65,7 @@ export class Effects {
     for (let i = 0; i < EFFECTS.maxSparks; i++) {
       this.sparks.push({ active: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, maxLife: 1, size: 1 });
       this.sparkMesh.setMatrixAt(i, tmpM.makeScale(0, 0, 0));
-      this.sparkMesh.setColorAt(i, tmpC.set(COLORS.white));
+      this.sparkMesh.setColorAt(i, tmpC.set(COLORS.light));
     }
     this.group.add(this.sparkMesh);
 
@@ -107,7 +107,7 @@ export class Effects {
   }
 
   /** Feixe do rifle, do cano até o ponto atingido. */
-  tracer(from: THREE.Vector3, to: THREE.Vector3, color: number = COLORS.cyan): void {
+  tracer(from: THREE.Vector3, to: THREE.Vector3, color: number = COLORS.player): void {
     const t = this.take(this.tracers);
     const len = from.distanceTo(to);
     t.mesh.position.copy(from);
@@ -134,23 +134,23 @@ export class Effects {
     core.mesh.position.copy(point);
     core.fromScale = 0.3 * scale;
     core.toScale = 1.6 * scale;
-    this.start(core, COLORS.amber, 0.35, 1);
+    this.start(core, COLORS.warning, 0.35, 1);
 
     const hot = this.take(this.flashes);
     hot.mesh.position.copy(point);
     hot.mesh.rotation.set(0.7, 0.3, 0);
     hot.fromScale = 0.2 * scale;
     hot.toScale = 0.9 * scale;
-    this.start(hot, COLORS.white, 0.18, 1);
+    this.start(hot, COLORS.light, 0.18, 1);
 
     const ring = this.take(this.rings);
     ring.mesh.position.copy(point);
     ring.mesh.rotation.set(Math.PI / 2 + (Math.random() - 0.5) * 0.6, 0, Math.random() * 3);
     ring.fromScale = 0.2 * scale;
     ring.toScale = 2.4 * scale;
-    this.start(ring, COLORS.red, 0.45, 0.9);
+    this.start(ring, COLORS.danger, 0.45, 0.9);
 
-    this.sparksAt(point, tmpV.set(0, 0.6, 0), COLORS.amber, 40, 9);
+    this.sparksAt(point, tmpV.set(0, 0.6, 0), COLORS.warning, 40, 9);
     this.blastLight.position.copy(point);
     this.blastLife = 0.4;
   }

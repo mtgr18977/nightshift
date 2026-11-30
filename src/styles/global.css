@@ -1,12 +1,12 @@
 :root {
-  --bg: #0a0f1a;
-  --panel: rgba(12, 18, 30, 0.86);
-  --line: rgba(34, 230, 255, 0.35);
-  --cyan: #22e6ff;
-  --amber: #ffb020;
-  --red: #ff3a3a;
-  --text: #dbe7f5;
-  --muted: #8a96a6;
+  --bg: #1b1029;
+  --panel: #3b1f4a;
+  --line: #6b2d5c;
+  --player: #a6f04a;
+  --warning: #ff6b3d;
+  --danger: #ff3ea5;
+  --text: #f4ead5;
+  --muted: #9a8aa8;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -17,5 +17,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 #app { position: fixed; inset: 0; }
 .game-canvas { display: block; width: 100%; height: 100%; }
 
-.fatal { max-width: 560px; margin: 15vh auto; padding: 24px; border: 1px solid var(--red); border-radius: 6px; background: var(--panel); }
-.fatal h1 { margin: 0 0 8px; font-size: 22px; letter-spacing: normal; color: var(--red); text-shadow: none; }
+.fatal { max-width: 560px; margin: 15vh auto; padding: 24px; border: 2px solid var(--danger); background: var(--panel); }
+.fatal h1 { margin: 0 0 8px; font-size: 22px; letter-spacing: normal; color: var(--danger); text-shadow: none; }
