@@ -4,6 +4,13 @@ import { pixelEl, setPixelText } from './pixelFont';
 export interface HUDData {
   health: number;
   maxHealth: number;
+  /** Nome da arma em mãos. */
+  weaponName: string;
+  /** Posição da arma escolhida (0..weaponCount-1). */
+  weaponSlot: number;
+  weaponCount: number;
+  /** 0..1 carga do lança-arco (0 nas outras armas). */
+  charge: number;
   ammo: number;
   magazine: number;
   reserve: number;
@@ -112,6 +119,10 @@ export class HUD {
   private readonly reserveText: HTMLSpanElement;
   private readonly reloadBar: HTMLDivElement;
   private readonly reloadFill: HTMLDivElement;
+  private readonly weaponLabel: HTMLSpanElement;
+  private readonly slots: HTMLDivElement;
+  private readonly chargeBar: HTMLDivElement;
+  private readonly chargeFill: HTMLDivElement;
   private readonly waveText: HTMLSpanElement;
   private readonly enemiesText: HTMLSpanElement;
   private readonly banner: HTMLDivElement;
@@ -159,7 +170,10 @@ export class HUD {
     this.hud.appendChild(health);
 
     const ammo = el('div', 'hud-ammo');
-    ammo.appendChild(pixelEl('span', 'hud-label', 'RIFLE DE ENERGIA', 2));
+    this.slots = el('div', 'weapon-slots');
+    ammo.appendChild(this.slots);
+    this.weaponLabel = pixelEl('span', 'hud-label', 'RIFLE DE ENERGIA', 2);
+    ammo.appendChild(this.weaponLabel);
     const ammoRow = el('div', 'ammo-row');
     this.ammoText = el('span', 'ammo-mag');
     this.reserveText = el('span', 'ammo-reserve');
@@ -172,6 +186,13 @@ export class HUD {
     rb.appendChild(this.reloadFill);
     this.reloadBar.appendChild(rb);
     ammo.appendChild(this.reloadBar);
+    this.chargeBar = el('div', 'charge');
+    this.chargeBar.appendChild(pixelEl('span', 'hud-label', 'CARGA', 2));
+    const cb = el('div', 'bar bar-thin');
+    this.chargeFill = el('div', 'bar-fill');
+    cb.appendChild(this.chargeFill);
+    this.chargeBar.appendChild(cb);
+    ammo.appendChild(this.chargeBar);
     this.hud.appendChild(ammo);
 
     const wave = el('div', 'hud-wave');
@@ -250,7 +271,8 @@ export class HUD {
   private controlsTable(): HTMLTableElement {
     const t = el('table', 'controls');
     const rows: [string, string][] = [
-      ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar (segure para rajada)'],
+      ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar (segure; no lança-arco, segure e solte)'],
+      ['1 2 3 4', 'Rifle, Espalhador, Lança-arco, Morteiro'], ['Roda / Q', 'Próxima arma / arma anterior'],
       ['R', 'Recarregar'], ['Shift', 'Correr'], ['Espaço', 'Pular'], ['Esc', 'Pausar'],
     ];
     for (const [k, v] of rows) {
@@ -342,6 +364,23 @@ export class HUD {
       this.healthFill.style.width = `${pct * 100}%`;
       this.healthFill.classList.toggle('low', pct <= 0.3);
       setPixelText(this.healthText, String(Math.ceil(Math.max(0, d.health))), 3);
+    }
+    if (l.weaponName !== d.weaponName) setPixelText(this.weaponLabel, d.weaponName, 2);
+    if (l.weaponSlot !== d.weaponSlot || l.weaponCount !== d.weaponCount) {
+      if (this.slots.childElementCount !== d.weaponCount) {
+        this.slots.replaceChildren();
+        for (let i = 0; i < d.weaponCount; i++) {
+          const slot = el('span', 'slot');
+          slot.appendChild(pixelEl('span', 'slot-num', String(i + 1), 2));
+          this.slots.appendChild(slot);
+        }
+      }
+      for (let i = 0; i < this.slots.children.length; i++) this.slots.children[i].classList.toggle('active', i === d.weaponSlot);
+    }
+    this.chargeBar.classList.toggle('visible', d.charge > 0);
+    if (d.charge > 0) {
+      this.chargeFill.style.width = `${Math.min(1, d.charge) * 100}%`;
+      this.chargeFill.classList.toggle('full', d.charge >= 1);
     }
     if (l.ammo !== d.ammo || l.magazine !== d.magazine) {
       setPixelText(this.ammoText, String(d.ammo), 5);

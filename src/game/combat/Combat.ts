@@ -1,12 +1,17 @@
 import * as THREE from 'three';
-import { COLORS, DRONE, EFFECTS, RIFLE } from './config';
+import { COLORS, DRONE, EFFECTS, MORTAR, PRISM } from './config';
 import { PALETTE } from '../render/palette';
-import { EnergyRifle } from '../weapons/EnergyRifle';
+import { Arsenal } from '../weapons/Arsenal';
+import { Grenades } from '../weapons/Grenades';
+import { GRENADE_COLOR } from '../weapons/PlasmaMortar';
+import type { HitscanShot, Weapon } from '../weapons/Weapon';
 import { Drone } from '../enemies/Drone';
 import { Crawler } from '../enemies/Crawler';
 import { Wasp, Swarm } from '../enemies/Wasp';
 import { Sentinel } from '../enemies/Sentinel';
 import { Guardian } from '../enemies/Guardian';
+import { Specter } from '../enemies/Specter';
+import { Prism } from '../enemies/Prism';
 import { Hive } from '../enemies/Hive';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
@@ -28,6 +33,8 @@ export interface CombatEvents {
   onPlayerDamaged?(amount: number, sourceDir: THREE.Vector3): void;
   onReloadStart?(): void;
   onReloadEnd?(): void;
+  /** Trocou de arma (já em mãos). */
+  onWeaponSwitch?(weapon: Weapon): void;
 }
 
 export interface CombatOptions {
@@ -41,8 +48,8 @@ export interface CombatOptions {
   player: CombatPlayer;
   events?: CombatEvents;
   /**
-   * 'auto' (padrão): o Combat escuta mouse esquerdo e R sozinho, só com Pointer Lock ativo.
-   * 'manual': quem integra chama setFiring() e reload().
+   * 'auto' (padrão): o Combat escuta mouse, R, 1-4, Q e a roda sozinho, só com Pointer Lock ativo.
+   * 'manual': quem integra chama setFiring(), reload(), selectWeapon() etc.
    */
   input?: 'auto' | 'manual';
 }
@@ -67,11 +74,11 @@ const EYE_TO_CHEST = 1.25; // comprimento da cápsula do jogador abaixo dos olho
 const PLAYER_RADIUS = 0.45;
 
 /**
- * Sistema de combate: rifle de energia, inimigos, projéteis inimigos e efeitos.
+ * Sistema de combate: armas do jogador, inimigos, projéteis e efeitos.
  * Ligado ao jogo por attachCombat() (ver attach.ts).
  */
 export class Combat {
-  readonly rifle: EnergyRifle;
+  readonly arsenal: Arsenal;
   readonly effects: Effects;
   /** Inimigos vivos. Os mortos saem desta lista e são liberados automaticamente. */
   readonly enemies: Enemy[] = [];
@@ -87,7 +94,10 @@ export class Combat {
   private losRay = new THREE.Raycaster();
   private hits: THREE.Intersection[] = [];
   private firing = false;
+  private wasFiring = false;
   private reloadQueued = false;
+  private grenades: Grenades;
+  private trailTimer = 0;
 
   private projectiles: Projectile[] = [];
   private projGeo: THREE.BufferGeometry[];
@@ -107,12 +117,12 @@ export class Combat {
 
     // A arma é filha da câmera; a câmera precisa estar na cena para ser desenhada.
     if (!this.camera.parent) this.scene.add(this.camera);
-    this.rifle = new EnergyRifle(this.camera);
-    this.rifle.onReloadStart = () => this.events.onReloadStart?.();
-    this.rifle.onReloadEnd = () => this.events.onReloadEnd?.();
+    this.arsenal = new Arsenal(this.camera);
+    this.arsenal.onReloadStart = () => this.events.onReloadStart?.();
+    this.arsenal.onReloadEnd = () => this.events.onReloadEnd?.();
+    this.arsenal.onSwitch = (w) => this.events.onWeaponSwitch?.(w);
     this.effects = new Effects(this.scene);
-
-    this.raycaster.far = RIFLE.range;
+    this.grenades = new Grenades(this.scene);
 
     // Projéteis inimigos: núcleo vermelho + halo âmbar alongado (aditivos, sem sprites).
     const coreGeo = new THREE.IcosahedronGeometry(0.09, 1);
@@ -186,6 +196,12 @@ export class Combat {
           p.y = 0;
           e = new Hive(this.scene, p, hpMultiplier);
           break;
+        case 'prism':
+          e = new Prism(this.scene, p, hpMultiplier);
+          break;
+        case 'specter':
+          e = new Specter(this.scene, p, hpMultiplier);
+          break;
         case 'drone':
           e = new Drone(this.scene, p, hpMultiplier);
           break;
@@ -205,12 +221,44 @@ export class Combat {
     this.reloadQueued = true;
   }
 
+  /** Arma em mãos. */
+  get weapon(): Weapon {
+    return this.arsenal.current;
+  }
+
+  /** Escolhe a arma pela posição (0 = rifle). */
+  selectWeapon(i: number): void {
+    this.arsenal.select(i);
+  }
+
+  /** Próxima (+1) ou anterior (-1). */
+  cycleWeapon(dir: number): void {
+    this.arsenal.cycle(dir);
+  }
+
+  /** Volta para a última arma usada. */
+  swapWeapon(): void {
+    this.arsenal.swapLast();
+  }
+
+  /** Reabastece a reserva de todas as armas (ex.: 0.3 = 30% do máximo de cada). */
+  refillAmmo(fraction: number): void {
+    this.arsenal.refill(fraction);
+  }
+
   update(dt: number): void {
     this.camera.getWorldPosition(this.ctx.playerEye);
 
-    const fired = this.rifle.update(dt, this.firing, this.reloadQueued);
+    const trigger = { held: this.firing, pressed: this.firing && !this.wasFiring, released: !this.firing && this.wasFiring };
+    this.wasFiring = this.firing;
+    const shot = this.arsenal.update(dt, trigger, this.reloadQueued);
     this.reloadQueued = false;
-    if (fired) this.shoot();
+    if (shot) {
+      this.events.onShot?.();
+      if (shot.kind === 'hitscan') this.shoot(shot);
+      else this.launchGrenade(shot.speed);
+    }
+    this.updateGrenades(dt);
 
     for (const e of this.enemies) {
       e.damageTakenMult = 1;
@@ -234,8 +282,10 @@ export class Combat {
       p.obj.visible = false;
     }
     this.effects.clear();
-    this.rifle.reset();
+    this.grenades.clear();
+    this.arsenal.reset();
     this.firing = false;
+    this.wasFiring = false;
     this.reloadQueued = false;
   }
 
@@ -246,7 +296,8 @@ export class Combat {
     for (const p of this.projectiles) p.obj.removeFromParent();
     for (const g of this.projGeo) g.dispose();
     for (const m of this.projMats) m.dispose();
-    this.rifle.dispose();
+    this.arsenal.dispose();
+    this.grenades.dispose();
     this.effects.dispose();
   }
 
@@ -261,7 +312,13 @@ export class Combat {
       if (e.button === 0) this.firing = false;
     };
     const key = (e: KeyboardEvent) => {
-      if (e.code === 'KeyR' && !e.repeat && locked()) this.reloadQueued = true;
+      if (e.repeat || !locked()) return;
+      if (e.code === 'KeyR') this.reloadQueued = true;
+      else if (e.code === 'KeyQ') this.swapWeapon();
+      else if (/^Digit[1-9]$/.test(e.code)) this.selectWeapon(Number(e.code.slice(5)) - 1);
+    };
+    const wheel = (e: WheelEvent) => {
+      if (locked() && e.deltaY !== 0) this.cycleWeapon(e.deltaY);
     };
     const stop = () => {
       this.firing = false;
@@ -272,61 +329,168 @@ export class Combat {
     window.addEventListener('mousedown', down);
     window.addEventListener('mouseup', up);
     window.addEventListener('keydown', key);
+    window.addEventListener('wheel', wheel, { passive: true });
     window.addEventListener('blur', stop);
     document.addEventListener('pointerlockchange', lockChange);
     this.cleanup.push(() => {
       window.removeEventListener('mousedown', down);
       window.removeEventListener('mouseup', up);
       window.removeEventListener('keydown', key);
+      window.removeEventListener('wheel', wheel);
       window.removeEventListener('blur', stop);
       document.removeEventListener('pointerlockchange', lockChange);
     });
   }
 
-  private shoot(): void {
-    this.events.onShot?.();
-
-    // Raio do centro da tela, com uma dispersão mínima.
-    const origin = this.camera.getWorldPosition(tmpA);
-    const dir = tmpB.copy(FORWARD).applyQuaternion(this.camera.getWorldQuaternion(tmpQ));
-    dir.x += (Math.random() - 0.5) * 2 * RIFLE.spread;
-    dir.y += (Math.random() - 0.5) * 2 * RIFLE.spread;
-    dir.z += (Math.random() - 0.5) * 2 * RIFLE.spread;
-    dir.normalize();
-    this.raycaster.set(origin, dir);
-
-    let best: THREE.Intersection | null = null;
-    this.hits.length = 0;
-    this.raycaster.intersectObjects(this.colliderMeshes, true, this.hits);
-    if (this.hits.length) best = this.hits[0];
-    this.hits.length = 0;
+  /**
+   * Tiro instantâneo: um raio por bolinha, do centro da tela. Cada raio para na
+   * primeira parede e atravessa até `pierce` inimigos. Um tiro (mesmo com várias
+   * bolinhas) gera um único onHit, para a precisão não passar de 100%.
+   */
+  private shoot(shot: HitscanShot): void {
+    const origin = this.camera.getWorldPosition(new THREE.Vector3());
+    const aim = new THREE.Vector3().copy(FORWARD).applyQuaternion(this.camera.getWorldQuaternion(tmpQ));
+    const muzzle = this.weapon.muzzleWorldPosition(new THREE.Vector3());
+    const right = new THREE.Vector3().crossVectors(aim, Math.abs(aim.y) > 0.99 ? tmpC.set(1, 0, 0) : tmpC.set(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, aim);
     this.hitboxes.length = 0;
     for (const e of this.enemies) for (const h of e.hitboxes) this.hitboxes.push(h);
-    this.raycaster.intersectObjects(this.hitboxes, false, this.hits);
-    if (this.hits.length && (!best || this.hits[0].distance < best.distance)) best = this.hits[0];
 
-    const end = best ? best.point.clone() : origin.clone().addScaledVector(dir, RIFLE.range);
-    const muzzle = this.rifle.muzzleWorldPosition(new THREE.Vector3());
-    this.effects.tracer(muzzle, end, COLORS.player);
-    if (!best) return;
+    let total = 0;
+    let anyKill = false;
+    let anyWeak = false;
+    let reflected = false;
+    const dir = new THREE.Vector3();
+    for (let p = 0; p < shot.pellets; p++) {
+      // Ponto aleatório num disco: espalha por igual no cone.
+      const r = shot.spread * Math.sqrt(Math.random());
+      const a = Math.random() * Math.PI * 2;
+      dir.copy(aim).addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      this.raycaster.set(origin, dir);
+      this.raycaster.far = shot.range;
 
-    const normal = best.face
-      ? best.face.normal.clone().transformDirection(best.object.matrixWorld)
-      : dir.clone().negate();
+      this.hits.length = 0;
+      this.raycaster.intersectObjects(this.colliderMeshes, true, this.hits);
+      const wall = this.hits.length ? this.hits[0] : null;
+      const wallDist = wall ? wall.distance : shot.range;
 
-    const enemy = best.object.userData.enemy as Enemy | undefined;
-    if (enemy) {
-      const zone = (best.object.userData.zone as number | undefined) ?? 1;
-      const killed = enemy.takeDamage(RIFLE.damage, zone);
-      const armored = zone < 1 || enemy.damageTakenMult < 1;
-      this.effects.sparksAt(end, normal, armored ? COLORS.light : zone > 1 ? COLORS.danger : COLORS.warning, armored ? 6 : 12, 7);
-      this.effects.impactFlash(end, armored ? PALETTE_TURQUESA : COLORS.light, zone > 1 ? 0.2 : 0.12);
-      this.events.onHit?.(RIFLE.damage * zone, killed, zone > 1);
-      if (killed) this.kill(enemy, true);
-    } else {
-      this.effects.sparksAt(end, normal, COLORS.player, 8, 5);
-      this.effects.impactFlash(end.addScaledVector(normal, 0.02), COLORS.player, 0.1);
+      this.hits.length = 0;
+      this.raycaster.intersectObjects(this.hitboxes, false, this.hits);
+      const struck = new Set<Enemy>();
+      let endDist = wallDist;
+      let endNormal: THREE.Vector3 | null = wall?.face ? wall.face.normal.clone().transformDirection(wall.object.matrixWorld) : null;
+      let stoppedByEnemy = false;
+      for (const h of this.hits) {
+        if (h.distance >= wallDist) break;
+        const enemy = h.object.userData.enemy as Enemy | undefined;
+        if (!enemy || !enemy.alive || struck.has(enemy)) continue;
+        struck.add(enemy);
+        if (enemy.reflectsShots()) {
+          // Prisma fechado: sem dano; um projétil volta (só um por disparo, mesmo com chumbo).
+          if (!reflected) this.reflectShot(enemy, h.point);
+          reflected = true;
+          endDist = h.distance;
+          stoppedByEnemy = true;
+          break;
+        }
+        const zone = (h.object.userData.zone as number | undefined) ?? 1;
+        const dmg = shot.damage * falloff(shot, h.distance);
+        const killed = enemy.takeDamage(dmg, zone);
+        total += dmg * zone;
+        anyKill ||= killed;
+        anyWeak ||= zone > 1;
+        const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : dir.clone().negate();
+        const armored = zone < 1 || enemy.damageTakenMult < 1;
+        const few = shot.pellets > 1;
+        this.effects.sparksAt(h.point, n, armored ? COLORS.light : zone > 1 ? COLORS.danger : COLORS.warning, few ? 4 : armored ? 6 : 12, 7);
+        this.effects.impactFlash(h.point, armored ? PALETTE_TURQUESA : shot.beam ? shot.color : COLORS.light, shot.beam ? 0.35 : zone > 1 ? 0.2 : 0.12);
+        if (killed) this.kill(enemy, true);
+        if (struck.size >= shot.pierce) {
+          endDist = h.distance;
+          endNormal = n;
+          stoppedByEnemy = true;
+          break;
+        }
+      }
+
+      const end = origin.clone().addScaledVector(dir, endDist);
+      if (shot.beam) this.effects.tracer(muzzle, end, shot.color, 4, 0.22);
+      else this.effects.tracer(muzzle, end, shot.color, shot.pellets > 1 ? 0.8 : 1);
+      if (!stoppedByEnemy && wall) {
+        const n = endNormal ?? dir.clone().negate();
+        this.effects.sparksAt(end, n, shot.color, shot.pellets > 1 ? 3 : 8, 5);
+        this.effects.impactFlash(end.addScaledVector(n, 0.02), shot.color, shot.beam ? 0.4 : 0.1);
+      }
     }
+    if (total > 0) this.events.onHit?.(total, anyKill, anyWeak);
+  }
+
+  /** Granada sai do cano, mirando um pouco acima do centro da tela. */
+  private launchGrenade(speed: number): void {
+    const dir = new THREE.Vector3().copy(FORWARD).applyQuaternion(this.camera.getWorldQuaternion(tmpQ));
+    dir.y += 0.12;
+    dir.normalize();
+    const from = this.weapon.muzzleWorldPosition(new THREE.Vector3());
+    // Se o cano estiver dentro de uma caixa (encostado na parede), sai dos olhos.
+    if (this.colliderBoxes.some((b) => b.containsPoint(from))) this.camera.getWorldPosition(from);
+    this.grenades.launch(from, dir, speed);
+  }
+
+  private updateGrenades(dt: number): void {
+    this.trailTimer -= dt;
+    const emit = this.trailTimer <= 0;
+    if (emit) this.trailTimer = 1 / 24;
+    this.grenades.update(
+      dt,
+      (from, dir, dist) => {
+        this.raycaster.set(from, dir);
+        this.raycaster.far = dist;
+        this.hits.length = 0;
+        this.raycaster.intersectObjects(this.colliderMeshes, true, this.hits);
+        let best = this.hits.length ? this.hits[0] : null;
+        this.hitboxes.length = 0;
+        for (const e of this.enemies) for (const h of e.hitboxes) this.hitboxes.push(h);
+        this.hits.length = 0;
+        this.raycaster.intersectObjects(this.hitboxes, false, this.hits);
+        if (this.hits.length && (!best || this.hits[0].distance < best.distance)) best = this.hits[0];
+        this.hits.length = 0;
+        // Recua um pouco do ponto de impacto, para a explosão não nascer dentro da parede.
+        return best ? best.point.clone().addScaledVector(dir, -0.15) : null;
+      },
+      (p) => this.grenadeBlast(p),
+      emit ? (p) => this.effects.sparksAt(p, tmpC.set(0, 1, 0), GRENADE_COLOR, 1, 0.6) : undefined,
+    );
+  }
+
+  /** Explosão do morteiro: dano em área com queda linear; o jogador leva uma fração. */
+  private grenadeBlast(point: THREE.Vector3): void {
+    const R = MORTAR.radius;
+    this.effects.explosion(point, 1.4, [GRENADE_COLOR, PALETTE.magenta, PALETTE.creme]);
+    const dmgAt = (d: number) => MORTAR.damage + (MORTAR.minDamage - MORTAR.damage) * (d / R);
+    const dp = this.distanceToPlayer(point);
+    if (dp < R) this.damagePlayer(Math.round(dmgAt(dp) * MORTAR.selfDamage), point);
+    let total = 0;
+    let anyKill = false;
+    for (const e of [...this.enemies]) {
+      if (!e.alive) continue;
+      const d = e.position.distanceTo(point);
+      if (d >= R) continue;
+      const dmg = dmgAt(d);
+      total += dmg;
+      const killed = e.takeDamage(dmg);
+      anyKill ||= killed;
+      if (killed) this.kill(e, true);
+    }
+    if (total > 0) this.events.onHit?.(total, anyKill, false);
+  }
+
+  /** Tiro em inimigo que reflete (Prisma fechado): sem dano, volta um projétil contra o jogador. */
+  private reflectShot(enemy: Enemy, point: THREE.Vector3): void {
+    enemy.onShotReflected();
+    const back = tmpC.copy(this.ctx.playerEye).sub(point).normalize();
+    this.effects.sparksAt(point, back, PALETTE.rosa, 6, 5);
+    this.effects.impactFlash(point, PALETTE.creme, 0.14);
+    this.fireProjectile(point.clone().addScaledVector(back, 0.4), back.clone(), PRISM.reflectDamage);
   }
 
   /** Tira o inimigo do jogo: explosão, efeito de morte próprio e evento de abate. */
@@ -447,6 +611,14 @@ export class Combat {
     p.active = false;
     p.obj.visible = false;
   }
+}
+
+/** Multiplicador de dano pela distância (1 sem queda). */
+function falloff(shot: HitscanShot, dist: number): number {
+  const f = shot.falloff;
+  if (!f || dist <= f.start) return 1;
+  if (dist >= f.end) return f.min;
+  return 1 + (f.min - 1) * ((dist - f.start) / (f.end - f.start));
 }
 
 function distToSegment(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {

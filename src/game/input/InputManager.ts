@@ -7,6 +7,7 @@ export class InputManager {
   private readonly pressedThisFrame = new Set<string>();
   private mouseDX = 0;
   private mouseDY = 0;
+  private wheelSteps = 0;
   private readonly buttons = new Set<number>();
   private readonly lockListeners = new Set<(locked: boolean) => void>();
   private readonly element: HTMLElement;
@@ -19,6 +20,7 @@ export class InputManager {
     document.addEventListener('mousemove', this.onMouseMove);
     document.addEventListener('mousedown', this.onMouseDown);
     document.addEventListener('mouseup', this.onMouseUp);
+    document.addEventListener('wheel', this.onWheel, { passive: true });
     document.addEventListener('pointerlockchange', this.handleLockChange);
   }
 
@@ -65,6 +67,13 @@ export class InputManager {
     return d;
   }
 
+  /** Cliques da roda do mouse desde a última leitura (+ para baixo); zera ao ler. */
+  consumeWheel(): number {
+    const w = this.wheelSteps;
+    this.wheelSteps = 0;
+    return w;
+  }
+
   /** Chamar no fim de cada quadro. */
   endFrame(): void {
     this.pressedThisFrame.clear();
@@ -76,6 +85,7 @@ export class InputManager {
     this.buttons.clear();
     this.mouseDX = 0;
     this.mouseDY = 0;
+    this.wheelSteps = 0;
   }
 
   dispose(): void {
@@ -85,6 +95,7 @@ export class InputManager {
     document.removeEventListener('mousemove', this.onMouseMove);
     document.removeEventListener('mousedown', this.onMouseDown);
     document.removeEventListener('mouseup', this.onMouseUp);
+    document.removeEventListener('wheel', this.onWheel);
     document.removeEventListener('pointerlockchange', this.handleLockChange);
     this.lockListeners.clear();
   }
@@ -117,6 +128,11 @@ export class InputManager {
 
   private onMouseUp = (e: MouseEvent): void => {
     this.buttons.delete(e.button);
+  };
+
+  private onWheel = (e: WheelEvent): void => {
+    // Um "clique" por evento, não pela distância: touchpads mandam muitos deltas pequenos.
+    if (this.isLocked && e.deltaY !== 0) this.wheelSteps = Math.sign(e.deltaY);
   };
 
   private handleLockChange = (): void => {

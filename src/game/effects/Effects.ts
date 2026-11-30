@@ -141,16 +141,16 @@ export class Effects {
     if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
   }
 
-  /** Feixe do rifle, do cano até o ponto atingido. */
-  tracer(from: THREE.Vector3, to: THREE.Vector3, color: number = COLORS.player): void {
+  /** Feixe do tiro, do cano até o ponto atingido. `width` engrossa (raio do lança-arco). */
+  tracer(from: THREE.Vector3, to: THREE.Vector3, color: number = COLORS.player, width = 1, life = 0.07): void {
     const t = this.take(this.tracers);
     const len = from.distanceTo(to);
     t.mesh.position.copy(from);
     t.mesh.lookAt(to);
     t.mesh.scale.set(1, 1, len);
-    t.fromScale = 1.6;
-    t.toScale = 0.2;
-    this.start(t, color, 0.07, 0.9);
+    t.fromScale = 1.6 * width;
+    t.toScale = 0.2 * width;
+    this.start(t, color, life, 0.9);
   }
 
   /** Clarão curto no ponto de impacto. */
