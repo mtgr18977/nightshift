@@ -23,6 +23,9 @@ export interface CombatPort {
 
 /** Distância mínima (m) entre o jogador e o ponto onde um inimigo nasce. */
 const MIN_SPAWN_DISTANCE = 12;
+/** Estação de vida: quanto cura e quanto tempo leva para voltar (s). PALPITE. */
+const STATION_HEAL = 40;
+const STATION_COOLDOWN = 30;
 
 interface HiveSlot {
   hive: Hive;
@@ -45,6 +48,8 @@ export class Match implements GameSystem {
   private combat: CombatPort | null = null;
   private pendingStart = true;
   private hives: HiveSlot[] = [];
+  /** Tempo até cada estação de vida voltar (s), pela ordem do mapa. */
+  private stationCooldown: number[] = [];
   private hivesDestroyed = 0;
   private justUnlockedNightmare = false;
   private hudRaf = 0;
@@ -127,6 +132,7 @@ export class Match implements GameSystem {
     this.stats.timeSeconds += dt;
     this.waves.update(dt);
     this.updateHives(dt);
+    this.updateStations(dt);
     if (this.game.player.dead) {
       this.game.end('defeat');
     }
@@ -137,6 +143,8 @@ export class Match implements GameSystem {
     this.stats = emptyStats();
     this.hives = [];
     this.hivesDestroyed = 0;
+    this.stationCooldown = [];
+    for (const st of this.game.arena.healthStations) st.setReady(true);
     this.justUnlockedNightmare = false;
     this.pendingStart = true;
   }
@@ -249,6 +257,28 @@ export class Match implements GameSystem {
       this.waves.stop();
       this.win();
     }
+  }
+
+  // ---------- Estações de vida ----------
+  private updateStations(dt: number): void {
+    const p = this.game.player;
+    this.game.arena.healthStations.forEach((st, i) => {
+      if (!st.isReady) {
+        this.stationCooldown[i] = (this.stationCooldown[i] ?? STATION_COOLDOWN) - dt;
+        if (this.stationCooldown[i] <= 0) st.setReady(true);
+        return;
+      }
+      if (p.health >= p.maxHealth) return;
+      const dx = p.position.x - st.position.x;
+      const dz = p.position.z - st.position.z;
+      const feet = p.position.y - 1.65;
+      if (dx * dx + dz * dz > 1.1 * 1.1 || Math.abs(feet - st.position.y) > 1) return;
+      const before = p.health;
+      p.heal(STATION_HEAL);
+      st.setReady(false);
+      this.stationCooldown[i] = STATION_COOLDOWN;
+      this.hud.showBanner(`+${Math.round(p.health - before)} DE VIDA`, 1.5);
+    });
   }
 
   // ---------- Fim de fase ----------

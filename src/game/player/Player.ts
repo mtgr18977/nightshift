@@ -156,6 +156,20 @@ export class Player {
     for (const b of this.colliders) {
       // Ignora caixas inteiramente abaixo dos pés ou acima da cabeça.
       if (b.max.y <= feet + stepTolerance || b.min.y >= head) continue;
+      // Degrau: borda baixa o bastante (contando o pulo) sobe sozinho, em vez de bloquear.
+      const rise = b.max.y - this.feetY;
+      if (rise <= P.stepHeight && b.min.y <= this.feetY + 0.1) {
+        const cxs = THREE.MathUtils.clamp(this.position.x, b.min.x, b.max.x);
+        const czs = THREE.MathUtils.clamp(this.position.z, b.min.z, b.max.z);
+        const ddx = this.position.x - cxs;
+        const ddz = this.position.z - czs;
+        if (ddx * ddx + ddz * ddz < rad * rad * 0.8) {
+          this.position.y = b.max.y + P.eyeHeight;
+          if (this.velocity.y < 0) this.velocity.y = 0;
+          continue;
+        }
+        if (ddx * ddx + ddz * ddz < rad * rad) continue;
+      }
 
       const cx = THREE.MathUtils.clamp(this.position.x, b.min.x, b.max.x);
       const cz = THREE.MathUtils.clamp(this.position.z, b.min.z, b.max.z);

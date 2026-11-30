@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { HealthStation } from './HealthStation';
 
 /**
  * O que todo mapa de fase entrega ao jogo. A Arena (Fase 1) e a Estufa
@@ -16,6 +17,10 @@ export interface LevelMap {
   readonly droneSpawns: THREE.Vector3[];
   /** Metade do lado interno (m). */
   readonly halfSize: number;
+  /** Até onde o jogador pode ir (m, metade do lado). Maior que halfSize quando há passagens fora da sala. */
+  readonly playerBound?: number;
+  /** Estações de vida (recompensa de exploração). */
+  readonly healthStations?: readonly HealthStation[];
   /** Onde ficam as colmeias (só fases com esse objetivo). */
   readonly hiveSpots?: readonly THREE.Vector3[];
   /** Animação do cenário (opcional). */

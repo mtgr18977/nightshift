@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { LevelMap } from './LevelMap';
+import type { HealthStation } from './HealthStation';
 
 /**
  * Fachada estável do mapa atual. Player, Combat e inimigos guardam referências
@@ -13,6 +14,7 @@ export class World {
   readonly spawnPoint = new THREE.Vector3();
   spawnYaw = 0;
   halfSize = 20;
+  playerBound = 20;
   private map: LevelMap | null = null;
 
   constructor(private readonly scene: THREE.Scene) {}
@@ -35,10 +37,16 @@ export class World {
     this.spawnPoint.copy(map.spawnPoint);
     this.spawnYaw = map.spawnYaw;
     this.halfSize = map.halfSize;
+    this.playerBound = map.playerBound ?? map.halfSize;
+  }
+
+  get healthStations(): readonly HealthStation[] {
+    return this.map?.healthStations ?? [];
   }
 
   update(dt: number, playerPos: THREE.Vector3): void {
     this.map?.update?.(dt, playerPos);
+    for (const h of this.healthStations) h.update(dt);
   }
 
   unload(): void {

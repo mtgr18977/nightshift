@@ -99,7 +99,7 @@ export class Game {
    */
   loadLevel(map: LevelMap, palette: readonly number[], fog: { color: number; near: number; far: number }): void {
     this.arena.load(map);
-    this.player.setArenaHalf(this.arena.halfSize);
+    this.player.setArenaHalf(this.arena.playerBound);
     this.player.spawn(this.arena.spawnPoint, this.arena.spawnYaw);
     this.pixel.setPalette(palette);
     (this.scene.background as THREE.Color).setHex(fog.color);

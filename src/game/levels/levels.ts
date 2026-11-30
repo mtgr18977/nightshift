@@ -64,7 +64,7 @@ export const LEVELS: readonly LevelDef[] = [
     name: 'Estufa',
     lead: 'Pragas tomaram o jardim. Destrua as 3 colmeias antes que as vespas tomem tudo.',
     palette: [...FIXED, ...Object.values(GREEN)],
-    fog: { color: 0x24452f, near: 14, far: 70 },
+    fog: { color: 0x2a1a3a, near: 16, far: 75 },
     makeMap: () => new Greenhouse(),
     waves: GREENHOUSE_WAVES,
     loopWaves: true,

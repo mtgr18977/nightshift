@@ -35,7 +35,9 @@ export const CONFIG = {
     sprintSpeed: 8.5, // PALPITE
     /** Aceleração/desaceleração horizontal (m/s²): dá um pouco de inércia sem deslizar. */
     acceleration: 60, // PALPITE
-    jumpSpeed: 5.2, // PALPITE
+    jumpSpeed: 6.2, // PALPITE (alcança ~1,07 m; com o degrau, sobe em caixas de até ~1,5 m)
+    /** Borda que o jogador sobe sem pular (m): degraus e a beira de caixas durante o pulo. */
+    stepHeight: 0.5,
     gravity: 18, // PALPITE (mais forte que 9.8 para pulo arcade)
     maxHealth: 100,
     /** Sensibilidade do mouse (rad por pixel). */
