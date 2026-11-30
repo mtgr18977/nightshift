@@ -1,6 +1,7 @@
 import './styles/global.css';
 import { Game } from './game/Game';
 import { Overlay } from './game/ui/Overlay';
+import { attachCombat, attachTestSpawner } from './game/combat/attach';
 
 function hasWebGL(): boolean {
   try {
@@ -27,6 +28,10 @@ if (!hasWebGL()) {
 } else {
   try {
     const game = new Game(app);
+    const combat = attachCombat(game);
+    attachTestSpawner(game, combat); // provisório até o WaveManager
+    // Acesso pelo console para depuração: window.combat
+    (window as unknown as { combat: typeof combat }).combat = combat;
     new Overlay(app, game);
     // Acesso pelo console para depuração: window.game
     (window as unknown as { game: Game }).game = game;

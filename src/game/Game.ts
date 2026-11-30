@@ -158,8 +158,30 @@ export class Game {
       for (const s of this.systems) s.update(dt);
     }
     this.input.endFrame();
-    this.renderer.render(this.scene, this.camera);
+    this.render();
   };
+
+  /**
+   * Duas passadas: cenário (layer 0) e, com a profundidade limpa, a arma em
+   * primeira pessoa (layer CONFIG.render.viewModelLayer). Assim a arma nunca
+   * entra nas paredes, mesmo com o jogador encostado nelas.
+   */
+  private render(): void {
+    const r = this.renderer;
+    const layers = this.camera.layers;
+    layers.set(0);
+    r.render(this.scene, this.camera);
+    // Fundo em Color força limpar a tela; tira-se o fundo na segunda passada.
+    const bg = this.scene.background;
+    this.scene.background = null;
+    r.autoClear = false;
+    r.clearDepth();
+    layers.set(CONFIG.render.viewModelLayer);
+    r.render(this.scene, this.camera);
+    r.autoClear = true;
+    layers.set(0);
+    this.scene.background = bg;
+  }
 
   private onResize = (): void => {
     const el = this.renderer.domElement.parentElement;

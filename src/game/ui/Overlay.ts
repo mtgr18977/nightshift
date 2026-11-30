@@ -33,6 +33,8 @@ export class Overlay {
             <tr><td><kbd>Mouse</kbd></td><td>olhar</td></tr>
             <tr><td><kbd>Shift</kbd></td><td>correr</td></tr>
             <tr><td><kbd>Espaço</kbd></td><td>pular</td></tr>
+            <tr><td><kbd>Clique</kbd></td><td>atirar (segure para rajada)</td></tr>
+            <tr><td><kbd>R</kbd></td><td>recarregar</td></tr>
             <tr><td><kbd>Esc</kbd></td><td>pausar e soltar o cursor</td></tr>
           </table>
           <button class="btn" data-action="start" autofocus>Iniciar</button>
