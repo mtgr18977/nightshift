@@ -34,6 +34,43 @@ export const DRONE = {
   hitFlash: 0.09,
 } as const;
 
+/** Rastejador: kamikaze de chão. Chega perto, pisca e explode. */
+export const CRAWLER = {
+  maxHp: 50,
+  radius: 0.45,
+  /** Altura do centro do corpo (m). */
+  height: 0.42,
+  speed: 7, // entre andar (5) e correr (8,5) do jogador
+  accel: 10,
+  armRange: 2.2,
+  /** Aviso antes de explodir (s). */
+  armTime: 0.6,
+  blastRadius: 3,
+  blastDamage: 20,
+  separation: 1.3,
+} as const;
+
+/** Vespa: anda em bando de 5, orbita o jogador e mergulha. */
+export const WASP = {
+  maxHp: 25,
+  radius: 0.25,
+  speed: 9,
+  diveSpeed: 13,
+  orbitRadius: 7,
+  orbitHeight: 1.4,
+  /** Velocidade angular da órbita do bando (rad/s). */
+  orbitSpin: 0.7,
+  /** Tremida antes do mergulho (s). */
+  windup: 0.35,
+  contactDamage: 5,
+  retreat: 1,
+  /** Intervalo entre mergulhos de uma mesma vespa (s): mínimo e máximo. */
+  diveEvery: [1.6, 3.2],
+  /** Quantas vespas do bando podem mergulhar ao mesmo tempo. */
+  maxDiving: 2,
+  separation: 0.8,
+} as const;
+
 export const EFFECTS = {
   maxSparks: 220,
   maxTracers: 10,

@@ -154,7 +154,7 @@ export class HUD {
     this.menu = el('div', 'screen');
     const mPanel = el('div', 'panel');
     mPanel.append(pixelEl('h1', 'title', 'ORBITA', 9), pixelEl('p', 'subtitle', 'Última Vigília', 2));
-    mPanel.appendChild(el('p', 'lead', 'Sobreviva a 5 ondas de drones de segurança corrompidos.'));
+    mPanel.appendChild(el('p', 'lead', 'Sobreviva a 5 ondas de máquinas corrompidas: drones, rastejadores e vespas.'));
     mPanel.appendChild(this.controlsTable());
     mPanel.appendChild(button('Iniciar', () => actions.onStart(), true));
     mPanel.appendChild(el('p', 'hint', 'Clique em Iniciar para capturar o mouse. Esc libera o cursor e pausa.'));
