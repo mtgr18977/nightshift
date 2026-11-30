@@ -20,6 +20,12 @@ export interface Settings {
   crosshair: CrosshairSize;
   /** Medidor de FPS no canto (o mesmo da tecla F3). */
   showFps: boolean;
+  /** Volume geral, 0 a 1. */
+  masterVolume: number;
+  /** Volume dos efeitos (tiros, passos, inimigos, interface), 0 a 1. */
+  sfxVolume: number;
+  /** Volume da música, 0 a 1. */
+  musicVolume: number;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -29,12 +35,16 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   pixelHeight: 200,
   crosshair: 'media',
   showFps: false,
+  masterVolume: 0.8,
+  sfxVolume: 1,
+  musicVolume: 0.6,
 };
 
 /** Limites dos controles da tela de ajustes. */
 export const LIMITS = {
   sensitivity: { min: 0.2, max: 3, step: 0.05 },
   fovOffset: { min: -15, max: 20, step: 1 },
+  volume: { min: 0, max: 1, step: 0.05 },
 } as const;
 
 export const PIXEL_OPTIONS: readonly { value: number; label: string }[] = [
@@ -64,6 +74,10 @@ function sanitize(raw: Partial<Settings>): Settings {
   if (PIXEL_OPTIONS.some((o) => o.value === raw.pixelHeight)) s.pixelHeight = raw.pixelHeight!;
   if (CROSSHAIR_OPTIONS.some((o) => o.value === raw.crosshair)) s.crosshair = raw.crosshair!;
   if (typeof raw.showFps === 'boolean') s.showFps = raw.showFps;
+  for (const k of ['masterVolume', 'sfxVolume', 'musicVolume'] as const) {
+    const v = raw[k];
+    if (typeof v === 'number' && Number.isFinite(v)) s[k] = clamp(v, 0, 1);
+  }
   return s;
 }
 

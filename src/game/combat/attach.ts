@@ -3,6 +3,7 @@ import { Combat, type CombatEvents } from './Combat';
 import { disposeDroneGeometries } from '../enemies/Drone';
 import { disposeHealthBarGeometry } from '../enemies/HealthBar';
 import { disposeEnemyGeometries } from '../enemies/shared';
+import { sfx } from '../audio/Sound';
 
 /**
  * Liga o combate ao jogo: cria o Combat com a cena, a câmera e os colisores da
@@ -21,6 +22,8 @@ export function attachCombat(game: Game, events: CombatEvents = {}): Combat {
   });
 
   let wheelCooldown = 0;
+  /** Carga do lança-arco no quadro anterior: o som de "pronto" toca ao chegar a 100%. */
+  let lastCharge = 0;
   game.addSystem({
     update(dt) {
       combat.setFiring(game.input.isLocked && game.input.isMouseDown(0));
@@ -37,6 +40,9 @@ export function attachCombat(game: Game, events: CombatEvents = {}): Combat {
         wheelCooldown = 0.15;
       }
       combat.update(dt);
+      const charge = combat.weapon.charge;
+      if (charge >= 1 && lastCharge < 1) sfx.play('arcReady');
+      lastCharge = charge;
     },
     reset() {
       combat.reset();

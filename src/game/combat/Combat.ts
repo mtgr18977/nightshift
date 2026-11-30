@@ -17,6 +17,7 @@ import { Hive } from '../enemies/Hive';
 import { Heart } from '../enemies/Heart';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
+import { sfx } from '../audio/Sound';
 
 export interface CombatPlayer {
   /** Pés do jogador. Não é usado para mira; a câmera é a referência dos olhos. */
@@ -215,6 +216,7 @@ export class Combat {
       out.push(e);
     }
     this.effects.impactFlash(position, COLORS.warning, 0.5);
+    sfx.play('spawn', { at: position });
     return out;
   }
 
@@ -473,6 +475,7 @@ export class Combat {
   private grenadeBlast(point: THREE.Vector3): void {
     const R = MORTAR.radius;
     this.effects.explosion(point, 1.4, [GRENADE_COLOR, PALETTE.magenta, PALETTE.creme]);
+    sfx.play('explosion', { at: point, size: 1.2 });
     const dmgAt = (d: number) => MORTAR.damage + (MORTAR.minDamage - MORTAR.damage) * (d / R);
     const dp = this.distanceToPlayer(point);
     if (dp < R) this.damagePlayer(Math.round(dmgAt(dp) * MORTAR.selfDamage), point);
@@ -494,6 +497,7 @@ export class Combat {
   /** Tiro em inimigo que reflete (Prisma fechado): sem dano, volta um projétil contra o jogador. */
   private reflectShot(enemy: Enemy, point: THREE.Vector3): void {
     enemy.onShotReflected();
+    sfx.play('reflect', { at: point });
     const back = tmpC.copy(this.ctx.playerEye).sub(point).normalize();
     this.effects.sparksAt(point, back, PALETTE.rosa, 6, 5);
     this.effects.impactFlash(point, PALETTE.creme, 0.14);
@@ -507,6 +511,7 @@ export class Combat {
     this.enemies.splice(i, 1);
     enemy.alive = false;
     this.effects.explosion(enemy.position, enemy.deathScale, enemy.debrisColors);
+    sfx.play('enemyDeath', { at: enemy.position, size: enemy.deathScale });
     if (byPlayer) this.events.onEnemyKilled?.(enemy);
     enemy.onDeath(this.ctx, byPlayer);
     enemy.dispose();
@@ -533,6 +538,7 @@ export class Combat {
   private explode(point: THREE.Vector3, radius: number, damage: number, source: Enemy): void {
     const center = point.clone();
     this.effects.explosion(center, radius * 0.5, [COLORS.danger, COLORS.warning, COLORS.light]);
+    sfx.play('explosion', { at: center, size: radius / 4 });
     const dp = this.distanceToPlayer(center);
     if (dp < radius) this.damagePlayer(Math.round(damage * (1 - (dp / radius) * 0.5)), center);
     for (const e of [...this.enemies]) {
@@ -575,6 +581,7 @@ export class Combat {
     p.obj.lookAt(tmpA.copy(from).sub(dir)); // cauda (+Z local) aponta para trás
     p.obj.visible = true;
     this.effects.impactFlash(from, COLORS.danger, 0.2);
+    sfx.play('enemyShot', { at: from });
   }
 
   private updateProjectiles(dt: number): void {
