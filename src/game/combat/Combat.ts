@@ -10,6 +10,7 @@ import { Crawler } from '../enemies/Crawler';
 import { Wasp, Swarm } from '../enemies/Wasp';
 import { Sentinel } from '../enemies/Sentinel';
 import { Guardian } from '../enemies/Guardian';
+import { Specter } from '../enemies/Specter';
 import { Hive } from '../enemies/Hive';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
@@ -193,6 +194,9 @@ export class Combat {
         case 'hive':
           p.y = 0;
           e = new Hive(this.scene, p, hpMultiplier);
+          break;
+        case 'specter':
+          e = new Specter(this.scene, p, hpMultiplier);
           break;
         case 'drone':
           e = new Drone(this.scene, p, hpMultiplier);

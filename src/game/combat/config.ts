@@ -164,6 +164,28 @@ export const GUARDIAN = {
   maxLinks: 12,
 } as const;
 
+/** Espectro: some, reaparece atrás do jogador (com aviso no chão) e dá uma rajada. */
+export const SPECTER = {
+  maxHp: 80,
+  radius: 0.4,
+  speed: 4,
+  hover: 1.3,
+  preferredRange: 8,
+  /** Intervalo entre teleportes (s): mínimo e máximo. */
+  blinkEvery: [4, 6],
+  /** Quanto demora para sumir (s) e quanto o aviso no chão fica antes de ele voltar. */
+  fade: 0.4,
+  warn: 0.55,
+  /** Distância atrás do jogador onde reaparece (m). */
+  behind: 4,
+  burst: 3,
+  burstGap: 0.16,
+  /** Pausa entre reaparecer e o primeiro tiro (s). */
+  aimDelay: 0.25,
+  projectileDamage: 6,
+  recover: 1,
+} as const;
+
 /** Colmeia da Estufa: alvo parado que solta vespas. */
 export const HIVE = {
   maxHp: 300,

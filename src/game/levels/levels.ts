@@ -41,7 +41,7 @@ const FIXED = [PALETTE.noite, PALETTE.berinjela, PALETTE.ameixa, PALETTE.lilas, 
 /** Reforços da Estufa: rastejadores saindo da folhagem e drones; as vespas vêm das colmeias. */
 const GREENHOUSE_WAVES: readonly WaveDef[] = [
   { enemies: { crawler: 3, drone: 2 }, hpMultiplier: 1.0, maxAlive: 4, spawnInterval: 1.6 },
-  { enemies: { crawler: 4, drone: 3 }, hpMultiplier: 1.1, maxAlive: 5, spawnInterval: 1.4 },
+  { enemies: { crawler: 4, drone: 3, specter: 1 }, hpMultiplier: 1.1, maxAlive: 5, spawnInterval: 1.4 },
   { enemies: { crawler: 5, drone: 3, sentinel: 1 }, hpMultiplier: 1.2, maxAlive: 6, spawnInterval: 1.2 },
 ];
 
