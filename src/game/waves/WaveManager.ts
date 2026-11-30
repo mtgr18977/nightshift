@@ -57,6 +57,8 @@ export class WaveManager<E extends WaveEnemy> {
   private breakSeconds = WAVE_BREAK_SECONDS;
   private countMult = 1;
   private hpMult = 1;
+  /** Ritmo Rápido: inimigos nascem em intervalos menores. */
+  private spawnIntervalMult = 1;
 
   constructor(
     private readonly spawn: (kind: EnemyKind, size: number, hpMultiplier: number, spawnIndex: number) => E[],
@@ -68,12 +70,13 @@ export class WaveManager<E extends WaveEnemy> {
    * Ajusta para a fase e a dificuldade. `loop`: depois da última onda, ela se
    * repete (a fase acaba por outro objetivo).
    */
-  configure(opts: { waves: readonly WaveDef[]; loop: boolean; breakSeconds: number; countMult: number; hpMult: number }): void {
+  configure(opts: { waves: readonly WaveDef[]; loop: boolean; breakSeconds: number; countMult: number; hpMult: number; spawnIntervalMult?: number }): void {
     this.waves = opts.waves;
     this.loop = opts.loop;
     this.breakSeconds = opts.breakSeconds;
     this.countMult = opts.countMult;
     this.hpMult = opts.hpMult;
+    this.spawnIntervalMult = opts.spawnIntervalMult ?? 1;
     this.reset();
   }
 
@@ -151,7 +154,7 @@ export class WaveManager<E extends WaveEnemy> {
         const unit = this.queue[this.spawned];
         this.active.push(this.spawn(unit.kind, unit.size, def.hpMultiplier * this.hpMult, this.spawned));
         this.spawned++;
-        this.spawnTimer = def.spawnInterval;
+        this.spawnTimer = def.spawnInterval * this.spawnIntervalMult;
       }
     }
 

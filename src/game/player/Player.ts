@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config';
 import type { InputManager } from '../input/InputManager';
+import { PACE } from '../pace';
 
 const P = CONFIG.player;
 
@@ -33,6 +34,10 @@ export class Player {
   private arenaHalf: number;
   /** Multiplicador do dano recebido (dificuldade). */
   damageTakenMult = 1;
+  /** Ritmo Rápido: embalo dos pulos encadeados (1 = nenhum). */
+  hopBoost = 1;
+  /** Tempo (s) no chão desde o último pouso; pular logo depois mantém o embalo. */
+  private groundTime = 0;
   private readonly damageListeners = new Set<(amount: number) => void>();
 
   private readonly tmpForward = new THREE.Vector3();
@@ -65,6 +70,8 @@ export class Player {
     this.dead = false;
     this.onGround = true;
     this.timeSinceDamage = Infinity;
+    this.hopBoost = 1;
+    this.groundTime = 0;
     this.applyRotation();
   }
 
@@ -113,24 +120,41 @@ export class Player {
 
     // Correr só para frente (evita strafe mais rápido que o normal).
     this.isSprinting = (input.isDown('ShiftLeft') || input.isDown('ShiftRight')) && f > 0;
-    const speed = this.isSprinting ? P.sprintSpeed : P.walkSpeed;
+    const speed = (this.isSprinting ? PACE.sprintSpeed : PACE.walkSpeed) * this.hopBoost;
     this.tmpWish.multiplyScalar(speed);
 
+    // Embalo do pulo encadeado: some se ficar parado no chão.
+    if (this.onGround) {
+      this.groundTime += dt;
+      if (this.groundTime > 0.2) this.hopBoost = Math.max(1, this.hopBoost - dt * 2.5);
+    }
+
     // Aproxima a velocidade horizontal da desejada com aceleração limitada.
-    const maxDv = P.acceleration * dt;
-    const dvx = this.tmpWish.x - this.velocity.x;
-    const dvz = this.tmpWish.z - this.velocity.z;
-    const dvLen = Math.hypot(dvx, dvz);
-    const k = dvLen > maxDv ? maxDv / dvLen : 1;
-    this.velocity.x += dvx * k;
-    this.velocity.z += dvz * k;
+    // No ar, sem tecla apertada, o embalo se mantém (não freia).
+    const hasWish = this.tmpWish.lengthSq() > 0;
+    const accel = this.onGround ? PACE.acceleration : PACE.airAcceleration;
+    if (this.onGround || hasWish) {
+      const maxDv = accel * dt;
+      const dvx = this.tmpWish.x - this.velocity.x;
+      const dvz = this.tmpWish.z - this.velocity.z;
+      const dvLen = Math.hypot(dvx, dvz);
+      const k = dvLen > maxDv ? maxDv / dvLen : 1;
+      this.velocity.x += dvx * k;
+      this.velocity.z += dvz * k;
+    }
 
     // --- pulo e gravidade
-    if (this.onGround && input.wasPressed('Space')) {
-      this.velocity.y = P.jumpSpeed;
+    const jump = input.wasPressed('Space') || (PACE.autoHop && input.isDown('Space'));
+    if (this.onGround && jump) {
+      // Pulo logo ao pousar, já em movimento: ganha embalo (até hopMax).
+      if (PACE.hopGain > 0 && this.groundTime < 0.12 && hasWish) {
+        this.hopBoost = Math.min(PACE.hopMax, this.hopBoost + PACE.hopGain);
+      }
+      this.velocity.y = PACE.jumpSpeed;
       this.onGround = false;
+      this.groundTime = 0;
     }
-    this.velocity.y -= P.gravity * dt;
+    this.velocity.y -= PACE.gravity * dt;
 
     // --- integra e resolve colisões, um eixo por vez
     this.position.x += this.velocity.x * dt;
@@ -240,6 +264,7 @@ export class Player {
     if (this.feetY <= groundY) {
       this.position.y = groundY + P.eyeHeight;
       this.velocity.y = 0;
+      if (!this.onGround) this.groundTime = 0;
       this.onGround = true;
     } else {
       this.onGround = false;

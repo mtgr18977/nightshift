@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SWITCH_TIME } from '../combat/config';
+import { PACE } from '../pace';
 import { EnergyRifle } from './EnergyRifle';
 import { Scatter } from './Scatter';
 import { ArcLance } from './ArcLance';
@@ -74,6 +75,8 @@ export class Arsenal {
   }
 
   update(dt: number, trigger: Trigger, wantReload: boolean): FireRequest | null {
+    // Ritmo Rápido: o relógio das armas anda mais depressa (cadência, recarga, carga, troca).
+    dt *= PACE.weaponTime;
     const speed = dt / (SWITCH_TIME / 2);
     const cur = this.current;
     if (this.pending >= 0) {

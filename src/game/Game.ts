@@ -109,6 +109,12 @@ export class Game {
     f.far = fog.far;
   }
 
+  /** Campo de visão (graus). O ritmo Rápido abre mais. */
+  setFov(fov: number): void {
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+  }
+
   private flashlight: THREE.SpotLight | null = null;
 
   /** Lanterna presa à câmera (fases escuras). */

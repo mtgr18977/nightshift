@@ -105,6 +105,8 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 .menu-label { color: var(--ui-muted); margin: 4px 0 -4px; }
 .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
 .choice-row-4 { grid-template-columns: repeat(4, 1fr); }
+.choice-row-2 { grid-template-columns: repeat(2, 1fr); }
+.btn.choice.fast.selected { border-color: var(--ui-warning); color: var(--ui-warning); background: rgba(255, 107, 61, 0.14); }
 @media (max-width: 520px) { .choice-row-4 { grid-template-columns: repeat(2, 1fr); } }
 .btn.choice { padding: 9px 8px; position: relative; }
 .btn.choice.selected { border-color: var(--ui-player); color: var(--ui-player); background: rgba(166, 240, 74, 0.14); }

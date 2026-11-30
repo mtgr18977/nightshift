@@ -47,6 +47,7 @@ export interface ScreenActions {
   onNext: () => void;
   onSelectLevel: (id: string) => void;
   onSelectDifficulty: (id: string) => void;
+  onSelectPace: (id: string) => void;
 }
 
 /** O que o menu mostra: fases e dificuldades, com o que está bloqueado. */
@@ -56,6 +57,9 @@ export interface MenuModel {
   selectedLevel: string;
   difficulties: { id: string; label: string; hint: string; locked: boolean; lockHint?: string }[];
   selectedDifficulty: string;
+  /** Ritmo: Padrão ou Rápido (independente da dificuldade). */
+  paces: { id: string; label: string; hint: string }[];
+  selectedPace: string;
 }
 
 /** O que a tela de resultado mostra. */
@@ -153,6 +157,8 @@ export class HUD {
   private readonly levelRow: HTMLDivElement;
   private readonly diffRow: HTMLDivElement;
   private readonly diffHint: HTMLParagraphElement;
+  private readonly paceRow: HTMLDivElement;
+  private readonly paceHint: HTMLParagraphElement;
   private readonly countdown: HTMLDivElement;
   private readonly countdownNum: HTMLSpanElement;
   private lastCountdown = -1;
@@ -258,6 +264,11 @@ export class HUD {
     mPanel.appendChild(this.diffRow);
     this.diffHint = el('p', 'hint');
     mPanel.appendChild(this.diffHint);
+    mPanel.appendChild(pixelEl('span', 'menu-label', 'RITMO', 2));
+    this.paceRow = el('div', 'choice-row choice-row-2');
+    mPanel.appendChild(this.paceRow);
+    this.paceHint = el('p', 'hint');
+    mPanel.appendChild(this.paceHint);
     mPanel.appendChild(this.controlsTable());
     mPanel.appendChild(button('Iniciar', () => actions.onStart(), true));
     mPanel.appendChild(el('p', 'hint', 'Clique em Iniciar para capturar o mouse. Esc libera o cursor e pausa.'));
@@ -305,7 +316,7 @@ export class HUD {
     const rows: [string, string][] = [
       ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar (segure; no lança-arco, segure e solte)'],
       ['1 2 3 4', 'Rifle, Espalhador, Lança-arco, Morteiro'], ['Roda / Q', 'Próxima arma / arma anterior'],
-      ['R', 'Recarregar'], ['Shift', 'Correr'], ['Espaço', 'Pular'], ['Esc', 'Pausar'],
+      ['R', 'Recarregar'], ['Shift', 'Correr'], ['Espaço', 'Pular (no Rápido, segure para pular em sequência)'], ['Esc', 'Pausar'],
     ];
     for (const [k, v] of rows) {
       const tr = el('tr');
@@ -331,6 +342,14 @@ export class HUD {
     const sel = m.difficulties.find((d) => d.id === m.selectedDifficulty);
     const locked = m.difficulties.find((d) => d.locked);
     this.diffHint.textContent = [sel?.hint, locked?.lockHint].filter(Boolean).join(" - ");
+    this.paceRow.replaceChildren(
+      ...m.paces.map((p) => {
+        const b = this.choice(p.label, p.id === m.selectedPace, false, () => this.actions.onSelectPace(p.id));
+        if (p.id === 'rapido') b.classList.add('fast');
+        return b;
+      }),
+    );
+    this.paceHint.textContent = m.paces.find((p) => p.id === m.selectedPace)?.hint ?? '';
   }
 
   private choice(label: string, selected: boolean, locked: boolean, onPick: () => void, cleared = false): HTMLButtonElement {
