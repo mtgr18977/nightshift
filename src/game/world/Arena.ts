@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 import { createRng, range } from './random';
 import { makePanelTexture } from './textures';
+import { toon } from '../render/materials';
+import { PALETTE } from '../render/palette';
 
 const C = CONFIG.colors;
 
@@ -107,20 +109,20 @@ export class Arena {
   // ---------------------------------------------------------------- construção
 
   private buildLights(): void {
-    this.group.add(new THREE.HemisphereLight(0x5a78a8, 0x161a22, 1.1));
-    this.group.add(new THREE.AmbientLight(0x404a5c, 0.9));
+    this.group.add(new THREE.HemisphereLight(PALETTE.lavanda, PALETTE.vinho, 1.3));
+    this.group.add(new THREE.AmbientLight(PALETTE.berinjela, 1.0));
 
-    const key = new THREE.DirectionalLight(0xbcd4ff, 1.4);
+    const key = new THREE.DirectionalLight(PALETTE.pessego, 1.8);
     key.position.set(12, 30, 8);
     this.group.add(key);
 
-    // Quatro luzes pontuais: duas de emergência (âmbar) e duas de serviço (ciano).
+    // Quatro luzes pontuais: duas de emergência (laranja) e duas de serviço (turquesa).
     const h = this.halfSize - 3;
     const points: [number, number, number, number][] = [
-      [-h, 5, -h, C.amber],
-      [h, 5, h, C.amber],
-      [h, 5, -h, C.cyan],
-      [-h, 5, h, C.cyan],
+      [-h, 5, -h, C.warning],
+      [h, 5, h, C.warning],
+      [h, 5, -h, C.accent],
+      [-h, 5, h, C.accent],
     ];
     for (const [x, y, z, color] of points) {
       const l = new THREE.PointLight(color, 40, 22, 1.6);
@@ -147,7 +149,7 @@ export class Arena {
     this.geometries.add(starGeo);
     const stars = new THREE.Points(
       starGeo,
-      this.mat(new THREE.PointsMaterial({ color: 0xcfe6ff, size: 0.6, sizeAttenuation: true, fog: false })),
+      this.mat(new THREE.PointsMaterial({ color: PALETTE.creme, size: 1, sizeAttenuation: false, fog: false })),
     );
     this.group.add(stars);
 
@@ -159,8 +161,8 @@ export class Arena {
         fog: false,
         uniforms: {
           lightDir: { value: new THREE.Vector3(0.6, 0.5, 0.6).normalize() },
-          base: { value: new THREE.Color(0x1d3a6b) },
-          rim: { value: new THREE.Color(C.cyan) },
+          base: { value: new THREE.Color(PALETTE.violeta) },
+          rim: { value: new THREE.Color(PALETTE.rosa) },
         },
         vertexShader: /* glsl */ `
           varying vec3 vNormal;
@@ -181,12 +183,12 @@ export class Arena {
           varying vec3 vView;
           varying vec3 vPos;
           void main() {
-            float bands = 0.5 + 0.5 * sin(vPos.y * 0.35 + sin(vPos.x * 0.08) * 2.0);
+            float bands = floor((0.5 + 0.5 * sin(vPos.y * 0.35 + sin(vPos.x * 0.08) * 2.0)) * 3.0) / 2.0;
             vec3 col = mix(base * 0.6, base * 1.3, bands);
             float lit = clamp(dot(vNormal, normalize((viewMatrix * vec4(lightDir, 0.0)).xyz)), 0.0, 1.0);
-            col *= 0.15 + 0.85 * lit;
-            float fres = pow(1.0 - max(dot(vNormal, vView), 0.0), 3.0);
-            col += rim * fres * 0.8;
+            col *= 0.2 + 0.8 * floor(lit * 3.0 + 0.5) / 3.0;
+            float fres = step(0.72, 1.0 - max(dot(vNormal, vView), 0.0));
+            col = mix(col, rim, fres * 0.85);
             gl_FragColor = vec4(col, 1.0);
           }`,
       }),
@@ -199,14 +201,14 @@ export class Arena {
   private buildFloor(): void {
     const size = CONFIG.arena.size;
     const t = this.tex(
-      makePanelTexture({ base: 0x2a303a, line: 0x0d1016, divisions: 4, grime: 0.7, seed: 11, rivets: true }),
+      makePanelTexture({ base: PALETTE.berinjela, line: PALETTE.noite, divisions: 4, grime: 0.7, seed: 11, rivets: true }),
     );
     t.repeat.set(size / 4, size / 4);
     const g = new THREE.PlaneGeometry(size, size);
     this.geometries.add(g);
     const floor = new THREE.Mesh(
       g,
-      this.mat(new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, metalness: 0.35 })),
+      this.mat(toon({ map: t, roughness: 0.75, metalness: 0.35 })),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.name = 'floor';
@@ -214,8 +216,8 @@ export class Arena {
     // O piso entra no raycast, mas não vira Box3: o jogador já trata y = 0.
     this.colliderMeshes.push(floor);
 
-    // Faixas-guia emissivas no piso, em cruz, apontando para o centro.
-    const stripMat = this.mat(new THREE.MeshBasicMaterial({ color: C.cyan, transparent: true, opacity: 0.35 }));
+    // Faixas-guia no piso, em cruz, apontando para o centro (tom discreto: o destaque fica nas paredes).
+    const stripMat = this.mat(new THREE.MeshBasicMaterial({ color: PALETTE.vinho }));
     for (const rot of [0, Math.PI / 2]) {
       for (const side of [-1, 1]) {
         const s = new THREE.Mesh(this.box(0.12, 0.01, 10), stripMat);
@@ -232,11 +234,11 @@ export class Arena {
     const { size, wallHeight: h, wallThickness: t } = CONFIG.arena;
     const half = size / 2;
     const tex = this.tex(
-      makePanelTexture({ base: 0x26303f, line: 0x0b0e14, divisions: 2, grime: 0.5, seed: 23, hazardStripe: true }),
+      makePanelTexture({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 23, hazardStripe: true }),
     );
-    const mat = this.mat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.5 }));
-    const stripCyan = this.mat(new THREE.MeshBasicMaterial({ color: C.cyan }));
-    const lampAmber = this.mat(new THREE.MeshBasicMaterial({ color: C.amber }));
+    const mat = this.mat(toon({ map: tex, roughness: 0.6, metalness: 0.5 }));
+    const stripAccent = this.mat(new THREE.MeshBasicMaterial({ color: C.accent }));
+    const lampWarm = this.mat(new THREE.MeshBasicMaterial({ color: C.warning }));
 
     const walls: [number, number, number, number][] = [
       // x, z, largura (x), profundidade (z)
@@ -256,7 +258,7 @@ export class Arena {
       // Faixa luminosa contínua a 3 m de altura, encostada na face interna.
       const alongX = w > d;
       const inward = alongX ? -Math.sign(z) : -Math.sign(x);
-      const strip = new THREE.Mesh(this.box(alongX ? size : 0.06, 0.08, alongX ? 0.06 : size), stripCyan);
+      const strip = new THREE.Mesh(this.box(alongX ? size : 0.06, 0.08, alongX ? 0.06 : size), stripAccent);
       strip.position.set(
         alongX ? 0 : x + inward * (t / 2 + 0.03),
         3,
@@ -266,7 +268,7 @@ export class Arena {
 
       // Luminárias de emergência âmbar a cada 8 m (só geometria; luz real só nos cantos).
       for (let p = -half + 4; p <= half - 4; p += 8) {
-        const lamp = new THREE.Mesh(this.box(alongX ? 0.6 : 0.15, 0.25, alongX ? 0.15 : 0.6), lampAmber);
+        const lamp = new THREE.Mesh(this.box(alongX ? 0.6 : 0.15, 0.25, alongX ? 0.15 : 0.6), lampWarm);
         lamp.position.set(alongX ? p : x + inward * (t / 2 + 0.07), 5.2, alongX ? z + inward * (t / 2 + 0.07) : p);
         this.group.add(lamp);
       }
@@ -276,11 +278,11 @@ export class Arena {
   private buildPillars(): void {
     const h = CONFIG.arena.wallHeight;
     const tex = this.tex(
-      makePanelTexture({ base: 0x3a4454, line: 0x121620, divisions: 2, grime: 0.4, seed: 37, rivets: true }),
+      makePanelTexture({ base: PALETTE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.4, seed: 37, rivets: true }),
     );
-    const mat = this.mat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.7 }));
-    const trimMat = this.mat(new THREE.MeshStandardMaterial({ color: C.graphite, roughness: 0.8, metalness: 0.4 }));
-    const ringMat = this.mat(new THREE.MeshBasicMaterial({ color: C.cyan }));
+    const mat = this.mat(toon({ map: tex, roughness: 0.45, metalness: 0.7 }));
+    const trimMat = this.mat(toon({ color: C.shadow, roughness: 0.8, metalness: 0.4 }));
+    const ringMat = this.mat(new THREE.MeshBasicMaterial({ color: C.accent }));
 
     const d = 9;
     for (const [x, z] of [
@@ -306,8 +308,8 @@ export class Arena {
   }
 
   private buildCoverWalls(): void {
-    const mat = this.mat(new THREE.MeshStandardMaterial({ color: C.steel, roughness: 0.55, metalness: 0.6 }));
-    const capMat = this.mat(new THREE.MeshBasicMaterial({ color: C.amber }));
+    const mat = this.mat(toon({ color: C.metal, roughness: 0.55, metalness: 0.6 }));
+    const capMat = this.mat(new THREE.MeshBasicMaterial({ color: C.warning }));
     const h = 1.3;
     // Muretas de cobertura em disposição rotacional (cada quadrante tem uma).
     const covers: [number, number, number, number][] = [
@@ -327,12 +329,12 @@ export class Arena {
 
     // Console central baixo: ponto de referência no meio da arena.
     const consoleMat = this.mat(
-      new THREE.MeshStandardMaterial({ color: C.navy, roughness: 0.4, metalness: 0.6, emissive: C.cyan, emissiveIntensity: 0.05 }),
+      toon({ color: C.deep, roughness: 0.4, metalness: 0.6, emissive: C.accent, emissiveIntensity: 0.1 }),
     );
     const core = new THREE.Mesh(this.box(2.4, 1.0, 2.4), consoleMat);
     core.position.set(0, 0.5, 0);
     this.addSolid(core);
-    const screen = new THREE.Mesh(this.box(1.6, 0.04, 1.6), this.mat(new THREE.MeshBasicMaterial({ color: C.cyan })));
+    const screen = new THREE.Mesh(this.box(1.6, 0.04, 1.6), this.mat(new THREE.MeshBasicMaterial({ color: C.accent })));
     screen.position.set(0, 1.02, 0);
     this.group.add(screen);
   }
@@ -342,9 +344,9 @@ export class Arena {
     const size = CONFIG.arena.size;
     const y = 4.4;
     const width = 2.6;
-    const deckMat = this.mat(new THREE.MeshStandardMaterial({ color: 0x2b3442, roughness: 0.6, metalness: 0.7 }));
-    const railMat = this.mat(new THREE.MeshStandardMaterial({ color: C.steelLight, roughness: 0.35, metalness: 0.9 }));
-    const underGlow = this.mat(new THREE.MeshBasicMaterial({ color: C.cyan, transparent: true, opacity: 0.6 }));
+    const deckMat = this.mat(toon({ color: PALETTE.ameixa }));
+    const railMat = this.mat(toon({ color: C.metalLight, roughness: 0.35, metalness: 0.9 }));
+    const underGlow = this.mat(new THREE.MeshBasicMaterial({ color: C.accent }));
 
     const deck = new THREE.Mesh(this.box(size, 0.3, width), deckMat);
     deck.position.set(0, y, 0);
@@ -367,18 +369,18 @@ export class Arena {
 
   private buildCrates(): void {
     const { crateCount, spawnClearRadius } = CONFIG.arena;
-    const variants = [0x2b3a52, 0x3a3f48, 0x24324a].map((base, i) =>
+    const variants = [PALETTE.vinho, PALETTE.ameixa, PALETTE.violeta].map((base, i) =>
       this.mat(
-        new THREE.MeshStandardMaterial({
-          map: this.tex(makePanelTexture({ base, line: 0x0a0d12, divisions: 2, grime: 0.6, seed: 100 + i, rivets: true })),
+        toon({
+          map: this.tex(makePanelTexture({ base, line: PALETTE.noite, divisions: 2, grime: 0.6, seed: 100 + i, rivets: true })),
           roughness: 0.7,
           metalness: 0.45,
         }),
       ),
     );
     const stripeMats = [
-      this.mat(new THREE.MeshBasicMaterial({ color: C.amber })),
-      this.mat(new THREE.MeshBasicMaterial({ color: C.cyan })),
+      this.mat(new THREE.MeshBasicMaterial({ color: C.warning })),
+      this.mat(new THREE.MeshBasicMaterial({ color: C.accent })),
     ];
 
     // Ocupação já existente (pilares, muretas, console, spawn) para não bloquear passagens.

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, DRONE } from '../combat/config';
+import { toon } from '../render/materials';
+import { PALETTE } from '../render/palette';
 
 export type DroneState = 'chase' | 'windup' | 'recover';
 
@@ -75,9 +77,9 @@ export class Drone {
   private body = new THREE.Group();
   private ring: THREE.Mesh;
   private core: THREE.Mesh;
-  private hullMat: THREE.MeshStandardMaterial;
-  private coreMat: THREE.MeshStandardMaterial;
-  private trimMat: THREE.MeshStandardMaterial;
+  private hullMat: THREE.MeshToonMaterial;
+  private coreMat: THREE.MeshToonMaterial;
+  private trimMat: THREE.MeshToonMaterial;
   private barBg: THREE.Mesh;
   private barFg: THREE.Mesh;
   private barMats: THREE.MeshBasicMaterial[];
@@ -103,15 +105,15 @@ export class Drone {
     this.maxHp = this.hp = Math.round(DRONE.maxHp * hpMultiplier);
     this.cooldown = 0.8 + Math.random() * 1.2; // não atira no instante em que nasce
 
-    this.hullMat = new THREE.MeshStandardMaterial({
-      color: COLORS.gunmetal,
+    this.hullMat = toon({
+      color: COLORS.hull,
       metalness: 0.7,
       roughness: 0.35,
       flatShading: true,
       emissive: 0x000000,
     });
-    this.trimMat = new THREE.MeshStandardMaterial({ color: COLORS.navy, metalness: 0.5, roughness: 0.5, emissive: COLORS.amber, emissiveIntensity: 0.25 });
-    this.coreMat = new THREE.MeshStandardMaterial({ color: 0x220a00, emissive: COLORS.amber, emissiveIntensity: 2.2, roughness: 0.3 });
+    this.trimMat = toon({ color: COLORS.deep, metalness: 0.5, roughness: 0.5, emissive: COLORS.warning, emissiveIntensity: 0.25 });
+    this.coreMat = toon({ color: PALETTE.noite, emissive: COLORS.warning, emissiveIntensity: 2.2, roughness: 0.3 });
 
     // Casco facetado, com o núcleo exposto na frente.
     const hull = new THREE.Mesh(g.hull, this.hullMat);
@@ -142,8 +144,8 @@ export class Drone {
 
     // Barra de vida (aparece só depois do primeiro dano).
     this.barMats = [
-      new THREE.MeshBasicMaterial({ color: 0x05070c }),
-      new THREE.MeshBasicMaterial({ color: COLORS.amber, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: PALETTE.noite }),
+      new THREE.MeshBasicMaterial({ color: COLORS.warning, toneMapped: false }),
     ];
     this.barBg = new THREE.Mesh(g.bar, this.barMats[0]);
     this.barFg = new THREE.Mesh(g.bar, this.barMats[1]);
@@ -353,16 +355,16 @@ export class Drone {
     this.ring.rotation.z += dt * (this.state === 'windup' ? 14 : 3);
 
     // Núcleo: âmbar em perseguição, vermelho pulsante e crescendo ao mirar.
-    let coreColor: number = COLORS.amber;
+    let coreColor: number = COLORS.warning;
     let intensity = 2.2;
     let coreScale = 1;
     if (this.state === 'windup') {
       const p = Math.min(1, this.stateTime / DRONE.attackWindup);
-      coreColor = COLORS.red;
+      coreColor = COLORS.danger;
       intensity = 3 + p * 6 + Math.sin(this.stateTime * 40) * 1.5;
       coreScale = 1 + p * 0.6;
     } else if (this.state === 'recover') {
-      coreColor = COLORS.red;
+      coreColor = COLORS.danger;
       intensity = 1.2;
     }
     const lowHp = this.hp / this.maxHp < 0.35;
@@ -384,7 +386,7 @@ export class Drone {
       this.damagedSparkTimer -= dt;
       if (this.damagedSparkTimer <= 0) {
         this.damagedSparkTimer = 0.15 + Math.random() * 0.3;
-        ctx.emitSparks(this.position, COLORS.amber, 3);
+        ctx.emitSparks(this.position, COLORS.warning, 3);
       }
     }
 
@@ -395,7 +397,7 @@ export class Drone {
       this.barBg.translateX(-0.4);
       const frac = this.hp / this.maxHp;
       this.barFg.scale.x = Math.max(0.001, frac);
-      this.barMats[1].color.setHex(frac > 0.35 ? COLORS.amber : COLORS.red);
+      this.barMats[1].color.setHex(frac > 0.35 ? COLORS.warning : COLORS.danger);
     }
   }
 }

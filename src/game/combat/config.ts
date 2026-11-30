@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import { PALETTE } from '../render/palette';
 
 /** Balanceamento do combate. Todos os números ajustáveis ficam aqui. */
 export const RIFLE = {
@@ -40,15 +41,15 @@ export const EFFECTS = {
   maxProjectiles: 40,
 } as const;
 
-/** Paleta do briefing: base grafite/azul-marinho, jogador ciano, perigo âmbar/vermelho. */
+/** Cores do combate, tiradas da paleta fixa: jogador lima, inimigo laranja, perigo magenta. */
 export const COLORS = {
-  graphite: CONFIG.colors.graphite,
-  gunmetal: 0x3a4150,
-  navy: CONFIG.colors.navy,
-  cyan: CONFIG.colors.cyan,
-  amber: CONFIG.colors.amber,
-  red: CONFIG.colors.red,
-  white: 0xffffff,
+  shadow: CONFIG.colors.shadow,
+  hull: PALETTE.vinho,
+  deep: CONFIG.colors.deep,
+  player: CONFIG.colors.player,
+  warning: CONFIG.colors.warning,
+  danger: CONFIG.colors.danger,
+  light: PALETTE.creme,
 } as const;
 
 export const VIEWMODEL_LAYER = CONFIG.render.viewModelLayer;

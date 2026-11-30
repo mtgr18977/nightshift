@@ -109,9 +109,9 @@ export class Combat {
     tailGeo.rotateX(-Math.PI / 2);
     tailGeo.translate(0, 0, 0.3);
     this.projGeo = [coreGeo, glowGeo, tailGeo];
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe0c0, toneMapped: false });
-    const glowMat = new THREE.MeshBasicMaterial({ color: COLORS.red, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.8, toneMapped: false });
-    const tailMat = new THREE.MeshBasicMaterial({ color: COLORS.amber, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.45, toneMapped: false });
+    const coreMat = new THREE.MeshBasicMaterial({ color: COLORS.light, toneMapped: false });
+    const glowMat = new THREE.MeshBasicMaterial({ color: COLORS.danger, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.8, toneMapped: false });
+    const tailMat = new THREE.MeshBasicMaterial({ color: COLORS.warning, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.45, toneMapped: false });
     this.projMats = [coreMat, glowMat, tailMat];
     for (let i = 0; i < EFFECTS.maxProjectiles; i++) {
       const obj = new THREE.Group();
@@ -138,7 +138,7 @@ export class Combat {
   spawnDrone(position: THREE.Vector3, hpMultiplier = 1): Drone {
     const d = new Drone(this.scene, position, hpMultiplier);
     this.drones.push(d);
-    this.effects.impactFlash(position, COLORS.amber, 0.5);
+    this.effects.impactFlash(position, COLORS.warning, 0.5);
     return d;
   }
 
@@ -243,7 +243,7 @@ export class Combat {
 
     const end = best ? best.point.clone() : origin.clone().addScaledVector(dir, RIFLE.range);
     const muzzle = this.rifle.muzzleWorldPosition(new THREE.Vector3());
-    this.effects.tracer(muzzle, end, COLORS.cyan);
+    this.effects.tracer(muzzle, end, COLORS.player);
     if (!best) return;
 
     const normal = best.face
@@ -253,13 +253,13 @@ export class Combat {
     const drone = best.object.userData.drone as Drone | undefined;
     if (drone) {
       const killed = drone.takeDamage(RIFLE.damage);
-      this.effects.sparksAt(end, normal, COLORS.amber, 12, 7);
-      this.effects.impactFlash(end, COLORS.white, 0.12);
+      this.effects.sparksAt(end, normal, COLORS.warning, 12, 7);
+      this.effects.impactFlash(end, COLORS.light, 0.12);
       this.events.onHit?.(RIFLE.damage, killed);
       if (killed) this.killDrone(drone);
     } else {
-      this.effects.sparksAt(end, normal, COLORS.cyan, 8, 5);
-      this.effects.impactFlash(end.addScaledVector(normal, 0.02), COLORS.cyan, 0.1);
+      this.effects.sparksAt(end, normal, COLORS.player, 8, 5);
+      this.effects.impactFlash(end.addScaledVector(normal, 0.02), COLORS.player, 0.1);
     }
   }
 
@@ -292,7 +292,7 @@ export class Combat {
     p.obj.position.copy(from);
     p.obj.lookAt(tmpA.copy(from).sub(dir)); // cauda (+Z local) aponta para trás
     p.obj.visible = true;
-    this.effects.impactFlash(from, COLORS.red, 0.2);
+    this.effects.impactFlash(from, COLORS.danger, 0.2);
   }
 
   private updateProjectiles(dt: number): void {
@@ -319,15 +319,15 @@ export class Combat {
           const src = tmpA.copy(p.origin).sub(eye);
           src.y = 0;
           this.events.onPlayerDamaged?.(amount, src.lengthSq() > 0 ? src.normalize() : src.set(0, 0, -1));
-          this.effects.impactFlash(pos, COLORS.red, 0.25);
+          this.effects.impactFlash(pos, COLORS.danger, 0.25);
           this.killProjectile(p);
           break;
         }
         for (const b of this.colliderBoxes) {
           if (b.containsPoint(pos)) {
             const n = tmpC.copy(p.vel).normalize().negate();
-            this.effects.sparksAt(pos, n, COLORS.red, 8, 4);
-            this.effects.impactFlash(pos, COLORS.amber, 0.2);
+            this.effects.sparksAt(pos, n, COLORS.danger, 8, 4);
+            this.effects.impactFlash(pos, COLORS.warning, 0.2);
             this.killProjectile(p);
             break;
           }

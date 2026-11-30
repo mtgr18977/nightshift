@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, RIFLE, VIEWMODEL_LAYER } from '../combat/config';
+import { toon, type ToonParams } from '../render/materials';
+import { PALETTE } from '../render/palette';
 
 /**
  * Rifle de energia hitscan. Guarda o estado da arma (munição, recarga, cadência)
@@ -20,10 +22,10 @@ export class EnergyRifle {
   private muzzle = new THREE.Object3D();
   private flash = new THREE.Group();
   private flashMat: THREE.MeshBasicMaterial;
-  private flashLight = new THREE.PointLight(COLORS.cyan, 0, 6, 2);
+  private flashLight = new THREE.PointLight(COLORS.player, 0, 6, 2);
 
-  private coilMat: THREE.MeshStandardMaterial;
-  private cellMat: THREE.MeshStandardMaterial;
+  private coilMat: THREE.MeshToonMaterial;
+  private cellMat: THREE.MeshToonMaterial;
   private mats: THREE.Material[] = [];
   private geos: THREE.BufferGeometry[] = [];
 
@@ -40,11 +42,11 @@ export class EnergyRifle {
 
   constructor(private camera: THREE.Camera) {
     // Metal pouco metálico: sem mapa de ambiente, metal puro fica preto.
-    const metal = this.std({ color: 0x5a6478, metalness: 0.35, roughness: 0.45 });
-    const dark = this.std({ color: 0x353a45, metalness: 0.2, roughness: 0.7 });
-    const navy = this.std({ color: 0x24345a, metalness: 0.3, roughness: 0.5 });
-    this.coilMat = this.std({ color: 0x0b2a30, emissive: COLORS.cyan, emissiveIntensity: 2, metalness: 0.2, roughness: 0.3 });
-    this.cellMat = this.std({ color: 0x0b2a30, emissive: COLORS.cyan, emissiveIntensity: 1.6, roughness: 0.25 });
+    const metal = this.std({ color: PALETTE.lilas });
+    const dark = this.std({ color: PALETTE.berinjela });
+    const navy = this.std({ color: PALETTE.vinho });
+    this.coilMat = this.std({ color: PALETTE.noite, emissive: COLORS.player, emissiveIntensity: 2 });
+    this.cellMat = this.std({ color: PALETTE.noite, emissive: COLORS.player, emissiveIntensity: 1.6 });
 
     const m = this.model;
     // Corpo (receiver) e cobertura superior.
@@ -87,7 +89,7 @@ export class EnergyRifle {
     this.muzzle.position.set(0, 0.005, -0.51);
     m.add(this.muzzle);
     this.flashMat = new THREE.MeshBasicMaterial({
-      color: COLORS.cyan,
+      color: COLORS.player,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
@@ -118,8 +120,8 @@ export class EnergyRifle {
     // profundidade e desenha este layer por cima, então a arma nunca atravessa
     // paredes. Ela tem luzes próprias (também nesse layer), para ter a mesma
     // leitura em qualquer canto da arena.
-    const hemi = new THREE.HemisphereLight(0x9fb8e0, 0x1a1d24, 1.6);
-    const key = new THREE.DirectionalLight(0xdfe8ff, 1.8);
+    const hemi = new THREE.HemisphereLight(PALETTE.lavanda, PALETTE.berinjela, 1.6);
+    const key = new THREE.DirectionalLight(PALETTE.creme, 1.8);
     key.position.set(0.6, 1, 0.4);
     key.target.position.set(0, 0, -1);
     this.view.add(hemi, key, key.target);
@@ -279,14 +281,14 @@ export class EnergyRifle {
 
     // A cor da célula mostra a munição: ciano → âmbar → vermelho.
     const frac = this.ammo / this.magSize;
-    const cell = frac > 0.35 ? COLORS.cyan : frac > 0.12 ? COLORS.amber : COLORS.red;
+    const cell = frac > 0.35 ? COLORS.player : frac > 0.12 ? COLORS.warning : COLORS.danger;
     this.cellMat.emissive.setHex(cell);
     this.cellMat.emissiveIntensity = this.reloading ? 0.4 + 1.2 * this.reloadProgress : 1.6;
     this.coilMat.emissiveIntensity = 1.4 + r * 3;
   }
 
-  private std(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-    const m = new THREE.MeshStandardMaterial(params);
+  private std(params: ToonParams): THREE.MeshToonMaterial {
+    const m = toon(params);
     this.mats.push(m);
     return m;
   }
