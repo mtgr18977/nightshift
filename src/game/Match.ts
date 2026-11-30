@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
-import { HUD, type MenuModel } from './ui/HUD';
+import { HUD, type MenuModel, type MinimapData } from './ui/HUD';
 import type { Enemy, EnemyKind } from './enemies/Enemy';
 import type { Hive } from './enemies/Hive';
 import { WaveManager, type WaveEnemy, type WaveEvent } from './waves/WaveManager';
 import { LEVELS, levelById, type LevelDef } from './levels/levels';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress } from './levels/progress';
+import { BossObjective, CoresObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
 export interface CombatPort {
@@ -63,6 +64,10 @@ export class Match implements GameSystem {
   /** Tempo até cada estação de vida voltar (s), pela ordem do mapa. */
   private stationCooldown: number[] = [];
   private hivesDestroyed = 0;
+  /** Objetivo das fases 3 a 5 (válvulas, núcleos, chefe). */
+  private objective: Objective | null = null;
+  /** Células do labirinto já visitadas (mini-mapa). */
+  private visited = new Set<number>();
   private justUnlockedNightmare = false;
   private hudRaf = 0;
   private lastFrame = performance.now();
@@ -139,12 +144,17 @@ export class Match implements GameSystem {
     if (this.pendingStart) {
       this.pendingStart = false;
       this.spawnHives();
+      this.objective = this.makeObjective();
+      this.objective?.start();
       this.waves.start();
     }
     this.stats.timeSeconds += dt;
     this.waves.update(dt);
     this.updateHives(dt);
+    if (this.game.state !== 'victory') this.objective?.update(dt);
     this.updateStations(dt);
+    this.updateHazards(dt);
+    this.updateVisited();
     if (this.game.player.dead) {
       this.game.end('defeat');
     }
@@ -155,6 +165,8 @@ export class Match implements GameSystem {
     this.stats = emptyStats();
     this.hives = [];
     this.hivesDestroyed = 0;
+    this.objective = null;
+    this.visited.clear();
     this.stationCooldown = [];
     for (const st of this.game.arena.healthStations) st.setReady(true);
     this.justUnlockedNightmare = false;
@@ -168,13 +180,79 @@ export class Match implements GameSystem {
   }
 
   // ---------- Fase e dificuldade ----------
+  /** Toda partida começa com o mapa refeito (anéis caídos, válvulas e núcleos voltam). */
   private startLevel(): void {
+    this.applyLevel();
     this.game.start();
   }
 
   private applyLevel(): void {
     const l = this.level;
     this.game.loadLevel(l.makeMap(), l.palette, l.fog);
+    this.game.setFlashlight(!!l.flashlight);
+  }
+
+  private makeObjective(): Objective | null {
+    const o = this.level.objective;
+    const host: ObjectiveHost = {
+      game: this.game,
+      difficulty: this.difficulty,
+      spawn: (kind, at, count, hp) => this.combat?.spawnGroup(kind, at, count, hp) ?? [],
+      spawnNear: (kind, count) => {
+        if (!this.combat) return;
+        for (let i = 0; i < count; i++) this.spawnEnemy(kind, kind === 'wasp' ? 3 : 1, this.difficulty.enemyHp, i);
+      },
+      banner: (text, seconds, sub) => this.hud.showBanner(text, seconds, sub),
+      win: () => {
+        this.waves.stop();
+        this.win();
+      },
+    };
+    switch (o.kind) {
+      case 'valves':
+        return new ValvesObjective(host, o.hold, o.radius);
+      case 'cores':
+        return new CoresObjective(host);
+      case 'boss':
+        return new BossObjective(host);
+      default:
+        return null;
+    }
+  }
+
+  /** Chão que machuca (metal líquido, vazio): só com os pés no chão. */
+  private updateHazards(dt: number): void {
+    const map = this.game.arena.current;
+    if (!map?.hazards?.length) return;
+    const p = this.game.player;
+    if (p.position.y - 1.65 > 0.2) return;
+    let dps = 0;
+    for (const h of map.hazards) if (h.active && h.contains(p.position.x, p.position.z)) dps = Math.max(dps, h.dps);
+    if (dps > 0) p.takeDamage(dps * dt);
+  }
+
+  private minimapData(): MinimapData | null {
+    const map = this.game.arena.current;
+    const mz = map?.maze;
+    if (!this.level.minimap || !mz) return null;
+    const p = this.game.player;
+    const cores = this.objective instanceof CoresObjective ? this.objective : null;
+    return {
+      maze: mz,
+      visited: this.visited,
+      player: { x: p.position.x, z: p.position.z, yaw: p.yaw },
+      cores: (map.coreSpots ?? []).map((s, i) => ({ x: s.x, z: s.z, taken: cores?.takenFlags[i] ?? false })),
+      exit: map.exitSpot ? { x: map.exitSpot.x, z: map.exitSpot.z, active: cores?.isReturning ?? false } : null,
+    };
+  }
+
+  private updateVisited(): void {
+    const mz = this.game.arena.current?.maze;
+    if (!mz) return;
+    const p = this.game.player.position;
+    const c = Math.floor((p.x - mz.originX) / mz.cell);
+    const r = Math.floor((p.z - mz.originZ) / mz.cell);
+    if (c >= 0 && c < mz.cols && r >= 0 && r < mz.rows) this.visited.add(r * mz.cols + c);
   }
 
   private applyDifficulty(): void {
@@ -303,6 +381,7 @@ export class Match implements GameSystem {
 
   private objectiveText(): string {
     const o = this.level.objective;
+    if (this.objective) return this.objective.text();
     if (o.kind === 'hives') return `COLMEIAS ${this.hivesDestroyed}/${o.count}`;
     return `ONDA ${Math.max(1, this.waves.wave)}/${this.waves.totalWaves}`;
   }
@@ -314,14 +393,15 @@ export class Match implements GameSystem {
       const min = Math.floor(st.timeSeconds / 60);
       const sec = Math.floor(st.timeSeconds % 60).toString().padStart(2, '0');
       const o = this.level.objective;
-      const goal: [string, string] =
-        o.kind === 'hives'
+      const goal: [string, string] = this.objective
+        ? this.objective.resultRow()
+        : o.kind === 'hives'
           ? ['Colmeias destruídas', `${this.hivesDestroyed} / ${o.count}`]
           : ['Ondas concluídas', `${st.wavesCleared} / ${this.waves.totalWaves}`];
       const victory = s === 'victory';
       this.hud.setResult({
         victory,
-        title: victory ? (o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
+        title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
         rows: [
           ['Fase', `${this.level.number} ${this.level.name}`],
           ['Dificuldade', this.difficulty.name],
@@ -403,10 +483,12 @@ export class Match implements GameSystem {
         reloadProgress: w?.reloadProgress ?? 0,
         objective: this.objectiveText(),
         detail:
-          this.level.objective.kind === 'hives'
+          this.level.objective.kind !== 'waves'
             ? `onda ${Math.max(1, this.waves.wave)} - ${remaining} inimigos`
             : `${remaining} inimigos restantes`,
         countdown: this.game.state === 'waveBreak' ? breakLeft : null,
+        prompt: this.game.state === 'playing' ? this.objective?.prompt() ?? null : null,
+        minimap: this.minimapData(),
       },
       dt,
     );

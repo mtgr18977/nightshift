@@ -205,6 +205,24 @@ export const PRISM = {
   reflectDamage: 4,
 } as const;
 
+/** Coração (chefe da Fase 5): núcleo flutuante com casca que abre e fecha. */
+export const HEART = {
+  maxHp: 2400,
+  hover: 4.2,
+  /** Casca fechada (dano ×0,2) e aberta (núcleo exposto, ×1,5), em segundos. */
+  closedTime: 4,
+  openTime: 3,
+  shellZone: 0.2,
+  coreZone: 1.5,
+  /** Anel de projéteis: quantos e de quanto em quanto tempo, por fase (1, 2, 3). */
+  ringCount: [10, 14, 18],
+  ringEvery: [3.2, 2.6, 2.0],
+  /** Rajada mirada (fases 2 e 3): tiros e intervalo. */
+  burst: 3,
+  burstEvery: 1.8,
+  projectileDamage: 9,
+} as const;
+
 /** Colmeia da Estufa: alvo parado que solta vespas. */
 export const HIVE = {
   maxHp: 300,
@@ -214,7 +232,7 @@ export const EFFECTS = {
   maxSparks: 220,
   maxTracers: 28,
   maxFlashes: 24,
-  maxProjectiles: 40,
+  maxProjectiles: 64,
   maxDebris: 160,
   maxSmoke: 60,
 } as const;

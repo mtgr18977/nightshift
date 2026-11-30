@@ -1,3 +1,4 @@
+import type { MazeInfo } from '../world/LevelMap';
 import type { GameState } from '../GameState';
 import { pixelEl, setPixelText } from './pixelFont';
 
@@ -23,6 +24,19 @@ export interface HUDData {
   detail: string;
   /** Segundos até a próxima onda, ou null fora da pausa entre ondas. */
   countdown: number | null;
+  /** Aviso de interação ("SEGURE E PARA ABRIR") com barra 0..1, ou null. */
+  prompt?: { text: string; progress: number } | null;
+  /** Minimapa do Arquivo, ou null nas outras fases. */
+  minimap?: MinimapData | null;
+}
+
+/** O que o minimapa desenha: labirinto, células visitadas, jogador, núcleos e saída. */
+export interface MinimapData {
+  maze: MazeInfo;
+  visited: ReadonlySet<number>;
+  player: { x: number; z: number; yaw: number };
+  cores: { x: number; z: number; taken: boolean }[];
+  exit: { x: number; z: number; active: boolean } | null;
 }
 
 export interface ScreenActions {
@@ -143,6 +157,12 @@ export class HUD {
   private readonly countdownNum: HTMLSpanElement;
   private lastCountdown = -1;
   private readonly lockHint: HTMLDivElement;
+  private readonly promptBox: HTMLDivElement;
+  private readonly promptText: HTMLSpanElement;
+  private readonly promptFill: HTMLDivElement;
+  private readonly minimap: HTMLCanvasElement;
+  private readonly minimapCtx: CanvasRenderingContext2D | null;
+  private minimapTime = 0;
   private actions: ScreenActions;
   private bannerTimer = 0;
   private hitTimer = 0;
@@ -208,6 +228,18 @@ export class HUD {
     this.countdownNum = el('span', 'countdown-num');
     this.countdown.appendChild(this.countdownNum);
     this.hud.appendChild(this.countdown);
+    this.promptBox = el('div', 'hud-prompt');
+    this.promptText = el('span', 'prompt-text');
+    const pb = el('div', 'bar bar-thin');
+    this.promptFill = el('div', 'bar-fill');
+    pb.appendChild(this.promptFill);
+    this.promptBox.append(this.promptText, pb);
+    this.hud.appendChild(this.promptBox);
+    this.minimap = el('canvas', 'hud-minimap');
+    this.minimap.width = 120;
+    this.minimap.height = 120;
+    this.minimapCtx = this.minimap.getContext('2d');
+    this.hud.appendChild(this.minimap);
     this.damage = el('div', 'damage-vignette');
     this.hud.appendChild(this.damage);
     this.root.appendChild(this.hud);
@@ -357,6 +389,66 @@ export class HUD {
     }
   }
 
+  private setPrompt(p: { text: string; progress: number } | null): void {
+    this.promptBox.classList.toggle('visible', !!p);
+    if (!p) return;
+    if (this.last.prompt?.text !== p.text) setPixelText(this.promptText, p.text, 2);
+    this.promptFill.style.width = `${Math.min(1, Math.max(0, p.progress)) * 100}%`;
+  }
+
+  /** Minimapa em pixel: só as células já visitadas aparecem (névoa de guerra). */
+  private drawMinimap(m: MinimapData | null): void {
+    this.minimap.classList.toggle('visible', !!m);
+    const g = this.minimapCtx;
+    if (!m || !g) return;
+    const { maze } = m;
+    const W = this.minimap.width;
+    const span = maze.cols * maze.cell + 4; // 2 m de corredor em volta
+    const k = W / span;
+    const px = (x: number) => Math.round((x - maze.originX + 2) * k);
+    const pz = (z: number) => Math.round((z - maze.originZ + 2) * k);
+    g.fillStyle = '#1b1029';
+    g.fillRect(0, 0, W, W);
+    const cs = maze.cell * k;
+    g.fillStyle = '#5a4a6b';
+    for (const i of m.visited) {
+      const c = i % maze.cols;
+      const r = Math.floor(i / maze.cols);
+      g.fillRect(px(maze.originX + c * maze.cell), pz(maze.originZ + r * maze.cell), Math.ceil(cs), Math.ceil(cs));
+    }
+    g.fillStyle = '#c59bff';
+    for (const i of m.visited) {
+      const c = i % maze.cols;
+      const r = Math.floor(i / maze.cols);
+      const w = maze.walls[i];
+      if (!w) continue;
+      const x0 = px(maze.originX + c * maze.cell);
+      const z0 = pz(maze.originZ + r * maze.cell);
+      const s = Math.ceil(cs);
+      if (w[0]) g.fillRect(x0, z0, s, 1);
+      if (w[1]) g.fillRect(x0 + s - 1, z0, 1, s);
+      if (w[2]) g.fillRect(x0, z0 + s - 1, s, 1);
+      if (w[3]) g.fillRect(x0, z0, 1, s);
+    }
+    const blink = Math.floor(this.minimapTime * 4) % 2 === 0;
+    for (const c of m.cores) {
+      if (c.taken) continue;
+      g.fillStyle = '#1fc9b8';
+      g.fillRect(px(c.x) - 2, pz(c.z) - 2, 4, 4);
+    }
+    if (m.exit && m.exit.active && blink) {
+      g.fillStyle = '#a6f04a';
+      g.fillRect(px(m.exit.x) - 3, pz(m.exit.z) - 3, 6, 6);
+    }
+    // Jogador: ponto com um pixel de direção.
+    const x = px(m.player.x);
+    const z = pz(m.player.z);
+    g.fillStyle = '#ff6b3d';
+    g.fillRect(x - 2, z - 2, 4, 4);
+    g.fillStyle = '#f4ead5';
+    g.fillRect(Math.round(x - Math.sin(m.player.yaw) * 5) - 1, Math.round(z - Math.cos(m.player.yaw) * 5) - 1, 2, 2);
+  }
+
   update(d: HUDData, dt: number): void {
     const l = this.last;
     if (l.health !== d.health || l.maxHealth !== d.maxHealth) {
@@ -392,6 +484,9 @@ export class HUD {
     if (l.objective !== d.objective) setPixelText(this.waveText, d.objective, 3);
     if (l.detail !== d.detail) setPixelText(this.enemiesText, d.detail, 2);
     this.setCountdown(d.countdown);
+    this.setPrompt(d.prompt ?? null);
+    this.minimapTime += dt;
+    this.drawMinimap(d.minimap ?? null);
     this.last = { ...d };
 
     if (this.bannerTimer > 0) {
