@@ -1,4 +1,5 @@
 import type { GameState, MatchStats } from '../GameState';
+import { pixelEl, setPixelText } from './pixelFont';
 
 export interface HUDData {
   health: number;
@@ -31,7 +32,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 
 function button(label: string, action: () => void, primary = false): HTMLButtonElement {
-  const b = el('button', primary ? 'btn btn-primary' : 'btn', label);
+  const b = el('button', primary ? 'btn btn-primary' : 'btn');
+  b.appendChild(pixelEl('span', 'btn-label', label, 2));
+  b.setAttribute('aria-label', label);
   b.type = 'button';
   b.addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -45,6 +48,7 @@ function buildCrosshair(): { root: SVGSVGElement; hit: SVGGElement } {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '-20 -20 40 40');
   svg.classList.add('crosshair');
+  svg.setAttribute('shape-rendering', 'crispEdges');
   const lines: [number, number, number, number][] = [
     [0, -12, 0, -5], [0, 5, 0, 12], [-12, 0, -5, 0], [5, 0, 12, 0],
   ];
@@ -54,8 +58,9 @@ function buildCrosshair(): { root: SVGSVGElement; hit: SVGGElement } {
     l.setAttribute('x2', String(x2)); l.setAttribute('y2', String(y2));
     svg.appendChild(l);
   }
-  const dot = document.createElementNS(SVG_NS, 'circle');
-  dot.setAttribute('r', '1.2');
+  const dot = document.createElementNS(SVG_NS, 'rect');
+  dot.setAttribute('x', '-1'); dot.setAttribute('y', '-1');
+  dot.setAttribute('width', '2'); dot.setAttribute('height', '2');
   svg.appendChild(dot);
   const hit = document.createElementNS(SVG_NS, 'g');
   hit.classList.add('hitmarker');
@@ -108,7 +113,7 @@ export class HUD {
     this.hud.appendChild(cross.root);
 
     const health = el('div', 'hud-health');
-    health.appendChild(el('span', 'hud-label', 'VIDA'));
+    health.appendChild(pixelEl('span', 'hud-label', 'VIDA', 2));
     const bar = el('div', 'bar');
     this.healthFill = el('div', 'bar-fill');
     bar.appendChild(this.healthFill);
@@ -118,14 +123,14 @@ export class HUD {
     this.hud.appendChild(health);
 
     const ammo = el('div', 'hud-ammo');
-    ammo.appendChild(el('span', 'hud-label', 'RIFLE DE ENERGIA'));
+    ammo.appendChild(pixelEl('span', 'hud-label', 'RIFLE DE ENERGIA', 2));
     const ammoRow = el('div', 'ammo-row');
     this.ammoText = el('span', 'ammo-mag');
     this.reserveText = el('span', 'ammo-reserve');
     ammoRow.append(this.ammoText, this.reserveText);
     ammo.appendChild(ammoRow);
     this.reloadBar = el('div', 'reload');
-    this.reloadBar.appendChild(el('span', 'hud-label', 'RECARREGANDO'));
+    this.reloadBar.appendChild(pixelEl('span', 'hud-label', 'RECARREGANDO', 2));
     const rb = el('div', 'bar bar-thin');
     this.reloadFill = el('div', 'bar-fill');
     rb.appendChild(this.reloadFill);
@@ -148,7 +153,7 @@ export class HUD {
     // ---------- Menu inicial ----------
     this.menu = el('div', 'screen');
     const mPanel = el('div', 'panel');
-    mPanel.append(el('h1', 'title', 'ORBITA'), el('p', 'subtitle', 'Última Vigília'));
+    mPanel.append(pixelEl('h1', 'title', 'ORBITA', 9), pixelEl('p', 'subtitle', 'Última Vigília', 2));
     mPanel.appendChild(el('p', 'lead', 'Sobreviva a 5 ondas de drones de segurança corrompidos.'));
     mPanel.appendChild(this.controlsTable());
     mPanel.appendChild(button('Iniciar', () => actions.onStart(), true));
@@ -159,7 +164,7 @@ export class HUD {
     // ---------- Pausa ----------
     this.pause = el('div', 'screen screen-dim');
     const pPanel = el('div', 'panel');
-    pPanel.append(el('h2', 'screen-title', 'PAUSADO'));
+    pPanel.append(pixelEl('h2', 'screen-title', 'PAUSADO', 4));
     pPanel.appendChild(button('Retomar', () => actions.onResume(), true));
     pPanel.appendChild(button('Reiniciar', () => actions.onRestart()));
     pPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
@@ -216,7 +221,7 @@ export class HUD {
     screen?.querySelector<HTMLButtonElement>('.btn-primary')?.focus();
     if (state !== 'playing' && state !== 'waveBreak') this.showLockHint(false);
     if ((state === 'victory' || state === 'defeat') && stats) {
-      this.resultTitle.textContent = state === 'victory' ? 'ESTAÇÃO DEFENDIDA' : 'VOCÊ CAIU';
+      setPixelText(this.resultTitle, state === 'victory' ? 'ESTAÇÃO DEFENDIDA' : 'VOCÊ CAIU', 4);
       this.resultTitle.classList.toggle('danger', state === 'defeat');
       this.fillStats(stats);
     }
@@ -233,7 +238,7 @@ export class HUD {
     const sec = Math.floor(s.timeSeconds % 60).toString().padStart(2, '0');
     const rows: [string, string][] = [
       ['Ondas concluídas', `${s.wavesCleared} / 5`],
-      ['Drones abatidos', String(s.kills)],
+      ['Inimigos abatidos', String(s.kills)],
       ['Precisão', `${acc}% (${s.shotsHit}/${s.shotsFired})`],
       ['Dano recebido', String(Math.round(s.damageTaken))],
       ['Tempo', `${min}:${sec}`],
@@ -241,7 +246,11 @@ export class HUD {
     this.resultStats.replaceChildren();
     for (const [k, v] of rows) {
       const tr = el('tr');
-      tr.append(el('th', undefined, k), el('td', undefined, v));
+      const th = el('th');
+      th.appendChild(pixelEl('span', 'stat-k', k, 2));
+      const td = el('td');
+      td.appendChild(pixelEl('span', 'stat-v', v, 2));
+      tr.append(th, td);
       this.resultStats.appendChild(tr);
     }
   }
@@ -252,17 +261,17 @@ export class HUD {
       const pct = Math.max(0, Math.min(1, d.health / d.maxHealth));
       this.healthFill.style.width = `${pct * 100}%`;
       this.healthFill.classList.toggle('low', pct <= 0.3);
-      this.healthText.textContent = String(Math.ceil(Math.max(0, d.health)));
+      setPixelText(this.healthText, String(Math.ceil(Math.max(0, d.health))), 3);
     }
     if (l.ammo !== d.ammo || l.magazine !== d.magazine) {
-      this.ammoText.textContent = String(d.ammo);
+      setPixelText(this.ammoText, String(d.ammo), 5);
       this.ammoText.classList.toggle('low', d.ammo <= Math.ceil(d.magazine * 0.25));
     }
-    if (l.reserve !== d.reserve) this.reserveText.textContent = `/ ${d.reserve}`;
+    if (l.reserve !== d.reserve) setPixelText(this.reserveText, `/ ${d.reserve}`, 2);
     this.reloadBar.classList.toggle('visible', d.reloading);
     if (d.reloading) this.reloadFill.style.width = `${Math.min(1, d.reloadProgress) * 100}%`;
-    if (l.wave !== d.wave || l.totalWaves !== d.totalWaves) this.waveText.textContent = `ONDA ${d.wave}/${d.totalWaves}`;
-    if (l.enemiesRemaining !== d.enemiesRemaining) this.enemiesText.textContent = `${d.enemiesRemaining} drones restantes`;
+    if (l.wave !== d.wave || l.totalWaves !== d.totalWaves) setPixelText(this.waveText, `ONDA ${d.wave}/${d.totalWaves}`, 3);
+    if (l.enemiesRemaining !== d.enemiesRemaining) setPixelText(this.enemiesText, `${d.enemiesRemaining} inimigos restantes`, 2);
     this.last = { ...d };
 
     if (this.bannerTimer > 0) {
@@ -281,8 +290,8 @@ export class HUD {
 
   /** Aviso central temporário ("ONDA 2", "Onda concluída" etc.). */
   showBanner(text: string, seconds = 2.5, sub?: string): void {
-    this.banner.replaceChildren(el('span', 'banner-main', text));
-    if (sub) this.banner.appendChild(el('span', 'banner-sub', sub));
+    this.banner.replaceChildren(pixelEl('span', 'banner-main', text, 6));
+    if (sub) this.banner.appendChild(pixelEl('span', 'banner-sub', sub, 2));
     this.banner.classList.add('visible');
     this.bannerTimer = seconds;
   }
