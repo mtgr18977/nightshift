@@ -27,7 +27,7 @@ export class Player {
   /** Tempo (s) desde o último dano: útil para HUD/vinheta. */
   timeSinceDamage = Infinity;
 
-  private yaw = 0;
+  yaw = 0;
   private pitch = 0;
   private readonly colliders: THREE.Box3[];
   private arenaHalf: number;

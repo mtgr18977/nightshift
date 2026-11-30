@@ -109,6 +109,20 @@ export class Game {
     f.far = fog.far;
   }
 
+  private flashlight: THREE.SpotLight | null = null;
+
+  /** Lanterna presa à câmera (fases escuras). */
+  setFlashlight(on: boolean): void {
+    if (on && !this.flashlight) {
+      const l = new THREE.SpotLight(0xffe6d0, 60, 26, 0.5, 0.45, 1.4);
+      l.position.set(0.15, -0.1, 0);
+      l.target.position.set(0, -0.1, -1);
+      this.camera.add(l, l.target);
+      this.flashlight = l;
+    }
+    if (this.flashlight) this.flashlight.visible = on;
+  }
+
   get state(): GameStateName {
     return this._state;
   }
