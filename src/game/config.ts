@@ -28,6 +28,12 @@ export const CONFIG = {
     textureMipmaps: true,
     /** Arma com textura de bisel e luz mais contrastada. */
     weaponBevel: true,
+    /** Inimigos viram em degraus (8 = de 45° em 45°, como sprites de 8 lados). 0 = giro suave. */
+    enemyYawSteps: 8,
+    /** Balanço da arma em degraus: quadros por segundo (0 = suave). */
+    swayFps: 12,
+    /** Contorno também nas quinas internas (onde a superfície muda de direção). */
+    creaseOutline: true,
   },
   camera: {
     fov: 75,

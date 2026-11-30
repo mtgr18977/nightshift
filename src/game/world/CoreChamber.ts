@@ -53,7 +53,7 @@ export class CoreChamber extends MapBase {
     }
     this.hazards.push({ dps: 30, active: true, contains: (x, z) => x * x + z * z > R[2] * R[2] });
 
-    const wallMat = this.toon({ map: this.panel({ base: HEART_ROOM.vinho, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 51, rivets: true }, 10, 2) });
+    const wallMat = this.toon({ map: this.panel({ base: HEART_ROOM.vinho, line: PALETTE.noite, divisions: 2, grime: 0.5, seed: 51, pattern: 'pipes' }, 10, 2) });
     this.outerWalls(wallMat, 10);
     this.stars(900, HEART_ROOM.rosa);
 

@@ -91,6 +91,8 @@ export abstract class Weapon {
   private geos: THREE.BufferGeometry[] = [];
   private lastCamPos = new THREE.Vector3();
   private bob = 0;
+  private swayClock = 0;
+  private readonly sway = new THREE.Vector2();
   private moveAmount = 0;
 
   onReloadStart?: () => void;
@@ -365,9 +367,20 @@ export abstract class Weapon {
     // Troca de arma: some por baixo da tela, girando um pouco.
     const hidden = 1 - this.draw * this.draw * (3 - 2 * this.draw);
 
-    const idle = Math.sin(this.time * 1.6) * 0.004;
-    const bobX = Math.sin(this.bob) * 0.012 * this.moveAmount;
-    const bobY = Math.abs(Math.cos(this.bob)) * 0.012 * this.moveAmount;
+    // Balanço em degraus (CONFIG.render.swayFps quadros/s), como sprite de arma.
+    // Recuo e troca de arma continuam suaves, para o tiro responder na hora.
+    const swayFps = CONFIG.render.swayFps;
+    this.swayClock += dt;
+    if (swayFps <= 0 || this.swayClock >= 1 / swayFps) {
+      this.swayClock = swayFps > 0 ? this.swayClock % (1 / swayFps) : 0;
+      this.sway.set(
+        Math.sin(this.bob) * 0.012 * this.moveAmount,
+        Math.sin(this.time * 1.6) * 0.004 - Math.abs(Math.cos(this.bob)) * 0.012 * this.moveAmount,
+      );
+    }
+    const bobX = this.sway.x;
+    const idle = this.sway.y;
+    const bobY = 0;
 
     this.view.position.set(
       this.rest.x + bobX,

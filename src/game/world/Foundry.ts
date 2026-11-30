@@ -40,7 +40,7 @@ export class Foundry extends MapBase {
 
     const floorMat = this.toon({ map: this.panel({ base: FORGE.carvao, line: PALETTE.noite, divisions: 4, grime: 0.9, seed: 31, rivets: true }, h / 2, h / 2) });
     this.floor(floorMat);
-    const wallMat = this.toon({ map: this.panel({ base: FORGE.ferrugem, line: PALETTE.noite, divisions: 2, grime: 0.7, seed: 32, hazardStripe: true }, 10, 1) });
+    const wallMat = this.toon({ map: this.panel({ base: FORGE.ferrugem, line: PALETTE.noite, divisions: 2, grime: 0.7, seed: 32, hazardStripe: true, pattern: 'brick' }, 10, 1) });
     this.outerWalls(wallMat, 9);
     this.stars(700, FORGE.pessego);
 
@@ -125,7 +125,7 @@ export class Foundry extends MapBase {
       }
     });
     // Pontes: grade 1,6 m de largura, 0,3 m de altura (dá para subir andando).
-    const grate = this.toon({ map: this.panel({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 4, grime: 0.2, seed: 33 }, 2, 1) });
+    const grate = this.toon({ map: this.panel({ base: PALETTE.ameixa, line: PALETTE.noite, divisions: 4, grime: 0.2, seed: 33, pattern: 'grate' }, 2, 1) });
     for (const p of [-10, 10]) {
       this.block(p, 0, 0, 1.6, 0.3, CH * 2 + 1, grate);
       this.block(0, 0, p, CH * 2 + 1, 0.3, 1.6, grate);
@@ -185,7 +185,7 @@ export class Foundry extends MapBase {
 
   /** Fornos: blocos grandes com boca acesa. Cobertura no chão. */
   private furnaces(): void {
-    const body = this.toon({ map: this.panel({ base: FORGE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.8, seed: 36, rivets: true }, 2, 2) });
+    const body = this.toon({ map: this.panel({ base: FORGE.vinho, line: PALETTE.noite, divisions: 2, grime: 0.8, seed: 36, pattern: 'pipes' }, 2, 2) });
     const mouth = this.basic(FORGE.brasa);
     const spots: [number, number][] = [[-9, -8], [9, 8], [13.5, 7.5], [-8, 9]];
     for (const [x, z] of spots) {

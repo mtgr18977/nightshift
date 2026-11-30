@@ -34,7 +34,7 @@ export class PixelPipeline {
     const palette = PALETTE_LIST.map(
       (hex) => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255),
     );
-    const { dither, outline, exposure, saturation } = CONFIG.render;
+    const { dither, outline, exposure, saturation, creaseOutline } = CONFIG.render;
 
     this.material = new THREE.ShaderMaterial({
       depthTest: false,
@@ -52,6 +52,7 @@ export class PixelPipeline {
         uOutline: { value: outline ? 1 : 0 },
         uExposure: { value: exposure },
         uSaturation: { value: saturation },
+        uCrease: { value: creaseOutline ? 1 : 0 },
         uPalette: { value: palette },
       },
       vertexShader: /* glsl */ `
@@ -70,6 +71,7 @@ export class PixelPipeline {
         uniform float uOutline;
         uniform float uExposure;
         uniform float uSaturation;
+        uniform float uCrease;
         uniform vec3 uPalette[${palette.length}];
 
         float linDepth(sampler2D t, vec2 uv) {
@@ -96,6 +98,21 @@ export class PixelPipeline {
           return dn - dc > limit;
         }
 
+        // Quina: num plano, 1/profundidade varia em linha reta pela tela.
+        // Se a segunda diferença (esq + dir - 2·centro) foge de zero, a superfície dobrou.
+        bool creaseAt(sampler2D depthTex, vec2 uv, vec2 texel) {
+          float c = linDepth(depthTex, uv);
+          if (c >= uFar * 0.99) return false;
+          float ic = 1.0 / c;
+          float l = 1.0 / linDepth(depthTex, uv - vec2(texel.x, 0.0));
+          float r = 1.0 / linDepth(depthTex, uv + vec2(texel.x, 0.0));
+          float d = 1.0 / linDepth(depthTex, uv - vec2(0.0, texel.y));
+          float u = 1.0 / linDepth(depthTex, uv + vec2(0.0, texel.y));
+          float lap = max(abs(l + r - 2.0 * ic), abs(d + u - 2.0 * ic)) / ic;
+          // Só as quinas que se afastam (côncavas viram linha escura; convexas ficam com realce do toon).
+          return lap > 0.012 && lap < 0.5;
+        }
+
         void main() {
           vec2 cell = floor(gl_FragCoord.xy / uScale);
           vec2 texel = 1.0 / uLow;
@@ -104,6 +121,9 @@ export class PixelPipeline {
           bool isWeapon = texture2D(tWeaponDepth, uv).x < 1.0;
           vec3 col = isWeapon ? texture2D(tWeapon, uv).rgb : texture2D(tWorld, uv).rgb;
           bool edge = uOutline > 0.5 && (isWeapon ? edgeAt(tWeaponDepth, uv, texel) : edgeAt(tWorldDepth, uv, texel));
+
+          bool crease = !edge && uCrease > 0.5 && (isWeapon ? creaseAt(tWeaponDepth, uv, texel) : creaseAt(tWorldDepth, uv, texel));
+          if (crease) col *= 0.45;
 
           // Linear HDR -> 0..1 -> sRGB aproximado.
           col = pow(aces(col * uExposure), vec3(1.0 / 2.2));
