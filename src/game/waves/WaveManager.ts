@@ -116,6 +116,21 @@ export class WaveManager<E extends WaveEnemy> {
     this.beginWave(0);
   }
 
+  /**
+   * Retoma um jogo salvo: `done` ondas já foram vencidas, então começa a
+   * contagem para a seguinte (dá tempo de se situar).
+   */
+  resumeAfter(done: number): void {
+    this.reset();
+    if (done <= 0) {
+      this.beginWave(0);
+      return;
+    }
+    this.round = done;
+    this.waveIndex = Math.min(done, this.waves.length) - 1;
+    this.breakTimer = this.breakSeconds;
+  }
+
   reset(): void {
     this.waveIndex = -1;
     this.queue = [];

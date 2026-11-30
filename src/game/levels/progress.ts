@@ -1,14 +1,42 @@
 import type { DifficultyId } from './difficulty';
 
 /**
- * Progresso salvo no navegador (localStorage). Se o armazenamento falhar
- * (aba anônima, bloqueio), o jogo segue funcionando só na memória.
+ * Progresso salvo no navegador (localStorage), em 3 perfis. Se o armazenamento
+ * falhar (aba anônima, bloqueio), o jogo segue funcionando só na memória.
  *
  * Regras:
  *  - Fase 1 sempre liberada; cada fase vencida (em qualquer dificuldade) libera a próxima.
  *  - Pesadelo libera quando todas as fases foram vencidas no Difícil (ou no Pesadelo).
+ *  - Cada perfil guarda também um "ponto salvo" da partida em andamento (Continuar).
  */
-const KEY = 'orbita.progress.v1';
+const BASE_KEY = 'orbita.progress.v1';
+const SLOT_KEY = 'orbita.slot';
+export const SLOT_COUNT = 3;
+
+/** Perfil 1 usa a chave antiga, então quem já jogava não perde nada. */
+function keyFor(slot: number): string {
+  return slot === 0 ? BASE_KEY : `${BASE_KEY}.s${slot + 1}`;
+}
+
+/** Partida em andamento: o que o Continuar recupera. */
+export interface Checkpoint {
+  level: string;
+  difficulty: DifficultyId;
+  pace: string;
+  /** Ondas já concluídas (a próxima começa depois de uma contagem). */
+  wavesDone: number;
+  health: number;
+  /** Onde o jogador estava (olhos) e para onde olhava. */
+  pos: [number, number, number];
+  yaw: number;
+  weapon: number;
+  ammo: { ammo: number; reserve: number }[];
+  stats: { kills: number; shotsFired: number; shotsHit: number; damageTaken: number; timeSeconds: number };
+  /** Estado do objetivo da fase (colmeias, válvulas, núcleos, chefe). */
+  objective?: unknown;
+  /** Quando foi salvo (ms desde 1970). */
+  savedAt: number;
+}
 
 interface Data {
   /** Por fase, as dificuldades em que ela já foi vencida. */
@@ -17,21 +45,80 @@ interface Data {
   lastDifficulty?: DifficultyId;
   /** Ritmo escolhido no menu ('padrao' | 'rapido'). */
   pace?: string;
+  checkpoint?: Checkpoint;
+  /** Última vez que o perfil foi usado (ms). */
+  touchedAt?: number;
+}
+
+function read(slot: number): Data | null {
+  try {
+    const raw = localStorage.getItem(keyFor(slot));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Data>;
+    if (parsed && typeof parsed.cleared === 'object' && parsed.cleared) return { ...parsed, cleared: parsed.cleared } as Data;
+  } catch {
+    /* sem armazenamento */
+  }
+  return null;
+}
+
+/** Resumo de um perfil para a tela de perfis. */
+export interface SlotSummary {
+  slot: number;
+  empty: boolean;
+  /** Fases vencidas (em qualquer dificuldade). */
+  cleared: number;
+  checkpoint?: Checkpoint;
+  touchedAt?: number;
 }
 
 export class Progress {
   private data: Data = { cleared: {} };
+  private _slot = 0;
 
   constructor(private readonly levelIds: readonly string[]) {
+    let slot = 0;
     try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<Data>;
-        if (parsed && typeof parsed.cleared === 'object' && parsed.cleared) this.data = { ...this.data, ...parsed, cleared: parsed.cleared };
-      }
+      slot = Number(localStorage.getItem(SLOT_KEY) ?? 0);
     } catch {
-      /* sem armazenamento: fica só na memória */
+      /* ignora */
     }
+    this.load(Number.isInteger(slot) && slot >= 0 && slot < SLOT_COUNT ? slot : 0);
+  }
+
+  /** Perfil em uso (0..SLOT_COUNT-1). */
+  get slot(): number {
+    return this._slot;
+  }
+
+  /** Troca de perfil: recarrega tudo daquele perfil. */
+  load(slot: number): void {
+    this._slot = slot;
+    this.data = read(slot) ?? { cleared: {} };
+    try {
+      localStorage.setItem(SLOT_KEY, String(slot));
+    } catch {
+      /* ignora */
+    }
+  }
+
+  summaries(): SlotSummary[] {
+    return Array.from({ length: SLOT_COUNT }, (_, slot) => {
+      const d = slot === this._slot ? this.data : read(slot);
+      const cleared = d ? this.levelIds.filter((id) => (d.cleared[id] ?? []).length > 0).length : 0;
+      const empty = !d || (cleared === 0 && !d.checkpoint && !d.touchedAt);
+      return { slot, empty, cleared, checkpoint: d?.checkpoint, touchedAt: d?.touchedAt };
+    });
+  }
+
+  /** Apaga um perfil inteiro (progresso e ponto salvo). */
+  erase(slot: number): void {
+    try {
+      localStorage.removeItem(keyFor(slot));
+    } catch {
+      /* ignora */
+    }
+    if (slot === this._slot) this.data = { cleared: {} };
   }
 
   isLevelUnlocked(id: string): boolean {
@@ -51,11 +138,12 @@ export class Progress {
     });
   }
 
-  /** Registra a vitória. Devolve true se isto acabou de liberar o Pesadelo. */
+  /** Registra a vitória (e apaga o ponto salvo). Devolve true se isto acabou de liberar o Pesadelo. */
   recordClear(id: string, difficulty: DifficultyId): boolean {
     const before = this.nightmareUnlocked;
     const list = (this.data.cleared[id] ??= []);
     if (!list.includes(difficulty)) list.push(difficulty);
+    delete this.data.checkpoint;
     this.save();
     return !before && this.nightmareUnlocked;
   }
@@ -80,6 +168,19 @@ export class Progress {
     this.save();
   }
 
+  get checkpoint(): Checkpoint | undefined {
+    return this.data.checkpoint;
+  }
+  saveCheckpoint(c: Checkpoint): void {
+    this.data.checkpoint = c;
+    this.save();
+  }
+  clearCheckpoint(): void {
+    if (!this.data.checkpoint) return;
+    delete this.data.checkpoint;
+    this.save();
+  }
+
   /** Depuração pelo console: window.progress.unlockAll() / reset(). */
   unlockAll(): void {
     for (const id of this.levelIds) this.data.cleared[id] = ['facil', 'normal', 'dificil'];
@@ -91,8 +192,9 @@ export class Progress {
   }
 
   private save(): void {
+    this.data.touchedAt = Date.now();
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
+      localStorage.setItem(keyFor(this._slot), JSON.stringify(this.data));
     } catch {
       /* ignora */
     }

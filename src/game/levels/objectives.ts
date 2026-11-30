@@ -14,6 +14,8 @@ export interface ObjectiveHost {
   spawnNear(kind: EnemyKind, count: number): void;
   banner(text: string, seconds?: number, sub?: string): void;
   win(): void;
+  /** Salva o jogo (um passo do objetivo foi cumprido). */
+  checkpoint(): void;
 }
 
 /** Objetivos das fases 3 a 5 (as fases 1 e 2 continuam no Match). */
@@ -27,6 +29,15 @@ export interface Objective {
   victoryTitle: string;
   /** Aviso de interação (barra de "segure E"), ou null. */
   prompt(): { text: string; progress: number } | null;
+  /** Estado para o jogo salvo (JSON). */
+  save(): unknown;
+  /** Volta ao estado salvo. Chamar logo depois de start(). */
+  restore(data: unknown): void;
+}
+
+function flags(data: unknown, n: number): boolean[] {
+  const a = Array.isArray(data) ? data : [];
+  return Array.from({ length: n }, (_, i) => a[i] === true);
 }
 
 /** Fundição: abrir válvulas segurando E perto delas. Levar dano zera a válvula em curso. */
@@ -83,6 +94,7 @@ export class ValvesObjective implements Objective {
           this.host.banner('VÁLVULA ABERTA', 2.5, `Faltam ${left}`);
           // Cada válvula aberta chama reforços.
           this.host.spawnNear('drone', 2);
+          this.host.checkpoint();
         }
       }
     } else {
@@ -99,6 +111,13 @@ export class ValvesObjective implements Objective {
   prompt(): { text: string; progress: number } | null {
     if (this.near < 0) return null;
     return { text: 'SEGURE E PARA ABRIR', progress: this.progress[this.near] };
+  }
+  save(): unknown {
+    return this.opened;
+  }
+  restore(data: unknown): void {
+    this.opened = flags(data, this.spots.length);
+    this.opened.forEach((o, i) => o && this.host.game.arena.current?.setMarker?.('valve', i, 2));
   }
 }
 
@@ -148,6 +167,7 @@ export class CoresObjective implements Objective {
           this.host.banner('TODOS OS NÚCLEOS', 3, 'Volte à saída (ponto de partida)');
           this.host.spawnNear('specter', 1);
         }
+        this.host.checkpoint();
       }
     });
     const exit = this.map?.exitSpot;
@@ -162,6 +182,15 @@ export class CoresObjective implements Objective {
   }
   prompt(): null {
     return null;
+  }
+  save(): unknown {
+    return this.taken;
+  }
+  restore(data: unknown): void {
+    this.taken = flags(data, this.taken.length);
+    this.taken.forEach((t, i) => t && this.map?.setMarker?.('core', i, 1));
+    this.returning = this.taken.length > 0 && this.taken.every(Boolean);
+    if (this.returning) this.map?.setMarker?.('exit', 0, 1);
   }
 }
 
@@ -204,6 +233,7 @@ export class BossObjective implements Objective {
         this.host.game.arena.current?.dropRing?.(this.stage, false);
         this.host.spawnNear('guardian', 1);
         this.host.spawnNear('drone', 2);
+        this.host.checkpoint();
       }
     }
   }
@@ -220,5 +250,16 @@ export class BossObjective implements Objective {
   }
   prompt(): null {
     return null;
+  }
+  save(): unknown {
+    return { stage: this.stage, hp: this.bossFraction };
+  }
+  /** Vida do Coração e anéis que já caíram. */
+  restore(data: unknown): void {
+    const d = (data ?? {}) as { stage?: number; hp?: number };
+    const stage = Math.max(0, Math.min(2, Math.floor(d.stage ?? 0)));
+    for (let s = 1; s <= stage; s++) this.host.game.arena.current?.dropRing?.(s, false);
+    this.stage = stage;
+    if (this.boss && typeof d.hp === 'number' && d.hp > 0) this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * Math.min(1, d.hp)));
   }
 }

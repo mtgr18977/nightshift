@@ -8,6 +8,7 @@ import { music } from './game/audio/Music';
 import { Scatter } from './game/weapons/Scatter';
 import { ArcLance } from './game/weapons/ArcLance';
 import { PlasmaMortar } from './game/weapons/PlasmaMortar';
+import { Splash } from './game/ui/Splash';
 
 function hasWebGL(): boolean {
   try {
@@ -66,6 +67,8 @@ if (!hasWebGL()) {
     });
     match = new Match(app, game);
     match.setCombat(combat);
+    // Abertura: some na primeira tecla ou clique e deixa o foco no menu.
+    new Splash(app, () => match?.hud.focusMenu());
     // Acesso pelo console para depuração: window.game, window.combat, window.match, window.progress
     Object.assign(window, { game, combat, match, progress: match.progress, sfx, music });
   } catch (err) {
