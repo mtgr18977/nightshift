@@ -1,0 +1,84 @@
+:root {
+  --ui-cyan: #22e6ff;
+  --ui-cyan-dim: rgba(34, 230, 255, 0.35);
+  --ui-amber: #ffb020;
+  --ui-red: #ff3a3a;
+  --ui-bg: rgba(8, 14, 26, 0.78);
+  --ui-panel: rgba(12, 20, 36, 0.92);
+  --ui-text: #dfe8f2;
+  --ui-muted: #8aa0b6;
+  --ui-font: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+.ui-root { position: fixed; inset: 0; pointer-events: none; font-family: var(--ui-font); color: var(--ui-text); user-select: none; z-index: 10; }
+.ui-root .visible { display: flex !important; }
+
+/* ---------- HUD ---------- */
+.hud { display: none; position: absolute; inset: 0; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; transform: translate(-50%, -50%); overflow: visible; }
+.crosshair line, .crosshair circle { stroke: var(--ui-cyan); stroke-width: 1.6; fill: var(--ui-cyan); filter: drop-shadow(0 0 2px rgba(0,0,0,0.9)); }
+.hitmarker { opacity: 0; transition: opacity 60ms; }
+.hitmarker.visible { opacity: 1; }
+.hitmarker line { stroke: #fff; stroke-width: 2.2; }
+.hitmarker.kill line { stroke: var(--ui-red); }
+
+.hud-label { font-size: 11px; letter-spacing: 0.18em; color: var(--ui-muted); }
+.hud-health, .hud-ammo, .hud-wave { position: absolute; background: var(--ui-bg); border: 1px solid var(--ui-cyan-dim); padding: 10px 14px; border-radius: 4px; }
+.hud-health { left: 24px; bottom: 24px; display: flex; align-items: center; gap: 12px; min-width: 260px; }
+.hud-value { font-size: 22px; font-weight: 700; min-width: 3ch; text-align: right; }
+.bar { flex: 1; height: 10px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+.bar-thin { height: 4px; }
+.bar-fill { height: 100%; width: 100%; background: var(--ui-cyan); transition: width 120ms linear; }
+.bar-fill.low { background: var(--ui-red); animation: pulse 0.8s infinite alternate; }
+
+.hud-ammo { right: 24px; bottom: 24px; text-align: right; min-width: 200px; }
+.ammo-row { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
+.ammo-mag { font-size: 40px; font-weight: 700; color: var(--ui-cyan); line-height: 1.1; }
+.ammo-mag.low { color: var(--ui-amber); }
+.ammo-reserve { font-size: 18px; color: var(--ui-muted); }
+.reload { display: none; flex-direction: column; gap: 4px; margin-top: 6px; }
+.reload .hud-label { color: var(--ui-amber); }
+.reload .bar-fill { background: var(--ui-amber); transition: none; }
+
+.hud-wave { top: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.wave-num { font-size: 18px; font-weight: 700; letter-spacing: 0.15em; color: var(--ui-cyan); }
+.wave-enemies { font-size: 12px; color: var(--ui-muted); }
+
+.banner { display: none; position: absolute; top: 28%; left: 50%; transform: translateX(-50%); flex-direction: column; align-items: center; gap: 6px; text-shadow: 0 0 12px rgba(0,0,0,0.9); }
+.banner-main { font-size: 44px; font-weight: 800; letter-spacing: 0.2em; color: var(--ui-cyan); }
+.banner-sub { font-size: 15px; color: var(--ui-text); }
+
+.damage-vignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 40, 30, 0.75) 100%); }
+
+/* ---------- Telas ---------- */
+.screen { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; pointer-events: auto; background: radial-gradient(ellipse at center, rgba(10,20,40,0.85), rgba(2,4,10,0.97)); }
+.screen-dim { background: rgba(2, 6, 14, 0.72); backdrop-filter: blur(3px); }
+.panel { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 320px; max-width: min(460px, calc(100vw - 32px)); padding: 28px 32px; background: var(--ui-panel); border: 1px solid var(--ui-cyan-dim); border-radius: 6px; box-shadow: 0 0 40px rgba(34, 230, 255,0.08); }
+.title { margin: 0; font-size: 56px; letter-spacing: 0.3em; color: var(--ui-cyan); text-align: center; text-shadow: 0 0 18px rgba(34, 230, 255,0.5); }
+.subtitle { margin: -8px 0 0; text-align: center; color: var(--ui-amber); letter-spacing: 0.25em; text-transform: uppercase; font-size: 13px; }
+.lead { margin: 4px 0; text-align: center; color: var(--ui-text); font-size: 14px; }
+.screen-title { margin: 0 0 4px; text-align: center; letter-spacing: 0.25em; color: var(--ui-cyan); }
+.screen-title.danger { color: var(--ui-red); }
+.hint { margin: 4px 0 0; font-size: 12px; color: var(--ui-muted); text-align: center; }
+
+.controls, .stats { width: 100%; border-collapse: collapse; font-size: 13px; }
+.controls td, .stats th, .stats td { padding: 5px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.stats th { text-align: left; font-weight: 400; color: var(--ui-muted); }
+.stats td { text-align: right; font-weight: 700; }
+kbd { display: inline-block; padding: 2px 6px; border: 1px solid var(--ui-cyan-dim); border-radius: 3px; background: rgba(34, 230, 255,0.06); color: var(--ui-cyan); font-family: inherit; font-size: 12px; }
+
+.btn { font-family: inherit; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; padding: 11px 16px; border-radius: 4px; border: 1px solid var(--ui-cyan-dim); background: transparent; color: var(--ui-text); cursor: pointer; }
+.btn:hover, .btn:focus-visible { border-color: var(--ui-cyan); color: var(--ui-cyan); outline: none; background: rgba(34, 230, 255,0.08); }
+.btn-primary { background: var(--ui-cyan); color: #04121a; border-color: var(--ui-cyan); font-weight: 700; }
+.btn-primary:hover, .btn-primary:focus-visible { background: #8cf7ff; color: #04121a; }
+
+.lock-hint { display: none; position: absolute; bottom: 90px; left: 50%; transform: translateX(-50%); padding: 8px 14px; background: var(--ui-bg); border: 1px solid var(--ui-amber); color: var(--ui-amber); font-size: 13px; border-radius: 4px; }
+
+@keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
+
+@media (max-width: 640px) {
+  .hud-health { min-width: 0; left: 12px; bottom: 12px; }
+  .hud-ammo { right: 12px; bottom: 12px; min-width: 0; }
+  .ammo-mag { font-size: 28px; }
+  .title { font-size: 40px; }
+}
