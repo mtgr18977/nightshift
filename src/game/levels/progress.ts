@@ -15,6 +15,8 @@ interface Data {
   cleared: Record<string, DifficultyId[]>;
   lastLevel?: string;
   lastDifficulty?: DifficultyId;
+  /** Ritmo escolhido no menu ('padrao' | 'rapido'). */
+  pace?: string;
 }
 
 export class Progress {
@@ -67,6 +69,14 @@ export class Progress {
   remember(level: string, difficulty: DifficultyId): void {
     this.data.lastLevel = level;
     this.data.lastDifficulty = difficulty;
+    this.save();
+  }
+
+  get pace(): string | undefined {
+    return this.data.pace;
+  }
+  set pace(id: string | undefined) {
+    this.data.pace = id;
     this.save();
   }
 

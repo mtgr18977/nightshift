@@ -8,6 +8,7 @@ import { WaveManager, type WaveEnemy, type WaveEvent } from './waves/WaveManager
 import { LEVELS, levelById, type LevelDef } from './levels/levels';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress } from './levels/progress';
+import { PACE, PACES, setPace, type PaceId } from './pace';
 import { BossObjective, CoresObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
@@ -78,6 +79,8 @@ export class Match implements GameSystem {
     if (!this.progress.isLevelUnlocked(this.level.id)) this.level = LEVELS[0];
     const last = this.progress.lastDifficulty;
     this.difficulty = difficultyById(last && this.isDifficultyUnlocked(last) ? last : 'normal');
+    setPace((this.progress.pace as PaceId) ?? 'padrao');
+    game.setFov(PACE.fov);
 
     this.hud = new HUD(container, {
       onStart: () => this.startLevel(),
@@ -91,6 +94,7 @@ export class Match implements GameSystem {
       },
       onSelectLevel: (id) => this.select(id, this.difficulty.id),
       onSelectDifficulty: (id) => this.select(this.level.id, id as DifficultyId),
+      onSelectPace: (id) => this.selectPace(id as PaceId),
     });
     this.waves = new WaveManager<WaveEnemy>(
       (kind, size, hp, i) => this.spawnEnemy(kind, size, hp, i),
@@ -122,6 +126,15 @@ export class Match implements GameSystem {
     }
     if (this.isDifficultyUnlocked(difficultyId)) this.difficulty = difficultyById(difficultyId);
     this.progress.remember(this.level.id, this.difficulty.id);
+    this.applyDifficulty();
+    this.refreshMenu();
+  }
+
+  /** Ritmo Padrão/Rápido, independente da dificuldade. */
+  selectPace(id: PaceId): void {
+    setPace(id);
+    this.progress.pace = PACE.id;
+    this.game.setFov(PACE.fov);
     this.applyDifficulty();
     this.refreshMenu();
   }
@@ -261,9 +274,10 @@ export class Match implements GameSystem {
     this.waves.configure({
       waves: this.level.waves,
       loop: this.level.loopWaves,
-      breakSeconds: d.breakSeconds,
+      breakSeconds: Math.max(2, Math.round(d.breakSeconds * PACE.breakMult)),
       countMult: d.enemyCount,
       hpMult: d.enemyHp,
+      spawnIntervalMult: PACE.spawnIntervalMult,
     });
   }
 
@@ -294,6 +308,8 @@ export class Match implements GameSystem {
         lockHint: d.id === 'pesadelo' ? 'Pesadelo: vença todas as fases no Difícil para liberar' : undefined,
       })),
       selectedDifficulty: this.difficulty.id,
+      paces: PACES.map((p) => ({ id: p.id, label: p.name, hint: p.hint })),
+      selectedPace: PACE.id,
     };
     this.hud.setMenu(m);
   }
@@ -404,7 +420,7 @@ export class Match implements GameSystem {
         title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
         rows: [
           ['Fase', `${this.level.number} ${this.level.name}`],
-          ['Dificuldade', this.difficulty.name],
+          ['Dificuldade', PACE.id === 'padrao' ? this.difficulty.name : `${this.difficulty.name} + ${PACE.name}`],
           goal,
           ['Inimigos abatidos', String(st.kills)],
           ['Precisão', `${acc}% (${st.shotsHit}/${st.shotsFired})`],

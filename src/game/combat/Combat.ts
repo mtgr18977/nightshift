@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { COLORS, DRONE, EFFECTS, MORTAR, PRISM } from './config';
 import { PALETTE } from '../render/palette';
 import { Arsenal } from '../weapons/Arsenal';
+import { PACE } from '../pace';
 import { Grenades } from '../weapons/Grenades';
 import { GRENADE_COLOR } from '../weapons/PlasmaMortar';
 import type { HitscanShot, Weapon } from '../weapons/Weapon';
@@ -270,10 +271,12 @@ export class Combat {
     }
     for (const e of this.enemies) if (e.alive) e.applyAura(this.enemies);
     // Cópia: um inimigo pode matar outro (explosão) durante o update.
-    for (const e of [...this.enemies]) if (e.alive) e.update(dt, this.ctx);
+    // Ritmo Rápido: inimigos e projéteis deles vivem num relógio mais rápido.
+    const enemyDt = dt * PACE.enemyTime;
+    for (const e of [...this.enemies]) if (e.alive) e.update(enemyDt, this.ctx);
     // Quem morreu sozinho (autodestruição) sai da lista sem contar abate.
     for (const e of [...this.enemies]) if (!e.alive) this.kill(e, false);
-    this.updateProjectiles(dt);
+    this.updateProjectiles(enemyDt);
     this.effects.update(dt);
   }
 
