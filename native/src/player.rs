@@ -1,0 +1,249 @@
+//! Jogador em primeira pessoa (porta de `src/game/player/Player.ts`).
+//! Colisão: cilindro vertical contra as caixas da fase, resolvida eixo a eixo
+//! (X, Z e depois Y), o que permite deslizar nas paredes e subir degraus.
+
+use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+
+use crate::arena::{Aabb, Level};
+use crate::config::player as P;
+
+#[derive(Component)]
+pub struct Player {
+    pub velocity: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub on_ground: bool,
+}
+
+impl Player {
+    pub fn new(yaw: f32) -> Self {
+        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true }
+    }
+}
+
+/// O mouse fica preso à janela durante o jogo (clique prende, Esc solta).
+#[derive(Resource, Default)]
+pub struct MouseLock(pub bool);
+
+pub fn cursor_lock(
+    mut lock: ResMut<MouseLock>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+) {
+    let want = if keys.just_pressed(KeyCode::Escape) || !window.focused {
+        false
+    } else if mouse.just_pressed(MouseButton::Left) {
+        true
+    } else {
+        lock.0
+    };
+    if want != lock.0 || (want && cursor.grab_mode == CursorGrabMode::None) {
+        lock.0 = want;
+        if want {
+            cursor.grab_mode = CursorGrabMode::Locked;
+            cursor.visible = false;
+        } else {
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        }
+    }
+}
+
+fn stick(v: f32) -> f32 {
+    // Zona morta e curva de resposta (mais precisão perto do centro).
+    let dead = 0.15;
+    if v.abs() < dead {
+        0.0
+    } else {
+        let t = (v.abs() - dead) / (1.0 - dead);
+        v.signum() * t * t
+    }
+}
+
+pub fn player_update(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    motion: Res<AccumulatedMouseMotion>,
+    lock: Res<MouseLock>,
+    gamepads: Query<&Gamepad>,
+    level: Res<Level>,
+    mut q: Query<(&mut Player, &mut Transform)>,
+) {
+    let dt = time.delta_secs().min(P::MAX_DELTA);
+    let Ok((mut pl, mut tf)) = q.single_mut() else { return };
+    let pad = gamepads.iter().next();
+
+    // --- olhar
+    if lock.0 {
+        let d = motion.delta;
+        pl.yaw -= d.x * P::MOUSE_SENSITIVITY;
+        pl.pitch -= d.y * P::MOUSE_SENSITIVITY;
+    }
+    if let Some(g) = pad {
+        let rx = stick(g.get(GamepadAxis::RightStickX).unwrap_or(0.0));
+        let ry = stick(g.get(GamepadAxis::RightStickY).unwrap_or(0.0));
+        pl.yaw -= rx * P::STICK_LOOK_SPEED * dt;
+        pl.pitch += ry * P::STICK_LOOK_SPEED * 0.7 * dt;
+    }
+    pl.pitch = pl.pitch.clamp(-P::MAX_PITCH, P::MAX_PITCH);
+    tf.rotation = Quat::from_euler(EulerRot::YXZ, pl.yaw, pl.pitch, 0.0);
+
+    // --- intenção de movimento (plano XZ, relativa ao yaw)
+    let forward = Vec3::new(-pl.yaw.sin(), 0.0, -pl.yaw.cos());
+    let right = Vec3::new(-forward.z, 0.0, forward.x);
+    let key = |a: KeyCode, b: KeyCode| if keys.pressed(a) || keys.pressed(b) { 1.0 } else { 0.0 };
+    let mut f = key(KeyCode::KeyW, KeyCode::ArrowUp) - key(KeyCode::KeyS, KeyCode::ArrowDown);
+    let mut r = key(KeyCode::KeyD, KeyCode::ArrowRight) - key(KeyCode::KeyA, KeyCode::ArrowLeft);
+    let mut sprint = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+    let mut jump = keys.just_pressed(KeyCode::Space);
+    if let Some(g) = pad {
+        let lx = stick(g.get(GamepadAxis::LeftStickX).unwrap_or(0.0));
+        let ly = stick(g.get(GamepadAxis::LeftStickY).unwrap_or(0.0));
+        if lx != 0.0 || ly != 0.0 {
+            f = ly;
+            r = lx;
+        }
+        sprint |= g.pressed(GamepadButton::LeftThumb) || g.pressed(GamepadButton::LeftTrigger);
+        jump |= g.just_pressed(GamepadButton::South);
+    }
+    let mut wish = forward * f + right * r;
+    if wish.length_squared() > 1.0 {
+        wish = wish.normalize();
+    }
+    let sprinting = sprint && f > 0.0;
+    wish *= if sprinting { P::SPRINT_SPEED } else { P::WALK_SPEED };
+
+    let has_wish = wish.length_squared() > 0.0;
+    let accel = if pl.on_ground { P::ACCELERATION } else { P::AIR_ACCELERATION };
+    if pl.on_ground || has_wish {
+        let max_dv = accel * dt;
+        let dvx = wish.x - pl.velocity.x;
+        let dvz = wish.z - pl.velocity.z;
+        let len = dvx.hypot(dvz);
+        let k = if len > max_dv { max_dv / len } else { 1.0 };
+        pl.velocity.x += dvx * k;
+        pl.velocity.z += dvz * k;
+    }
+
+    // --- pulo e gravidade
+    if pl.on_ground && jump {
+        pl.velocity.y = P::JUMP_SPEED;
+        pl.on_ground = false;
+    }
+    pl.velocity.y -= P::GRAVITY * dt;
+
+    // --- integra e resolve colisões, um eixo por vez
+    let mut pos = tf.translation;
+    pos.x += pl.velocity.x * dt;
+    resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
+    pos.z += pl.velocity.z * dt;
+    resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
+    pos.y += pl.velocity.y * dt;
+    resolve_vertical(&mut pos, &mut pl, &level.colliders);
+    tf.translation = pos;
+}
+
+fn resolve_horizontal(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb], bound: f32) {
+    let rad = P::RADIUS;
+    let head = pos.y + 0.1;
+    let step_tolerance = 0.05;
+    for b in colliders {
+        let feet = pos.y - P::EYE_HEIGHT;
+        if b.max.y <= feet + step_tolerance || b.min.y >= head {
+            continue;
+        }
+        // Degrau: borda baixa o bastante sobe sozinha, em vez de bloquear.
+        let rise = b.max.y - feet;
+        if rise <= P::STEP_HEIGHT && b.min.y <= feet + 0.1 {
+            let cxs = pos.x.clamp(b.min.x, b.max.x);
+            let czs = pos.z.clamp(b.min.z, b.max.z);
+            let ddx = pos.x - cxs;
+            let ddz = pos.z - czs;
+            if ddx * ddx + ddz * ddz < rad * rad * 0.8 {
+                pos.y = b.max.y + P::EYE_HEIGHT;
+                if pl.velocity.y < 0.0 {
+                    pl.velocity.y = 0.0;
+                }
+                continue;
+            }
+            if ddx * ddx + ddz * ddz < rad * rad {
+                continue;
+            }
+        }
+
+        let cx = pos.x.clamp(b.min.x, b.max.x);
+        let cz = pos.z.clamp(b.min.z, b.max.z);
+        let mut dx = pos.x - cx;
+        let mut dz = pos.z - cz;
+        let d2 = dx * dx + dz * dz;
+        if d2 >= rad * rad {
+            continue;
+        }
+        if d2 > 1e-8 {
+            let d = d2.sqrt();
+            let push = rad - d;
+            dx /= d;
+            dz /= d;
+            pos.x += dx * push;
+            pos.z += dz * push;
+            let vn = pl.velocity.x * dx + pl.velocity.z * dz;
+            if vn < 0.0 {
+                pl.velocity.x -= vn * dx;
+                pl.velocity.z -= vn * dz;
+            }
+        } else {
+            // Centro dentro da caixa: sai pela face mais próxima.
+            let mut exits = [
+                (pos.x - b.min.x, -1.0, 0.0),
+                (b.max.x - pos.x, 1.0, 0.0),
+                (pos.z - b.min.z, 0.0, -1.0),
+                (b.max.z - pos.z, 0.0, 1.0),
+            ];
+            exits.sort_by(|a, c| a.0.total_cmp(&c.0));
+            let (d, ex, ez) = exits[0];
+            pos.x += ex * (d + rad);
+            pos.z += ez * (d + rad);
+        }
+    }
+    let lim = bound - rad;
+    pos.x = pos.x.clamp(-lim, lim);
+    pos.z = pos.z.clamp(-lim, lim);
+}
+
+fn resolve_vertical(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb]) {
+    let rad = P::RADIUS;
+    let mut ground_y: f32 = 0.0;
+    let mut ceiling_y = f32::INFINITY;
+    let feet = pos.y - P::EYE_HEIGHT;
+    let head = pos.y + 0.1;
+    for b in colliders {
+        let cx = pos.x.clamp(b.min.x, b.max.x);
+        let cz = pos.z.clamp(b.min.z, b.max.z);
+        let dx = pos.x - cx;
+        let dz = pos.z - cz;
+        if dx * dx + dz * dz >= rad * rad * 0.8 {
+            continue;
+        }
+        if b.max.y <= feet + 0.3 && b.max.y > ground_y {
+            ground_y = b.max.y;
+        }
+        if b.min.y >= head - 0.3 && b.min.y < ceiling_y {
+            ceiling_y = b.min.y;
+        }
+    }
+    if pl.velocity.y > 0.0 && head > ceiling_y {
+        pos.y = ceiling_y - 0.1;
+        pl.velocity.y = 0.0;
+    }
+    if pos.y - P::EYE_HEIGHT <= ground_y {
+        pos.y = ground_y + P::EYE_HEIGHT;
+        pl.velocity.y = 0.0;
+        pl.on_ground = true;
+    } else {
+        pl.on_ground = false;
+    }
+}

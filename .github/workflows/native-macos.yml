@@ -1,0 +1,45 @@
+name: Versão nativa (macOS)
+
+on:
+  push:
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-macos.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/native-macos.yml'
+  workflow_dispatch:
+
+jobs:
+  macos-arm64:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: native
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-darwin
+          rustc --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-macos-${{ hashFiles('native/Cargo.lock') }}
+      - name: Compilar (release)
+        run: cargo build --release --locked --target aarch64-apple-darwin
+      - name: Montar NightShift.app
+        run: ./macos/bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightShift-macos-arm64
+          path: native/dist/NightShift-macos-arm64.zip
+          retention-days: 30

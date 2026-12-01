@@ -1,0 +1,293 @@
+//! Texturas de pixel art geradas em código (porta de `src/game/world/textures.ts`).
+//! Nenhuma imagem externa: cada textura é desenhada pixel a pixel na abertura.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+use crate::palette::{self, linear, to_srgb};
+use crate::rng::Rng;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pattern {
+    Panel,
+    Brick,
+    Grate,
+    Pipes,
+}
+
+#[derive(Clone, Copy)]
+pub struct PanelOptions {
+    pub base: u32,
+    pub line: u32,
+    pub divisions: i32,
+    pub grime: f32,
+    pub seed: u32,
+    pub rivets: bool,
+    pub hazard_stripe: bool,
+    pub pattern: Pattern,
+}
+
+impl PanelOptions {
+    pub fn new(base: u32, line: u32, divisions: i32, grime: f32, seed: u32) -> Self {
+        Self { base, line, divisions, grime, seed, rivets: false, hazard_stripe: false, pattern: Pattern::Panel }
+    }
+    pub fn rivets(mut self) -> Self {
+        self.rivets = true;
+        self
+    }
+    pub fn hazard(mut self) -> Self {
+        self.hazard_stripe = true;
+        self
+    }
+    pub fn pattern(mut self, p: Pattern) -> Self {
+        self.pattern = p;
+        self
+    }
+}
+
+type Rgb = [f32; 3];
+
+fn lerp3(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+fn scale3(a: Rgb, k: f32) -> Rgb {
+    [a[0] * k, a[1] * k, a[2] * k]
+}
+
+/// Tom mais claro ou mais escuro "à mão": sombra puxa para o violeta, realce para o pêssego.
+fn hue_shift(base: Rgb, k: f32) -> Rgb {
+    let c = scale3(base, k);
+    if k < 1.0 {
+        let cool = scale3(linear(palette::VIOLETA), k * 0.6);
+        lerp3(c, cool, (0.35f32).min((1.0 - k) * 1.2))
+    } else if k > 1.0 {
+        let max = c[0].max(c[1]).max(c[2]);
+        let min = c[0].min(c[1]).min(c[2]);
+        let l = (max + min) / 2.0;
+        let warm = scale3(linear(palette::PESSEGO), (l * 2.2).min(1.0));
+        lerp3(c, warm, (0.18f32).min((k - 1.0) * 0.45))
+    } else {
+        c
+    }
+}
+
+/// Linear -> bytes sRGB (como `Color.getHexString()` do three.js).
+fn to_bytes(c: Rgb) -> [u8; 4] {
+    let q = |v: f32| (to_srgb(v.clamp(0.0, 1.0)) * 255.0).round().clamp(0.0, 255.0) as u8;
+    [q(c[0]), q(c[1]), q(c[2]), 255]
+}
+
+fn hex_bytes(hex: u32) -> [u8; 4] {
+    [((hex >> 16) & 255) as u8, ((hex >> 8) & 255) as u8, (hex & 255) as u8, 255]
+}
+
+struct Canvas {
+    size: i32,
+    px: Vec<[u8; 4]>,
+}
+
+impl Canvas {
+    fn new(size: i32) -> Self {
+        Self { size, px: vec![[0, 0, 0, 255]; (size * size) as usize] }
+    }
+    /// Igual a `ctx.fillRect`: recorta nas bordas, coordenadas inteiras.
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 4]) {
+        let x0 = x.max(0);
+        let y0 = y.max(0);
+        let x1 = (x + w).min(self.size);
+        let y1 = (y + h).min(self.size);
+        for yy in y0..y1 {
+            for xx in x0..x1 {
+                self.px[(yy * self.size + xx) as usize] = c;
+            }
+        }
+    }
+}
+
+/// Textura de painel metálico (32×32 por padrão), cores chapadas e linhas de 1 pixel.
+pub fn panel_texture(opts: PanelOptions) -> Image {
+    let size = 32;
+    let mut rng = Rng::new(opts.seed);
+    let mut cv = Canvas::new(size);
+    let base = linear(opts.base);
+    let shade = |k: f32| to_bytes(hue_shift(base, k));
+    let line = hex_bytes(opts.line);
+
+    cv.rect(0, 0, size, size, hex_bytes(opts.base));
+    let cell = size / opts.divisions;
+
+    match opts.pattern {
+        Pattern::Panel => {
+            for y in 0..opts.divisions {
+                for x in 0..opts.divisions {
+                    let k = [0.9, 1.0, 1.0, 1.12][(rng.next() * 4.0).floor() as usize];
+                    cv.rect(x * cell, y * cell, cell, cell, shade(k));
+                }
+            }
+            let spots = (size as f32 * size as f32 * 0.05 * opts.grime).floor() as i32;
+            for _ in 0..spots {
+                let x = (rng.next() * size as f32).floor() as i32;
+                let y = (rng.next() * size as f32).floor() as i32;
+                cv.rect(x, y, 1, 1, shade(0.72));
+                if rng.next() < 0.5 {
+                    cv.rect((x + 1) % size, y, 1, 1, shade(0.72));
+                }
+                if rng.next() < 0.3 {
+                    cv.rect(x, (y + 1) % size, 1, 1, shade(0.72));
+                }
+            }
+            for i in 0..opts.divisions {
+                let p = i * cell;
+                cv.rect(p, 0, 1, size, line);
+                cv.rect(0, p, size, 1, line);
+                cv.rect(p + 1, 0, 1, size, shade(1.35));
+                cv.rect(0, p + 1, size, 1, shade(1.35));
+            }
+            if opts.rivets {
+                let o = 2.max((cell as f32 * 0.15).floor() as i32);
+                for y in 0..opts.divisions {
+                    for x in 0..opts.divisions {
+                        for (dx, dy) in [(o, o), (cell - o, o), (o, cell - o), (cell - o, cell - o)] {
+                            cv.rect(x * cell + dx, y * cell + dy, 1, 1, shade(1.6));
+                        }
+                    }
+                }
+            }
+        }
+        Pattern::Brick => {
+            let (bw, bh) = (8, 4);
+            cv.rect(0, 0, size, size, line);
+            for row in 0..size / bh {
+                let off = if row % 2 == 1 { bw / 2 } else { 0 };
+                for col in -1..(size / bw + 1) {
+                    let x = col * bw + off;
+                    let y = row * bh;
+                    let k = [0.85, 1.0, 1.0, 1.1][(rng.next() * 4.0).floor() as usize];
+                    cv.rect(x, y, bw - 1, bh - 1, shade(k));
+                    cv.rect(x, y, bw - 1, 1, shade(k * 1.25));
+                    cv.rect(x, y + bh - 2, bw - 1, 1, shade(k * 0.8));
+                }
+            }
+            grime(&mut cv, &mut rng, &shade, 0.7, (size as f32 * size as f32 * 0.03 * opts.grime).floor() as i32);
+        }
+        Pattern::Grate => {
+            cv.rect(0, 0, size, size, shade(1.0));
+            let step = 4.max((size as f32 / (opts.divisions as f32 * 2.0)).floor() as i32);
+            let mut y = 0;
+            while y < size {
+                let mut x = 0;
+                while x < size {
+                    cv.rect(x + 1, y + 1, step - 2, step - 2, line);
+                    cv.rect(x + 1, y + step - 2, step - 2, 1, shade(0.6));
+                    x += step;
+                }
+                cv.rect(0, y, size, 1, shade(1.3));
+                y += step;
+            }
+            grime(&mut cv, &mut rng, &shade, 0.75, (size as f32 * size as f32 * 0.02 * opts.grime).floor() as i32);
+        }
+        Pattern::Pipes => {
+            cv.rect(0, 0, size, size, line);
+            let w = 6;
+            let mut x = 0;
+            while x < size {
+                cv.rect(x, 0, w, size, shade(0.85));
+                cv.rect(x + 1, 0, w - 3, size, shade(1.0));
+                cv.rect(x + 2, 0, 1, size, shade(1.35));
+                cv.rect(x + w - 1, 0, 1, size, shade(0.6));
+                let off = (rng.next() * 12.0).floor() as i32;
+                let mut y = off;
+                while y < size {
+                    cv.rect(x - 1, y, w + 2, 2, shade(0.7));
+                    cv.rect(x - 1, y, w + 2, 1, shade(1.2));
+                    y += 12;
+                }
+                x += w + 2;
+            }
+            grime(&mut cv, &mut rng, &shade, 0.65, (size as f32 * size as f32 * 0.02 * opts.grime).floor() as i32);
+        }
+    }
+
+    if opts.hazard_stripe {
+        let h = 3.max((size as f32 * 0.12).round() as i32);
+        for y in size - h..size {
+            for x in 0..size {
+                let c = if ((x + y) >> 1) % 2 == 0 { palette::CORAL } else { palette::NOITE };
+                cv.rect(x, y, 1, 1, hex_bytes(c));
+            }
+        }
+    }
+
+    finish(cv)
+}
+
+fn grime(cv: &mut Canvas, rng: &mut Rng, shade: &dyn Fn(f32) -> [u8; 4], k: f32, n: i32) {
+    let size = cv.size;
+    for _ in 0..n {
+        let x = (rng.next() * size as f32).floor() as i32;
+        let y = (rng.next() * size as f32).floor() as i32;
+        let w = 1 + if rng.next() < 0.4 { 1 } else { 0 };
+        cv.rect(x, y, w, 1, shade(k));
+    }
+}
+
+fn srgb_byte_to_linear(b: u8) -> f32 {
+    let c = b as f32 / 255.0;
+    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+}
+
+/// Monta a imagem com mipmaps (média em espaço linear) e amostragem sem suavização.
+fn finish(cv: Canvas) -> Image {
+    let mut data: Vec<u8> = cv.px.iter().flatten().copied().collect();
+    let mut level: Vec<[f32; 3]> = cv
+        .px
+        .iter()
+        .map(|p| [srgb_byte_to_linear(p[0]), srgb_byte_to_linear(p[1]), srgb_byte_to_linear(p[2])])
+        .collect();
+    let mut s = cv.size as usize;
+    let mut levels = 1;
+    while s > 1 {
+        let n = s / 2;
+        let mut next = vec![[0.0f32; 3]; n * n];
+        for y in 0..n {
+            for x in 0..n {
+                let mut acc = [0.0f32; 3];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let p = level[(2 * y + dy) * s + 2 * x + dx];
+                    for c in 0..3 {
+                        acc[c] += p[c] * 0.25;
+                    }
+                }
+                next[y * n + x] = acc;
+                data.extend_from_slice(&to_bytes(acc));
+            }
+        }
+        level = next;
+        s = n;
+        levels += 1;
+    }
+
+    let base_len = (cv.size * cv.size * 4) as usize;
+    let mut image = Image::new(
+        Extent3d { width: cv.size as u32, height: cv.size as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data[..base_len].to_vec(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    // Os níveis menores vão logo depois do nível 0, na mesma ordem que o wgpu espera.
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = levels;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        address_mode_w: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Nearest,
+        min_filter: ImageFilterMode::Nearest,
+        mipmap_filter: ImageFilterMode::Nearest,
+        ..Default::default()
+    });
+    image
+}
