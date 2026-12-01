@@ -1,13 +1,15 @@
-//! O que acontece quando a arma dispara (parte de `Combat.ts`): raios que param
-//! na primeira parede, granadas em arco, explosão com dano no próprio jogador.
-//! Os inimigos entram na próxima parte do port.
+//! Combate (porta de `Combat.ts`): raios que param na primeira parede e
+//! atravessam inimigos, granadas em arco, explosões, e a vez dos inimigos
+//! (pensar, atirar, explodir, morrer).
 
 use bevy::prelude::*;
 
 use crate::arena::{Aabb, Level};
-use crate::combat_config::{EYE_TO_CHEST, PLAYER_MAX_HEALTH, mortar};
+use crate::combat_config::{EYE_TO_CHEST, PLAYER_MAX_HEALTH, mortar, prism};
 use crate::effects::Effects;
-use crate::palette;
+use crate::enemies::Enemies;
+use crate::game::{HitMarker, MatchStats};
+use crate::palette::{self, role};
 use crate::player::Player;
 use crate::rng::Rng;
 use crate::viewmodel::Muzzle;
@@ -20,11 +22,13 @@ pub struct Health {
     pub max: f32,
     /// Vinheta de dano (0..0,85).
     pub damage_level: f32,
+    /// Dano recebido na partida (tela de resultado).
+    pub taken: f32,
 }
 
 impl Default for Health {
     fn default() -> Self {
-        Self { health: PLAYER_MAX_HEALTH, max: PLAYER_MAX_HEALTH, damage_level: 0.0 }
+        Self { health: PLAYER_MAX_HEALTH, max: PLAYER_MAX_HEALTH, damage_level: 0.0, taken: 0.0 }
     }
 }
 
@@ -33,8 +37,21 @@ impl Health {
         if amount <= 0.0 {
             return;
         }
+        if self.health <= 0.0 {
+            return;
+        }
+        self.taken += amount.min(self.health);
         self.health = (self.health - amount).max(0.0);
         self.damage_level = (self.damage_level + 0.25 + amount / 60.0).min(0.85);
+    }
+}
+
+impl Health {
+    /// Cura até o máximo. Devolve quanto curou.
+    pub fn heal(&mut self, amount: f32) -> f32 {
+        let before = self.health;
+        self.health = (self.health + amount).min(self.max);
+        self.health - before
     }
 }
 
@@ -108,28 +125,86 @@ fn dist_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
     p.distance(a + ab * t)
 }
 
-fn shoot(shot: &HitscanShot, eye: Vec3, rot: Quat, muzzle: Vec3, level: &Level, fx: &mut Effects, rng: &mut Rng) {
+/// Multiplicador de dano pela distância (1 sem queda).
+fn falloff(shot: &HitscanShot, dist: f32) -> f32 {
+    let Some((start, end, min)) = shot.falloff else { return 1.0 };
+    if dist <= start {
+        1.0
+    } else if dist >= end {
+        min
+    } else {
+        1.0 + (min - 1.0) * ((dist - start) / (end - start))
+    }
+}
+
+/// Tiro instantâneo: um raio por bolinha, do centro da tela. Cada raio para na
+/// primeira parede e atravessa até `pierce` inimigos. Devolve (dano total, matou).
+#[allow(clippy::too_many_arguments)]
+fn shoot(shot: &HitscanShot, eye: Vec3, rot: Quat, muzzle: Vec3, level: &Level, fx: &mut Effects, rng: &mut Rng, en: &mut Enemies) -> (f32, bool) {
     let aim = rot * Vec3::NEG_Z;
     let right = aim.cross(if aim.y.abs() > 0.99 { Vec3::X } else { Vec3::Y }).normalize();
     let up = right.cross(aim);
+    let mut total = 0.0;
+    let mut any_kill = false;
+    let mut reflected = false;
     for _ in 0..shot.pellets {
         // Ponto aleatório num disco: espalha por igual no cone.
         let r = shot.spread * (rng.next_f64() as f32).sqrt();
         let a = rng.next_f64() as f32 * std::f32::consts::TAU;
         let dir = (aim + right * a.cos() * r + up * a.sin() * r).normalize();
         let wall = cast(&level.colliders, eye, dir, shot.range);
-        let end_dist = wall.map(|(t, _)| t).unwrap_or(shot.range);
+        let wall_dist = wall.map(|(t, _)| t).unwrap_or(shot.range);
+        let mut end_dist = wall_dist;
+        let mut stopped = false;
+        let mut struck = 0u32;
+        for (i, t, n, zone) in en.ray_hits(eye, dir, wall_dist) {
+            let point = eye + dir * t;
+            if en.list[i].reflects_shots() {
+                // Prisma fechado: sem dano; um projétil volta (só um por disparo).
+                if !reflected {
+                    en.list[i].on_shot_reflected();
+                    let back = (eye - point).normalize_or_zero();
+                    fx.sparks_at(point, back, palette::ROSA, 6, 5.0);
+                    fx.impact_flash(point, palette::CREME, 0.14);
+                    let from = point + back * 0.4;
+                    en.fire_projectile(from, back, prism::REFLECT_DAMAGE);
+                    fx.impact_flash(from, role::DANGER, 0.2);
+                }
+                reflected = true;
+                end_dist = t;
+                stopped = true;
+                break;
+            }
+            struck += 1;
+            let dmg = shot.damage * falloff(shot, t);
+            let e = &mut en.list[i];
+            let armored = zone < 1.0 || e.damage_taken_mult < 1.0;
+            let killed = e.take_damage(dmg, zone, true, &mut en.rng);
+            total += dmg * zone;
+            any_kill |= killed;
+            let few = shot.pellets > 1;
+            let spark = if armored { role::LIGHT } else if zone > 1.0 { role::DANGER } else { role::WARNING };
+            fx.sparks_at(point, n, spark, if few { 4 } else if armored { 6 } else { 12 }, 7.0);
+            let flash = if armored { palette::TURQUESA } else if shot.beam { shot.color } else { role::LIGHT };
+            fx.impact_flash(point, flash, if shot.beam { 0.35 } else if zone > 1.0 { 0.2 } else { 0.12 });
+            if struck >= shot.pierce {
+                end_dist = t;
+                stopped = true;
+                break;
+            }
+        }
         let end = eye + dir * end_dist;
         if shot.beam {
             fx.tracer(muzzle, end, shot.color, 4.0, 0.22);
         } else {
             fx.tracer(muzzle, end, shot.color, if shot.pellets > 1 { 0.8 } else { 1.0 }, 0.07);
         }
-        if let Some((_, n)) = wall {
+        if !stopped && let Some((_, n)) = wall {
             fx.sparks_at(end, n, shot.color, if shot.pellets > 1 { 3 } else { 8 }, 5.0);
             fx.impact_flash(end + n * 0.02, shot.color, if shot.beam { 0.4 } else { 0.1 });
         }
     }
+    (total, any_kill)
 }
 
 /// Dispara o que saiu das armas, move as granadas e aplica as explosões.
@@ -141,6 +216,9 @@ pub fn combat_update(
     mut fx: ResMut<Effects>,
     mut health: ResMut<Health>,
     mut rng: ResMut<CombatRng>,
+    mut en: ResMut<Enemies>,
+    mut stats: ResMut<MatchStats>,
+    mut marker: ResMut<HitMarker>,
     mut trail_timer: Local<f32>,
     player: Single<(&Player, &Transform)>,
     muzzles: Query<(&Muzzle, &GlobalTransform)>,
@@ -153,8 +231,15 @@ pub fn combat_update(
     let muzzle = muzzles.iter().find(|(m, _)| m.slot == slot).map(|(_, g)| g.translation()).unwrap_or(eye);
 
     for (_, shot) in std::mem::take(&mut arsenal.shots) {
+        stats.shots_fired += 1;
         match shot {
-            FireRequest::Hitscan(h) => shoot(&h, eye, rot, muzzle, &level, &mut fx, &mut rng.0),
+            FireRequest::Hitscan(h) => {
+                let (total, kill) = shoot(&h, eye, rot, muzzle, &level, &mut fx, &mut rng.0, &mut en);
+                if total > 0.0 {
+                    stats.shots_hit += 1;
+                    marker.show(kill);
+                }
+            }
             FireRequest::Grenade { speed } => {
                 let mut dir = rot * Vec3::NEG_Z;
                 dir.y += 0.12;
@@ -172,8 +257,16 @@ pub fn combat_update(
         *trail_timer = 1.0 / 24.0;
     }
     let colliders = &level.colliders;
+    let enemies = &*en;
     let (blasts, trail) = fx.update_grenades(dt, |from, dir, dist| {
-        cast(colliders, from, dir, dist).map(|(t, _)| from + dir * t - dir * 0.15)
+        // Parede ou inimigo, o que vier primeiro. Recua um pouco do ponto de impacto.
+        let wall = cast(colliders, from, dir, dist).map(|(t, _)| t);
+        let foe = enemies.ray_hits(from, dir, dist).first().map(|h| h.1);
+        let t = match (wall, foe) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        t.map(|t| from + dir * t - dir * 0.15)
     });
     if emit {
         for p in trail {
@@ -188,26 +281,83 @@ pub fn combat_update(
             let dmg = mortar::DAMAGE + (mortar::MIN_DAMAGE - mortar::DAMAGE) * (d / mortar::RADIUS);
             health.take((dmg * mortar::SELF_DAMAGE).round());
         }
+        let mut total = 0.0;
+        let mut any_kill = false;
+        for i in 0..en.list.len() {
+            let d = en.list[i].pos.distance(p);
+            if !en.list[i].alive || d >= mortar::RADIUS {
+                continue;
+            }
+            let dmg = mortar::DAMAGE + (mortar::MIN_DAMAGE - mortar::DAMAGE) * (d / mortar::RADIUS);
+            total += dmg;
+            let en = &mut *en;
+            any_kill |= en.list[i].take_damage(dmg, 1.0, true, &mut en.rng);
+        }
+        if total > 0.0 {
+            stats.shots_hit += 1;
+            marker.show(any_kill);
+        }
     }
 
     health.damage_level = (health.damage_level - dt * 1.5).max(0.0);
 }
 
-/// Sem vida: volta ao ponto de partida com tudo cheio (as telas de derrota vêm depois).
-pub fn respawn_when_dead(
+/// A vez dos inimigos: pensam e atacam, explodem, morrem, e os projéteis voam.
+#[allow(clippy::too_many_arguments)]
+pub fn enemies_update(
+    mut commands: Commands,
+    time: Res<Time>,
     level: Res<Level>,
+    mut en: ResMut<Enemies>,
+    mut fx: ResMut<Effects>,
     mut health: ResMut<Health>,
-    mut arsenal: ResMut<Arsenal>,
-    mut player: Single<(&mut Player, &mut Transform)>,
+    mut stats: ResMut<MatchStats>,
+    player: Single<&Transform, With<Player>>,
 ) {
-    if health.health > 0.0 {
-        return;
+    let mut dt = time.delta_secs().min(crate::config::player::MAX_DELTA);
+    // Testes: NIGHT_SHIFT_FREEZE=1 deixa os inimigos parados (para fotos).
+    if std::env::var("NIGHT_SHIFT_FREEZE").is_ok() {
+        dt = 0.0;
     }
-    let (ref mut pl, ref mut tf) = *player;
-    tf.translation = level.spawn_point;
-    pl.velocity = Vec3::ZERO;
-    pl.yaw = level.spawn_yaw;
-    pl.pitch = 0.0;
-    health.health = health.max;
-    arsenal.reset();
+    let eye = player.translation;
+    let out = en.think(dt, eye, player.rotation, &level.colliders);
+    for (p, color, n) in out.sparks {
+        fx.sparks_at(p, Vec3::Y, color, n, 3.0);
+    }
+    for (amount, _) in out.damage {
+        health.take(amount);
+    }
+    for (from, _, _) in out.projectiles {
+        fx.impact_flash(from, role::DANGER, 0.2);
+    }
+    // Mortos e explosões em cadeia (rastejador que morre explode e pode matar outros).
+    loop {
+        for k in en.collect_dead(&mut commands) {
+            fx.explosion(k.pos, k.scale, &k.colors);
+            if k.by_player {
+                stats.kills += 1;
+            }
+        }
+        let blasts = en.take_blasts();
+        if blasts.is_empty() {
+            break;
+        }
+        for (c, r, d, src) in blasts {
+            fx.explosion(c, r * 0.5, &[role::DANGER, role::WARNING, role::LIGHT]);
+            let hurt = en.explode(c, r, d, src, eye);
+            health.take(hurt);
+        }
+    }
+    let (hits, impacts) = en.update_projectiles(dt, eye, &level.colliders);
+    for (dmg, _) in hits {
+        health.take(dmg);
+    }
+    for (p, n, on_player) in impacts {
+        if on_player {
+            fx.impact_flash(p, role::DANGER, 0.25);
+        } else {
+            fx.sparks_at(p, n, role::DANGER, 8, 4.0);
+            fx.impact_flash(p, role::WARNING, 0.2);
+        }
+    }
 }

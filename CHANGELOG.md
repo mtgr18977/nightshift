@@ -6,6 +6,20 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- Os 7 inimigos da Vigília, com os mesmos modelos, animações e comportamento da versão web: drone, rastejador, vespa (em bando), sentinela, guardião, espectro e prisma.
+- Tiros inimigos, explosão do rastejador (que também fere outros inimigos), escudo do guardião e prisma que devolve o tiro quando está fechado.
+- Pontos fracos e partes blindadas, barra de vida sobre o inimigo e faíscas de acordo com o tipo de acerto.
+- As 5 ondas da Vigília, com pausa de 8 segundos entre elas, cura de 25 e reposição de munição.
+- Estações de vida: curam 40 e voltam depois de 30 segundos.
+- HUD da partida: onda atual, inimigos restantes, avisos de onda, contagem para a próxima onda e marca de acerto.
+- Tela de resultado com fase, dificuldade, ondas, abates, precisão, dano recebido e tempo, e o botão "Jogar novamente" (também com Enter ou com o botão A do controle).
+
 ## [0.2.0] - 2026-12-01
 
 ### Adicionado

@@ -1,12 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Night Shift / Plantão, versão nativa (Rust + Bevy).
-//! Primeira fatia: a arena Vigília com o visual de pixel art e o jogador.
+//! Até aqui: a Vigília com pixel art, as 4 armas, a HUD, os 7 inimigos e as 5 ondas.
 
 mod arena;
 mod combat;
 mod combat_config;
 mod config;
 mod effects;
+mod enemies;
+mod game;
 mod hud;
 mod i18n;
 mod materials;
@@ -57,21 +59,24 @@ fn main() {
         .init_resource::<Health>()
         .init_resource::<CombatRng>()
         .init_resource::<DynamicLights>()
-        .add_systems(Startup, (setup, hud::setup_hud))
+        .init_resource::<station::StationsReady>()
+        .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match).chain())
         .add_systems(
             Update,
             (
                 shot::auto_screenshot,
+                game::test_hooks,
                 player::cursor_lock,
-                player::player_update,
-                weapon::arsenal_update,
-                combat::combat_update,
-                combat::respawn_when_dead,
+                (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(game::in_play),
+                game::match_update,
+                game::restart_on_input,
+                enemies::sync_enemies,
                 viewmodel::animate_viewmodel,
                 effects::update_effects,
                 materials::sync_dynamic_lights,
                 station::animate_stations,
                 hud::update_hud,
+                hud::update_match_hud,
                 pixel::resize_pixel,
             )
                 .chain(),
@@ -100,6 +105,7 @@ fn setup(
     let target = pixel::setup_pixel(&mut commands, &mut images, &mut meshes, &mut finals, &window, player);
     viewmodel::setup_viewmodel(&mut commands, &mut meshes, &mut mats, &mut fx, &mut images, target, player);
     effects::setup_effects(&mut commands, &mut meshes, &mut mats, &mut fx, &light);
+    enemies::setup_enemies(&mut commands, &mut meshes, &mut mats, &mut fx, &light);
     commands.insert_resource(light);
     commands.insert_resource(level);
 }

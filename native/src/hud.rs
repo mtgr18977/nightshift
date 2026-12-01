@@ -1,5 +1,7 @@
 //! HUD em jogo (porta da parte de jogo de `HUD.ts` e `pixelFont.ts`): vida,
-//! armas 1-4, munição, recarga, carga do lança-arco, mira e vinheta de dano.
+//! armas 1-4, munição, recarga, carga do lança-arco, mira, vinheta de dano,
+//! onda e inimigos restantes, avisos, contagem entre ondas, marca de acerto e
+//! tela de resultado.
 //! O texto usa a mesma fonte bitmap 5×7 da versão web, com sombra de 2 px.
 
 use bevy::asset::RenderAssetUsages;
@@ -8,7 +10,8 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::combat::Health;
-use crate::i18n::t;
+use crate::game::{Banner, HitMarker, MatchState, MatchStats, Phase, PlayAgainButton};
+use crate::i18n::{fill, t};
 use crate::palette;
 use crate::weapon::Arsenal;
 
@@ -456,5 +459,274 @@ pub fn update_hud(
 
     if let Ok(mut img) = vignette.get_mut(hud.vignette) {
         img.color = Color::srgba(1.0, 1.0, 1.0, health.damage_level);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Partida: onda, avisos, contagem, marca de acerto, resultado
+
+/// Marca de acerto: quatro traços em diagonal em volta da mira (branca, tingida na hora).
+fn hitmarker_image() -> Image {
+    let s = 28i32;
+    let c = s / 2;
+    let mut data = vec![0u8; (s * s * 4) as usize];
+    for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+        for k in 4..=10 {
+            for (dx, dy, v) in [(1, 1, 0u8), (0, 0, 255), (1, 0, 255)] {
+                let x = c + sx * k + dx;
+                let y = c + sy * k + dy;
+                if x >= 0 && y >= 0 && x < s && y < s {
+                    let i = ((y * s + x) * 4) as usize;
+                    if v == 0 && data[i + 3] == 255 {
+                        continue;
+                    }
+                    data[i..i + 4].copy_from_slice(&[v, v, v, 255]);
+                }
+            }
+        }
+    }
+    ui_image(s as u32, s as u32, data, false)
+}
+
+#[derive(Resource)]
+pub struct MatchHud {
+    objective_box: Entity,
+    objective: Entity,
+    detail: Entity,
+    banner_box: Entity,
+    banner_main: Entity,
+    banner_sub: Entity,
+    countdown_box: Entity,
+    countdown_num: Entity,
+    hitmarker: Entity,
+    result: Entity,
+    result_title: Entity,
+    result_values: Vec<Entity>,
+}
+
+/// Linha que ocupa a largura toda, com o conteúdo centrado, a `top` % do alto.
+fn centered(commands: &mut Commands, top: f32) -> Entity {
+    commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(top),
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(8.0),
+            display: Display::None,
+            ..default()
+        })
+        .id()
+}
+
+pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    let s = t();
+    let root = commands
+        .spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }, GlobalZIndex(1)))
+        .id();
+
+    // Onda e inimigos restantes, no alto ao centro.
+    let objective_box = centered(&mut commands, 0.0);
+    commands.entity(objective_box).insert(Node {
+        position_type: PositionType::Absolute,
+        top: Val::Px(20.0),
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::Center,
+        display: Display::None,
+        ..default()
+    });
+    let objective_panel = commands
+        .spawn(panel(Node { position_type: PositionType::Relative, flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(6.0), ..default() }))
+        .id();
+    let objective = ptext(&mut commands, &mut images, "ONDA 1/5", 3, palette::LIMA);
+    let detail = ptext(&mut commands, &mut images, "", 2, palette::CREME);
+    commands.entity(objective_panel).add_children(&[objective, detail]);
+    commands.entity(objective_box).add_child(objective_panel);
+
+    // Aviso grande.
+    let banner_box = centered(&mut commands, 28.0);
+    let banner_main = ptext(&mut commands, &mut images, "", 6, palette::LIMA);
+    let banner_sub = ptext(&mut commands, &mut images, "", 2, palette::CREME);
+    commands.entity(banner_box).add_children(&[banner_main, banner_sub]);
+
+    // Contagem entre ondas.
+    let countdown_box = centered(&mut commands, 42.0);
+    let cd_label = ptext(&mut commands, &mut images, s.next_wave_in, 2, palette::CREME);
+    let countdown_num = ptext(&mut commands, &mut images, "8", 10, palette::LIMA);
+    commands.entity(countdown_box).add_children(&[cd_label, countdown_num]);
+
+    // Marca de acerto.
+    let hitmarker = commands
+        .spawn((
+            ImageNode::new(images.add(hitmarker_image())),
+            Node {
+                width: Val::Px(28.0),
+                height: Val::Px(28.0),
+                position_type: PositionType::Absolute,
+                left: Val::Percent(50.0),
+                top: Val::Percent(50.0),
+                margin: UiRect { left: Val::Px(-14.0), top: Val::Px(-14.0), ..default() },
+                ..default()
+            },
+            Visibility::Hidden,
+        ))
+        .id();
+
+    // Resultado: fundo escurecido, painel com título, números e botão.
+    let result = commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(hex(palette::NOITE).with_alpha(0.78)),
+        ))
+        .id();
+    let rpanel = commands
+        .spawn(panel(Node {
+            position_type: PositionType::Relative,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(10.0),
+            padding: UiRect::axes(Val::Px(32.0), Val::Px(26.0)),
+            min_width: Val::Px(440.0),
+            ..default()
+        }))
+        .id();
+    let result_title = ptext(&mut commands, &mut images, s.station_defended, 4, palette::LIMA);
+    let spacer = commands.spawn(Node { height: Val::Px(8.0), ..default() }).id();
+    commands.entity(rpanel).add_children(&[result_title, spacer]);
+    let labels = [s.level, s.difficulty, s.waves_cleared, s.kills, s.accuracy, s.damage_taken, s.time];
+    let mut result_values = vec![];
+    for label in labels {
+        let row = commands.spawn(Node { width: Val::Percent(100.0), justify_content: JustifyContent::SpaceBetween, column_gap: Val::Px(24.0), ..default() }).id();
+        let l = ptext(&mut commands, &mut images, label, 2, palette::LILAS);
+        let v = ptext(&mut commands, &mut images, "-", 2, palette::CREME);
+        commands.entity(row).add_children(&[l, v]);
+        commands.entity(rpanel).add_child(row);
+        result_values.push(v);
+    }
+    let btn_text = ptext(&mut commands, &mut images, s.play_again, 2, palette::NOITE);
+    let btn = commands
+        .spawn((
+            bevy::picking::hover::Hovered::default(),
+            PlayAgainButton,
+            Node {
+                margin: UiRect::top(Val::Px(14.0)),
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(hex(palette::LIMA)),
+            BorderColor::all(hex(palette::CREME)),
+        ))
+        .id();
+    commands.entity(btn).add_child(btn_text);
+    commands.entity(rpanel).add_child(btn);
+    commands.entity(result).add_child(rpanel);
+
+    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker, result]);
+    commands.insert_resource(MatchHud {
+        objective_box,
+        objective,
+        detail,
+        banner_box,
+        banner_main,
+        banner_sub,
+        countdown_box,
+        countdown_num,
+        hitmarker,
+        result,
+        result_title,
+        result_values,
+    });
+}
+
+fn show(nodes: &mut Query<&mut Node, Without<PixelText>>, e: Entity, on: bool) {
+    if let Ok(mut n) = nodes.get_mut(e) {
+        let d = if on { Display::Flex } else { Display::None };
+        if n.display != d {
+            n.display = d;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update_match_hud(
+    time: Res<Time>,
+    hud: Res<MatchHud>,
+    m: Res<MatchState>,
+    stats: Res<MatchStats>,
+    banner: Res<Banner>,
+    marker: Res<HitMarker>,
+    health: Res<Health>,
+    mut images: ResMut<Assets<Image>>,
+    mut texts: Query<(&mut PixelText, &mut ImageNode, &mut Node)>,
+    mut nodes: Query<&mut Node, Without<PixelText>>,
+    mut marks: Query<(&mut ImageNode, &mut Visibility), Without<PixelText>>,
+    mut buttons: Query<(&bevy::picking::hover::Hovered, &mut BorderColor), With<PlayAgainButton>>,
+) {
+    let s = t();
+    let playing = m.phase == Phase::Playing;
+
+    show(&mut nodes, hud.objective_box, playing);
+    if playing {
+        set_text(&mut texts, &mut images, hud.objective, &fill(s.wave_of, m.wave, m.total_waves), palette::LIMA);
+        let detail = if m.in_break { String::new() } else { fill(s.enemies_left, m.remaining, "") };
+        set_text(&mut texts, &mut images, hud.detail, &detail, palette::CREME);
+    }
+
+    let banner_on = playing && banner.timer > 0.0;
+    show(&mut nodes, hud.banner_box, banner_on);
+    if banner_on {
+        set_text(&mut texts, &mut images, hud.banner_main, &banner.main, palette::LIMA);
+        set_text(&mut texts, &mut images, hud.banner_sub, &banner.sub, palette::CREME);
+    }
+
+    // Contagem: só depois que o aviso de onda concluída sai da tela.
+    let cd_on = playing && m.in_break && banner.timer <= 0.0;
+    show(&mut nodes, hud.countdown_box, cd_on);
+    if cd_on {
+        let n = m.break_remaining.ceil().max(1.0) as i32;
+        let pulse = n <= 3 && (time.elapsed_secs() * 4.0).sin() > 0.0;
+        let color = if n <= 3 { if pulse { palette::CREME } else { palette::role::WARNING } } else { palette::LIMA };
+        set_text(&mut texts, &mut images, hud.countdown_num, &n.to_string(), color);
+    }
+
+    if let Ok((mut img, mut vis)) = marks.get_mut(hud.hitmarker) {
+        let on = playing && marker.timer > 0.0;
+        vis.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
+        img.color = hex(if marker.kill { palette::MAGENTA } else { palette::CREME });
+    }
+
+    show(&mut nodes, hud.result, !playing);
+    if !playing {
+        let victory = m.phase == Phase::Victory;
+        let title = if victory { s.station_defended } else { s.you_fell };
+        set_text(&mut texts, &mut images, hud.result_title, title, if victory { palette::LIMA } else { palette::MAGENTA });
+        let acc = if stats.shots_fired > 0 { (stats.shots_hit as f32 / stats.shots_fired as f32 * 100.0).round() as u32 } else { 0 };
+        let secs = stats.time.floor() as u32;
+        let values = [
+            format!("1 {}", s.level_name),
+            s.normal.to_string(),
+            format!("{}/{}", stats.waves_cleared, m.total_waves),
+            stats.kills.to_string(),
+            format!("{}% ({}/{})", acc, stats.shots_hit, stats.shots_fired),
+            (health.taken.round() as i32).to_string(),
+            format!("{}:{:02}", secs / 60, secs % 60),
+        ];
+        for (e, v) in hud.result_values.iter().zip(values) {
+            set_text(&mut texts, &mut images, *e, &v, palette::CREME);
+        }
+        for (i, mut b) in &mut buttons {
+            let c = if i.0 { palette::MAGENTA } else { palette::CREME };
+            *b = BorderColor::all(hex(c));
+        }
     }
 }

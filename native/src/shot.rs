@@ -3,6 +3,9 @@
 //! - `NIGHT_SHIFT_SHOT_FRAME=n`: em que quadro salvar (padrão 40).
 //! - `NIGHT_SHIFT_WEAPON=0..3`: troca de arma no começo.
 //! - `NIGHT_SHIFT_FIRE=n`: segura o gatilho a partir do quadro n.
+//! Outros, em `game.rs` e `combat.rs`: `NIGHT_SHIFT_WAVE=n` (começa na onda n),
+//! `NIGHT_SHIFT_SHOWCASE=1` (um de cada inimigo na frente), `NIGHT_SHIFT_FREEZE=1`
+//! (inimigos parados) e `NIGHT_SHIFT_RESULT=victory|defeat` (tela de resultado).
 
 use bevy::app::AppExit;
 use bevy::prelude::*;

@@ -34,6 +34,8 @@ pub mod role {
     pub const ACCENT: u32 = TURQUESA;
     pub const WARNING: u32 = LARANJA;
     pub const FOG: u32 = NOITE;
+    pub const DANGER: u32 = MAGENTA;
+    pub const LIGHT: u32 = CREME;
 }
 
 /// sRGB 0..1 (como está escrito no hexadecimal).

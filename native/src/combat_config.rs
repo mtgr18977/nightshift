@@ -93,3 +93,132 @@ pub mod effects {
 pub const PLAYER_MAX_HEALTH: f32 = 100.0;
 /// Comprimento da cápsula do jogador abaixo dos olhos.
 pub const EYE_TO_CHEST: f32 = 1.25;
+
+// ---------------------------------------------------------------------------
+// Inimigos (mesmos números de `src/game/combat/config.ts`).
+
+pub mod drone {
+    pub const MAX_HP: f32 = 100.0;
+    pub const RADIUS: f32 = 0.55;
+    pub const SPEED: f32 = 4.2;
+    pub const ACCEL: f32 = 6.0;
+    pub const PREFERRED_RANGE: f32 = 9.0;
+    pub const MIN_RANGE: f32 = 4.5;
+    /// Acima dos olhos do jogador.
+    pub const HOVER_OFFSET: f32 = 0.6;
+    pub const MIN_Y: f32 = 0.9;
+    pub const MAX_Y: f32 = 5.0;
+    pub const ATTACK_RANGE: f32 = 16.0;
+    /// Telegrafia antes do disparo.
+    pub const ATTACK_WINDUP: f32 = 0.75;
+    pub const ATTACK_COOLDOWN: f32 = 2.2;
+    pub const PROJECTILE_SPEED: f32 = 15.0;
+    pub const PROJECTILE_DAMAGE: f32 = 8.0;
+    pub const SEPARATION: f32 = 1.8;
+}
+
+/// Rastejador: kamikaze de chão. Chega perto, pisca e explode.
+pub mod crawler {
+    pub const MAX_HP: f32 = 50.0;
+    pub const RADIUS: f32 = 0.45;
+    pub const HEIGHT: f32 = 0.42;
+    pub const SPEED: f32 = 7.0;
+    pub const ACCEL: f32 = 10.0;
+    pub const ARM_RANGE: f32 = 2.2;
+    pub const ARM_TIME: f32 = 0.6;
+    pub const BLAST_RADIUS: f32 = 3.0;
+    pub const BLAST_DAMAGE: f32 = 20.0;
+    pub const SEPARATION: f32 = 1.3;
+}
+
+/// Vespa: anda em bando de 5, orbita o jogador e mergulha.
+pub mod wasp {
+    pub const MAX_HP: f32 = 25.0;
+    pub const RADIUS: f32 = 0.25;
+    pub const SPEED: f32 = 9.0;
+    pub const DIVE_SPEED: f32 = 13.0;
+    pub const ORBIT_RADIUS: f32 = 7.0;
+    pub const ORBIT_HEIGHT: f32 = 1.4;
+    pub const ORBIT_SPIN: f32 = 0.7;
+    pub const WINDUP: f32 = 0.35;
+    pub const CONTACT_DAMAGE: f32 = 5.0;
+    pub const RETREAT: f32 = 1.0;
+    pub const DIVE_EVERY: [f32; 2] = [1.6, 3.2];
+    pub const MAX_DIVING: usize = 2;
+    pub const SEPARATION: f32 = 0.8;
+    /// Vespas nascem em bandos deste tamanho.
+    pub const BAND: u32 = 5;
+}
+
+/// Sentinela: tanque lento. Frente blindada, núcleo exposto nas costas, feixe que varre.
+pub mod sentinel {
+    pub const MAX_HP: f32 = 400.0;
+    pub const RADIUS: f32 = 0.95;
+    pub const HEIGHT: f32 = 1.1;
+    pub const SPEED: f32 = 1.8;
+    pub const ACCEL: f32 = 3.0;
+    pub const TURN_RATE: f32 = 1.1;
+    pub const PREFERRED_RANGE: f32 = 9.0;
+    pub const ATTACK_RANGE: f32 = 22.0;
+    pub const TELEGRAPH: f32 = 1.5;
+    pub const BEAM_TIME: f32 = 1.6;
+    pub const BEAM_TRACK: f32 = 0.45;
+    pub const BEAM_DPS: f32 = 30.0;
+    pub const BEAM_WIDTH: f32 = 0.55;
+    pub const COOLDOWN: f32 = 2.4;
+    pub const ARMOR_ZONE: f32 = 0.25;
+    pub const CORE_ZONE: f32 = 2.0;
+}
+
+/// Guardião: suporte voador. Protege aliados por perto e foge do jogador.
+pub mod guardian {
+    pub const MAX_HP: f32 = 150.0;
+    pub const RADIUS: f32 = 0.6;
+    pub const SPEED: f32 = 3.5;
+    pub const ACCEL: f32 = 3.0;
+    pub const SHIELD_RADIUS: f32 = 8.0;
+    pub const SHIELD_MULT: f32 = 0.5;
+    pub const KEEP_AWAY: f32 = 13.0;
+    pub const HOVER: f32 = 3.2;
+    pub const MAX_LINKS: usize = 12;
+}
+
+/// Espectro: some, reaparece atrás do jogador (com aviso no chão) e dá uma rajada.
+pub mod specter {
+    pub const MAX_HP: f32 = 80.0;
+    pub const RADIUS: f32 = 0.4;
+    pub const SPEED: f32 = 4.0;
+    pub const HOVER: f32 = 1.3;
+    pub const PREFERRED_RANGE: f32 = 8.0;
+    pub const BLINK_EVERY: [f32; 2] = [4.0, 6.0];
+    pub const FADE: f32 = 0.4;
+    pub const WARN: f32 = 0.55;
+    pub const BEHIND: f32 = 4.0;
+    pub const BURST: u32 = 3;
+    pub const BURST_GAP: f32 = 0.16;
+    pub const AIM_DELAY: f32 = 0.25;
+    pub const PROJECTILE_DAMAGE: f32 = 6.0;
+    pub const RECOVER: f32 = 1.0;
+}
+
+/// Prisma: torre flutuante. Fechado, devolve os tiros; abre para disparar e fica exposto.
+pub mod prism {
+    pub const MAX_HP: f32 = 120.0;
+    pub const RADIUS: f32 = 0.6;
+    pub const HOVER: f32 = 2.2;
+    pub const SPEED: f32 = 1.5;
+    pub const PREFERRED_RANGE: f32 = 11.0;
+    pub const CLOSED_TIME: [f32; 2] = [2.6, 3.6];
+    pub const OPENING: f32 = 0.45;
+    pub const OPEN_TIME: f32 = 1.6;
+    pub const CLOSING: f32 = 0.3;
+    pub const SHOTS: u32 = 3;
+    pub const PROJECTILE_DAMAGE: f32 = 7.0;
+    pub const REFLECT_DAMAGE: f32 = 4.0;
+}
+
+pub const MAX_PROJECTILES: usize = 64;
+/// Raio da cápsula do jogador (projéteis).
+pub const PLAYER_RADIUS: f32 = 0.45;
+/// O giro dos inimigos aparece em degraus (sprite de 8 lados).
+pub const ENEMY_YAW_STEPS: f32 = 8.0;

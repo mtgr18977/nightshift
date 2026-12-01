@@ -33,8 +33,10 @@ pub fn cursor_lock(
     keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    m: Option<Res<crate::game::MatchState>>,
 ) {
-    let want = if keys.just_pressed(KeyCode::Escape) || !window.focused {
+    let ended = m.is_some_and(|m| m.phase != crate::game::Phase::Playing);
+    let want = if keys.just_pressed(KeyCode::Escape) || !window.focused || ended {
         false
     } else if mouse.just_pressed(MouseButton::Left) {
         true

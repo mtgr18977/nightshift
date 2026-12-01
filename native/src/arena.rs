@@ -36,6 +36,10 @@ pub struct Level {
     pub spawn_yaw: f32,
     /// Até onde o jogador pode ir (metade do lado).
     pub player_bound: f32,
+    /// Onde os inimigos aparecem (a 2,5 m do chão).
+    pub enemy_spawns: Vec<Vec3>,
+    /// Estações de vida (posição da base).
+    pub stations: Vec<Vec3>,
 }
 
 const HATCH_X: f32 = 12.0;
@@ -49,6 +53,7 @@ struct Builder<'a, 'w, 's> {
     images: &'a mut Assets<Image>,
     light: SceneLighting,
     colliders: Vec<Aabb>,
+    stations: Vec<Vec3>,
     half: f32,
     spawn: Vec3,
 }
@@ -75,7 +80,8 @@ impl Builder<'_, '_, '_> {
     }
 
     fn station(&mut self, p: Vec3) {
-        HealthStation::spawn(self.commands, self.meshes, self.mats, &self.light, p, palette::MENTA);
+        HealthStation::spawn(self.commands, self.meshes, self.mats, &self.light, p, palette::MENTA, self.stations.len());
+        self.stations.push(p);
     }
 
     fn crate_box(&mut self, x: f32, y: f32, z: f32, s: f32, rot_y: f32, mat: &Handle<WorldMaterial>, stripe: &Handle<WorldMaterial>) {
@@ -348,7 +354,7 @@ pub fn build_vigilia(
     let half = A::SIZE / 2.0;
     let spawn = Vec3::new(0.0, P::EYE_HEIGHT, half - 2.5);
     let mut rng = Rng::new(A::SEED);
-    let mut b = Builder { commands, meshes, mats, images, light: light.clone(), colliders: vec![], half, spawn };
+    let mut b = Builder { commands, meshes, mats, images, light: light.clone(), colliders: vec![], half, spawn, stations: vec![] };
     // Mesma ordem da versão web: o céu gasta números do sorteio (estrelas) antes das caixas.
     for _ in 0..1500 {
         rng.next();
@@ -363,5 +369,11 @@ pub fn build_vigilia(
     b.stairs();
     b.secret_corridor();
     b.crates(&mut rng);
-    Level { colliders: b.colliders, spawn_point: spawn, spawn_yaw: 0.0, player_bound: 24.0 }
+    // Mesmos pontos da web: cantos, laterais e o fundo, longe da entrada.
+    let h = half - 3.0;
+    let enemy_spawns = [(-h, -h), (h, -h), (-h, 0.0), (h, 0.0), (0.0, -h), (-h, h - 6.0), (h, h - 6.0)]
+        .into_iter()
+        .map(|(x, z)| Vec3::new(x, 2.5, z))
+        .collect();
+    Level { colliders: b.colliders, spawn_point: spawn, spawn_yaw: 0.0, player_bound: 24.0, enemy_spawns, stations: b.stations }
 }

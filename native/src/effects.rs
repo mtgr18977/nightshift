@@ -343,6 +343,23 @@ impl Effects {
         self.blast_life = 0.4;
     }
 
+    /// Some com tudo (nova partida): o próximo quadro esconde o que estava no ar.
+    pub fn clear(&mut self) {
+        for s in &mut self.sparks {
+            s.life = 0.0;
+        }
+        for b in self.debris.iter_mut().chain(self.smoke.iter_mut()) {
+            b.life = 0.0;
+        }
+        for t in &mut self.timed {
+            t.life = 0.0;
+        }
+        for g in &mut self.grenades {
+            g.active = false;
+        }
+        self.blast_life = 0.0;
+    }
+
     pub fn launch_grenade(&mut self, from: Vec3, dir: Vec3, speed: f32) {
         let spin = Vec2::new(self.rand() * 8.0 + 4.0, self.rand() * 8.0 + 4.0);
         let idx = match self.grenades.iter().position(|g| !g.active) {
