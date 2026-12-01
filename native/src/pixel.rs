@@ -1,0 +1,176 @@
+//! Pixel art em baixa resolução (porta de `PixelPipeline.ts`).
+//!
+//! 1. A câmera 3D desenha numa imagem pequena (cerca de 200 linhas), em
+//!    ponto flutuante, com a profundidade linear guardada no alfa.
+//! 2. Um retângulo do tamanho da janela, visto por uma câmera 2D, amplia essa
+//!    imagem em escala inteira e aplica contorno, ACES, saturação e paleta.
+
+use bevy::camera::{Hdr, RenderTarget};
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, Extent3d, ShaderType, TextureFormat};
+use bevy::render::view::{DebandDither, Tonemapping};
+use bevy::shader::ShaderRef;
+use bevy::sprite_render::{Material2d, MeshMaterial2d};
+use bevy::window::{PrimaryWindow, WindowResized};
+
+use crate::config::{camera as C, render as R};
+use crate::palette::{self, role};
+
+pub const FINAL_SHADER: &str = "embedded://night_shift/shaders/pixel_final.wesl";
+
+#[derive(ShaderType, Clone, Debug)]
+pub struct FinalParams {
+    pub low: Vec4,
+    pub look: Vec4,
+    pub extra: Vec4,
+    pub palette: [Vec4; 16],
+    pub crosshair: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct FinalMaterial {
+    #[uniform(0)]
+    pub params: FinalParams,
+    #[texture(1)]
+    #[sampler(2)]
+    pub scene: Handle<Image>,
+    /// A arma em primeira pessoa, desenhada à parte (como na web).
+    #[texture(3)]
+    #[sampler(4)]
+    pub weapon: Handle<Image>,
+}
+
+impl Material2d for FinalMaterial {
+    fn fragment_shader() -> ShaderRef {
+        FINAL_SHADER.into()
+    }
+}
+
+/// Imagem pequena, material final e o retângulo que cobre a janela.
+#[derive(Resource)]
+pub struct PixelTarget {
+    pub image: Handle<Image>,
+    pub weapon: Handle<Image>,
+    pub material: Handle<FinalMaterial>,
+    pub quad: Entity,
+    pub size: UVec2,
+}
+
+#[derive(Component)]
+pub struct ScreenQuad;
+
+/// Escala inteira e tamanho interno para uma janela de `phys` pixels físicos.
+pub fn low_size(phys: UVec2) -> (u32, UVec2) {
+    let scale = ((phys.y as f32 / R::PIXEL_HEIGHT as f32).round() as u32).max(1);
+    let w = phys.x.max(1).div_ceil(scale);
+    let h = phys.y.max(1).div_ceil(scale);
+    (scale, UVec2::new(w.max(1), h.max(1)))
+}
+
+fn params(scale: u32, size: UVec2) -> FinalParams {
+    let mut pal = [Vec4::ZERO; 16];
+    for (i, hex) in palette::LIST.iter().enumerate() {
+        let c = palette::srgb(*hex);
+        pal[i] = Vec4::new(c[0], c[1], c[2], 1.0);
+    }
+    let cross = palette::srgb(palette::CREME);
+    FinalParams {
+        low: Vec4::new(size.x as f32, size.y as f32, scale as f32, C::FAR),
+        look: Vec4::new(R::DITHER, if R::OUTLINE { 1.0 } else { 0.0 }, R::EXPOSURE, R::SATURATION),
+        // A mira agora é da HUD (como na web); a do shader fica desligada.
+        extra: Vec4::new(if R::CREASE_OUTLINE { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0),
+        palette: pal,
+        crosshair: Vec4::new(cross[0], cross[1], cross[2], 1.0),
+    }
+}
+
+/// Cria a imagem pequena, a câmera 3D (filha do jogador) e o quadro final.
+/// Devolve a imagem onde a câmera da arma desenha.
+pub fn setup_pixel(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    finals: &mut Assets<FinalMaterial>,
+    window: &Window,
+    player: Entity,
+) -> Handle<Image> {
+    let phys = window.physical_size();
+    let (scale, size) = low_size(phys);
+    let image = images.add(Image::new_target_texture(size.x, size.y, TextureFormat::Rgba16Float, None));
+    let weapon = images.add(Image::new_target_texture(size.x, size.y, TextureFormat::Rgba16Float, None));
+
+    let fog = palette::linear(role::FOG);
+    let camera = commands
+        .spawn((
+            Camera3d::default(),
+            Camera {
+                order: 0,
+                clear_color: ClearColorConfig::Custom(Color::LinearRgba(LinearRgba::new(fog[0], fog[1], fog[2], 1.0))),
+                ..default()
+            },
+            RenderTarget::Image(image.clone().into()),
+            Hdr,
+            Msaa::Off,
+            Tonemapping::None,
+            DebandDither::Disabled,
+            Projection::Perspective(PerspectiveProjection {
+                fov: C::FOV.to_radians(),
+                near: C::NEAR,
+                far: C::FAR,
+                ..default()
+            }),
+            Transform::default(),
+        ))
+        .id();
+    commands.entity(player).add_child(camera);
+
+    let material = finals.add(FinalMaterial { params: params(scale, size), scene: image.clone(), weapon: weapon.clone() });
+    commands.spawn((
+        Camera2d,
+        IsDefaultUiCamera,
+        Camera { order: 2, clear_color: ClearColorConfig::Custom(Color::BLACK), ..default() },
+        Msaa::Off,
+        Tonemapping::None,
+        DebandDither::Disabled,
+    ));
+    let logical = window.size();
+    let quad = commands
+        .spawn((
+            ScreenQuad,
+            Mesh2d(meshes.add(Rectangle::new(1.0, 1.0))),
+            MeshMaterial2d(material.clone()),
+            Transform::from_scale(logical.extend(1.0)),
+        ))
+        .id();
+    commands.insert_resource(PixelTarget { image, weapon: weapon.clone(), material, quad, size });
+    weapon
+}
+
+/// Quando a janela muda de tamanho (ou de escala), refaz a imagem pequena.
+pub fn resize_pixel(
+    mut events: MessageReader<WindowResized>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut target: ResMut<PixelTarget>,
+    mut images: ResMut<Assets<Image>>,
+    mut finals: ResMut<Assets<FinalMaterial>>,
+    mut quads: Query<&mut Transform, With<ScreenQuad>>,
+) {
+    if events.read().last().is_none() {
+        return;
+    }
+    let (scale, size) = low_size(window.physical_size());
+    if let Ok(mut t) = quads.get_mut(target.quad) {
+        t.scale = window.size().extend(1.0);
+    }
+    if let Some(mut mat) = finals.get_mut(&target.material) {
+        mat.params = params(scale, size);
+    }
+    if size != target.size {
+        for h in [target.image.clone(), target.weapon.clone()] {
+            if let Some(mut img) = images.get_mut(&h) {
+                img.resize(Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 });
+            }
+        }
+        target.size = size;
+    }
+}

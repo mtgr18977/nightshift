@@ -1,0 +1,147 @@
+name: Versão nativa
+
+on:
+  push:
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: linux-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: native
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependências do Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+          rustc --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: native-${{ matrix.name }}-${{ hashFiles('native/Cargo.lock') }}
+      - name: Compilar (release)
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Empacotar (macOS)
+        if: runner.os == 'macOS'
+        run: ./macos/bundle.sh
+      - name: Empacotar (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p dist/NightShift
+          cp target/${{ matrix.target }}/release/night_shift.exe dist/NightShift/NightShift.exe
+          cd dist && 7z a -tzip NightShift-windows-x64.zip NightShift
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/NightShift
+          cp target/${{ matrix.target }}/release/night_shift dist/NightShift/NightShift
+          chmod +x dist/NightShift/NightShift
+          tar -C dist -czf dist/NightShift-linux-x64.tar.gz NightShift
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightShift-${{ matrix.name }}
+          path: |
+            native/dist/*.dmg
+            native/dist/*.zip
+            native/dist/*.tar.gz
+          retention-days: 30
+
+  # Release numerada (versão do native/Cargo.toml) com as notas do CHANGELOG.md
+  # e a lista de downloads. Em cada push, os arquivos da release são atualizados.
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' native/Cargo.toml | head -1)
+          TAG="v$VERSION"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG"
+          # Seção desta versão no CHANGELOG (até a próxima "## [").
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[.*\]: http/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "## Downloads"
+            echo
+            echo "| Sistema | Arquivo | Como abrir |"
+            echo "|---|---|---|"
+            echo "| Mac (Apple Silicon) | [NightShift-macos-arm64.dmg]($BASE/NightShift-macos-arm64.dmg) | Abra o .dmg e arraste o Night Shift para Aplicativos. Na primeira vez, veja abaixo como liberar. |"
+            echo "| Windows x64 | [NightShift-windows-x64.zip]($BASE/NightShift-windows-x64.zip) | Descompacte e abra NightShift.exe. Se o SmartScreen avisar, clique em Mais informações e depois em Executar assim mesmo. |"
+            echo "| Linux x64 | [NightShift-linux-x64.tar.gz]($BASE/NightShift-linux-x64.tar.gz) | Descompacte e rode ./NightShift |"
+            echo
+            echo "### Mac: liberar na primeira vez"
+            echo
+            echo "O app ainda não tem assinatura da Apple, então o macOS bloqueia a primeira abertura. Para liberar, use um destes caminhos:"
+            echo
+            echo "1. Tente abrir uma vez. Depois vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso do Night Shift e clique em **Abrir Mesmo Assim**."
+            echo "2. Ou, no Terminal, depois de arrastar o app para Aplicativos:"
+            echo '   ```'
+            echo "   xattr -dr com.apple.quarantine /Applications/NightShift.app"
+            echo '   ```'
+            echo
+            echo "Versão web: https://fps-sassa.netlify.app"
+          } >> notes.md
+          cat notes.md
+          FILES="out/NightShift-macos-arm64.dmg out/NightShift-windows-x64.zip out/NightShift-linux-x64.tar.gz"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+              --title "Night Shift $TAG" --notes-file notes.md $FILES
+          fi
+          gh release delete native-preview --yes --cleanup-tag || true
