@@ -6,6 +6,7 @@ import { MainMenu, type MenuModel } from './MainMenu';
 
 export type { MenuModel } from './MainMenu';
 import { SETTINGS, onSettingsChange } from '../settings/settings';
+import { Relabel, t, type Strings } from '../i18n';
 
 export interface HUDData {
   health: number;
@@ -80,10 +81,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
-function button(label: string, action: () => void, primary = false): HTMLButtonElement {
+/** Botão cujo texto acompanha o idioma (`rl`). */
+function button(rl: Relabel, label: (s: Strings) => string, action: () => void, primary = false): HTMLButtonElement {
   const b = el('button', primary ? 'btn btn-primary' : 'btn');
-  b.appendChild(pixelEl('span', 'btn-label', label, 2));
-  b.setAttribute('aria-label', label);
+  const span = el('span', 'btn-label');
+  b.appendChild(span);
+  rl.add(() => {
+    setPixelText(span, label(t()), 2);
+    b.setAttribute('aria-label', label(t()));
+  });
   b.type = 'button';
   b.addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -170,6 +176,14 @@ export class HUD {
   private hitTimer = 0;
   private damageLevel = 0;
   private last: Partial<HUDData> = {};
+  private readonly rl = new Relabel();
+
+  /** Texto pixel fixo da tela, que acompanha o idioma. */
+  private ptext<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, get: (s: Strings) => string, scale: number): HTMLElementTagNameMap[K] {
+    const e = el(tag, cls);
+    this.rl.add(() => setPixelText(e, get(t()), scale));
+    return e;
+  }
 
   constructor(parent: HTMLElement, actions: ScreenActions) {
     this.root = el('div', 'ui-root');
@@ -181,7 +195,7 @@ export class HUD {
     this.hud.appendChild(cross.root);
 
     const health = el('div', 'hud-health');
-    health.appendChild(pixelEl('span', 'hud-label', 'VIDA', 2));
+    health.appendChild(this.ptext('span', 'hud-label', (s) => s.hud.health, 2));
     const bar = el('div', 'bar');
     this.healthFill = el('div', 'bar-fill');
     bar.appendChild(this.healthFill);
@@ -193,7 +207,7 @@ export class HUD {
     const ammo = el('div', 'hud-ammo');
     this.slots = el('div', 'weapon-slots');
     ammo.appendChild(this.slots);
-    this.weaponLabel = pixelEl('span', 'hud-label', 'RIFLE DE ENERGIA', 2);
+    this.weaponLabel = pixelEl('span', 'hud-label', t().weapons.rifle, 2);
     ammo.appendChild(this.weaponLabel);
     const ammoRow = el('div', 'ammo-row');
     this.ammoText = el('span', 'ammo-mag');
@@ -201,14 +215,14 @@ export class HUD {
     ammoRow.append(this.ammoText, this.reserveText);
     ammo.appendChild(ammoRow);
     this.reloadBar = el('div', 'reload');
-    this.reloadBar.appendChild(pixelEl('span', 'hud-label', 'RECARREGANDO', 2));
+    this.reloadBar.appendChild(this.ptext('span', 'hud-label', (s) => s.hud.reloading, 2));
     const rb = el('div', 'bar bar-thin');
     this.reloadFill = el('div', 'bar-fill');
     rb.appendChild(this.reloadFill);
     this.reloadBar.appendChild(rb);
     ammo.appendChild(this.reloadBar);
     this.chargeBar = el('div', 'charge');
-    this.chargeBar.appendChild(pixelEl('span', 'hud-label', 'CARGA', 2));
+    this.chargeBar.appendChild(this.ptext('span', 'hud-label', (s) => s.hud.charge, 2));
     const cb = el('div', 'bar bar-thin');
     this.chargeFill = el('div', 'bar-fill');
     cb.appendChild(this.chargeFill);
@@ -225,7 +239,7 @@ export class HUD {
     this.banner = el('div', 'banner');
     this.hud.appendChild(this.banner);
     this.countdown = el('div', 'countdown');
-    this.countdown.appendChild(pixelEl('span', 'countdown-label', 'PRÓXIMA ONDA EM', 2));
+    this.countdown.appendChild(this.ptext('span', 'countdown-label', (s) => s.hud.nextWaveIn, 2));
     this.countdownNum = el('span', 'countdown-num');
     this.countdown.appendChild(this.countdownNum);
     this.hud.appendChild(this.countdown);
@@ -263,12 +277,15 @@ export class HUD {
     // ---------- Pausa ----------
     this.pause = el('div', 'screen screen-dim');
     const pPanel = el('div', 'panel');
-    pPanel.append(pixelEl('h2', 'screen-title', 'PAUSADO', 4));
-    pPanel.appendChild(button('Retomar', () => actions.onResume(), true));
-    pPanel.appendChild(button('Ajustes', () => this.openSettings(this.pause)));
-    pPanel.appendChild(button('Reiniciar fase', () => actions.onRestart()));
-    pPanel.appendChild(button('Salvar e sair', () => actions.onSaveAndQuit()));
-    pPanel.appendChild(el('p', 'hint', 'Enter ou clique em Retomar para voltar ao jogo. Salvar e sair guarda vida, munição e objetivos; a onda em andamento recomeça.'));
+    const rl = this.rl;
+    pPanel.append(this.ptext('h2', 'screen-title', (s) => s.pause.title, 4));
+    pPanel.appendChild(button(rl, (s) => s.pause.resume, () => actions.onResume(), true));
+    pPanel.appendChild(button(rl, (s) => s.menu.settings, () => this.openSettings(this.pause)));
+    pPanel.appendChild(button(rl, (s) => s.pause.restart, () => actions.onRestart()));
+    pPanel.appendChild(button(rl, (s) => s.pause.saveQuit, () => actions.onSaveAndQuit()));
+    const pHint = el('p', 'hint');
+    rl.add(() => (pHint.textContent = t().pause.hint));
+    pPanel.appendChild(pHint);
     this.pause.appendChild(pPanel);
     this.root.appendChild(this.pause);
 
@@ -283,16 +300,17 @@ export class HUD {
     rPanel.appendChild(table);
     this.resultNote = el('p', 'result-note');
     rPanel.appendChild(this.resultNote);
-    this.nextBtn = button('Próxima fase', () => actions.onNext(), true);
+    this.nextBtn = button(rl, (s) => s.result.nextLevel, () => actions.onNext(), true);
     rPanel.appendChild(this.nextBtn);
-    this.continueBtn = button('Voltar ao ponto salvo', () => actions.onContinue(), true);
+    this.continueBtn = button(rl, (s) => s.result.toCheckpoint, () => actions.onContinue(), true);
     rPanel.appendChild(this.continueBtn);
-    rPanel.appendChild(button('Jogar novamente', () => actions.onRestart()));
-    rPanel.appendChild(button('Voltar ao menu', () => actions.onMenu()));
+    rPanel.appendChild(button(rl, (s) => s.result.playAgain, () => actions.onRestart()));
+    rPanel.appendChild(button(rl, (s) => s.result.toMenu, () => actions.onMenu()));
     this.result.appendChild(rPanel);
     this.root.appendChild(this.result);
 
-    this.lockHint = el('div', 'lock-hint', 'Clique na tela para recapturar o mouse');
+    this.lockHint = el('div', 'lock-hint');
+    rl.add(() => (this.lockHint.textContent = t().hud.lockHint));
     this.root.appendChild(this.lockHint);
 
     // ---------- Ajustes (por cima do menu ou da pausa) ----------
@@ -528,6 +546,7 @@ export class HUD {
     window.removeEventListener('keydown', this.onMenuKey);
     this.settings.dispose();
     this.offSettings();
+    this.rl.dispose();
     this.root.remove();
   }
 }

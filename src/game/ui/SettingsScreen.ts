@@ -10,6 +10,7 @@ import {
 } from '../settings/settings';
 import { pixelEl, setPixelText } from './pixelFont';
 import { sfx } from '../audio/Sound';
+import { LANGUAGE_OPTIONS, Relabel, t } from '../i18n';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -26,45 +27,49 @@ export class SettingsScreen {
   readonly root: HTMLDivElement;
   private readonly refreshers: ((s: Readonly<Settings>) => void)[] = [];
   private readonly offSettings: () => void;
+  private readonly rl = new Relabel();
   private onClose: (() => void) | null = null;
 
   constructor() {
+    const L = () => t().settings;
     this.root = el('div', 'screen screen-dim settings-screen');
     this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-label', 'Ajustes');
+    this.rl.add(() => this.root.setAttribute('aria-label', L().title));
     const panel = el('div', 'panel');
-    panel.appendChild(pixelEl('h2', 'screen-title', 'AJUSTES', 4));
+    panel.appendChild(this.ptext('h2', 'screen-title', () => L().title, 4));
+
+    panel.appendChild(this.choices(() => L().language, LANGUAGE_OPTIONS.map((o) => ({ value: o.value, label: () => o.label })), (s) => s.language, (v) => ({ language: v })));
 
     const pct = (v: number) => `${Math.round(v * 100)}%`;
-    panel.appendChild(pixelEl('span', 'menu-label', 'SOM', 2));
+    panel.appendChild(this.ptext('span', 'menu-label', () => L().sound, 2));
     const volRows = [
-      this.slider('Volume geral', LIMITS.volume, (s) => s.masterVolume, (v) => ({ masterVolume: v }), pct),
-      this.slider('Efeitos', LIMITS.volume, (s) => s.sfxVolume, (v) => ({ sfxVolume: v }), pct),
+      this.slider(() => L().master, LIMITS.volume, (s) => s.masterVolume, (v) => ({ masterVolume: v }), pct),
+      this.slider(() => L().effects, LIMITS.volume, (s) => s.sfxVolume, (v) => ({ sfxVolume: v }), pct),
     ];
-    const musicRow = this.slider('Música', LIMITS.volume, (s) => s.musicVolume, (v) => ({ musicVolume: v }), pct);
+    const musicRow = this.slider(() => L().music, LIMITS.volume, (s) => s.musicVolume, (v) => ({ musicVolume: v }), pct);
     // Ao soltar a barra, um som curto para ouvir o volume novo.
     for (const r of volRows) r.querySelector('input')?.addEventListener('change', () => sfx.play('kill'));
     panel.append(...volRows, musicRow);
 
-    panel.appendChild(pixelEl('span', 'menu-label', 'MOUSE', 2));
+    panel.appendChild(this.ptext('span', 'menu-label', () => L().mouse, 2));
     panel.appendChild(
-      this.slider('Sensibilidade', LIMITS.sensitivity, (s) => s.sensitivity, (v) => ({ sensitivity: v }), (v) => `${v.toFixed(2)}×`),
+      this.slider(() => L().sensitivity, LIMITS.sensitivity, (s) => s.sensitivity, (v) => ({ sensitivity: v }), (v) => `${v.toFixed(2)}×`),
     );
-    panel.appendChild(this.toggle('Inverter eixo Y', (s) => s.invertY, (v) => ({ invertY: v })));
+    panel.appendChild(this.toggle(() => L().invertY, (s) => s.invertY, (v) => ({ invertY: v })));
 
-    panel.appendChild(pixelEl('span', 'menu-label', 'IMAGEM', 2));
+    panel.appendChild(this.ptext('span', 'menu-label', () => L().image, 2));
     panel.appendChild(
-      this.slider('Campo de visão', LIMITS.fovOffset, (s) => s.fovOffset, (v) => ({ fovOffset: v }), (v) => (v > 0 ? `+${v}` : String(v))),
+      this.slider(() => L().fov, LIMITS.fovOffset, (s) => s.fovOffset, (v) => ({ fovOffset: v }), (v) => (v > 0 ? `+${v}` : String(v))),
     );
-    panel.appendChild(el('p', 'hint settings-hint', 'Somado ao campo de visão do ritmo (Padrão 75°, Rápido 90°).'));
-    panel.appendChild(this.choices('Pixels', PIXEL_OPTIONS, (s) => s.pixelHeight, (v) => ({ pixelHeight: v })));
-    panel.appendChild(this.choices('Mira', CROSSHAIR_OPTIONS, (s) => s.crosshair, (v) => ({ crosshair: v })));
-    panel.appendChild(this.toggle('Medidor de FPS', (s) => s.showFps, (v) => ({ showFps: v })));
-    panel.appendChild(el('p', 'hint settings-hint', 'A tecla F3 também liga e desliga o medidor.'));
+    panel.appendChild(this.hint(() => L().fovHint));
+    panel.appendChild(this.choices(() => L().pixels, PIXEL_OPTIONS.map((v) => ({ value: v, label: () => L().pixelOptions[v] })), (s) => s.pixelHeight, (v) => ({ pixelHeight: v })));
+    panel.appendChild(this.choices(() => L().crosshair, CROSSHAIR_OPTIONS.map((v) => ({ value: v, label: () => L().crosshairOptions[v] })), (s) => s.crosshair, (v) => ({ crosshair: v })));
+    panel.appendChild(this.toggle(() => L().fps, (s) => s.showFps, (v) => ({ showFps: v })));
+    panel.appendChild(this.hint(() => L().fpsHint));
 
     const actions = el('div', 'settings-actions');
-    const reset = this.button('Restaurar padrões', () => resetSettings());
-    const back = this.button('Voltar', () => this.close(), true);
+    const reset = this.button(() => L().reset, () => resetSettings());
+    const back = this.button(() => L().back, () => this.close(), true);
     actions.append(reset, back);
     panel.appendChild(actions);
     this.root.appendChild(panel);
@@ -72,7 +77,21 @@ export class SettingsScreen {
     // Clique no fundo não pode chegar ao canvas (recapturaria o mouse).
     this.root.addEventListener('click', (e) => e.stopPropagation());
     this.offSettings = onSettingsChange((s) => this.refresh(s));
-    this.refresh(SETTINGS);
+    // Sim/Não dos interruptores também muda de idioma.
+    this.rl.add(() => this.refresh(SETTINGS));
+  }
+
+  /** Texto pixel que acompanha o idioma. */
+  private ptext<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, get: () => string, scale: number): HTMLElementTagNameMap[K] {
+    const e = pixelEl(tag, cls, get(), scale);
+    this.rl.add(() => setPixelText(e, get(), scale));
+    return e;
+  }
+
+  private hint(get: () => string): HTMLParagraphElement {
+    const p = el('p', 'hint settings-hint');
+    this.rl.add(() => (p.textContent = get()));
+    return p;
   }
 
   get isOpen(): boolean {
@@ -99,6 +118,7 @@ export class SettingsScreen {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
     this.offSettings();
+    this.rl.dispose();
     this.root.remove();
   }
 
@@ -113,16 +133,16 @@ export class SettingsScreen {
     }
   };
 
-  private row(label: string): { row: HTMLDivElement; control: HTMLDivElement } {
+  private row(label: () => string): { row: HTMLDivElement; control: HTMLDivElement } {
     const row = el('div', 'setting');
-    row.appendChild(pixelEl('span', 'setting-label', label, 2));
+    row.appendChild(this.ptext('span', 'setting-label', label, 2));
     const control = el('div', 'setting-control');
     row.appendChild(control);
     return { row, control };
   }
 
   private slider(
-    label: string,
+    label: () => string,
     lim: { min: number; max: number; step: number },
     get: (s: Readonly<Settings>) => number,
     patch: (v: number) => Partial<Settings>,
@@ -134,7 +154,7 @@ export class SettingsScreen {
     input.min = String(lim.min);
     input.max = String(lim.max);
     input.step = String(lim.step);
-    input.setAttribute('aria-label', label);
+    this.rl.add(() => input.setAttribute('aria-label', label()));
     const value = el('span', 'setting-value');
     input.addEventListener('input', () => updateSettings(patch(Number(input.value))));
     control.append(input, value);
@@ -148,28 +168,28 @@ export class SettingsScreen {
     return row;
   }
 
-  private toggle(label: string, get: (s: Readonly<Settings>) => boolean, patch: (v: boolean) => Partial<Settings>): HTMLDivElement {
+  private toggle(label: () => string, get: (s: Readonly<Settings>) => boolean, patch: (v: boolean) => Partial<Settings>): HTMLDivElement {
     const { row, control } = this.row(label);
     const b = el('button', 'btn choice setting-toggle');
     b.type = 'button';
     const text = el('span', 'btn-label');
     b.appendChild(text);
     b.setAttribute('role', 'switch');
-    b.setAttribute('aria-label', label);
+    this.rl.add(() => b.setAttribute('aria-label', label()));
     b.addEventListener('click', () => updateSettings(patch(!get(SETTINGS))));
     control.appendChild(b);
     this.refreshers.push((s) => {
       const on = get(s);
       b.classList.toggle('selected', on);
       b.setAttribute('aria-checked', String(on));
-      setPixelText(text, on ? 'Sim' : 'Não', 2);
+      setPixelText(text, on ? t().settings.on : t().settings.off, 2);
     });
     return row;
   }
 
   private choices<T extends string | number>(
-    label: string,
-    options: readonly { value: T; label: string }[],
+    label: () => string,
+    options: readonly { value: T; label: () => string }[],
     get: (s: Readonly<Settings>) => T,
     patch: (v: T) => Partial<Settings>,
   ): HTMLDivElement {
@@ -178,8 +198,8 @@ export class SettingsScreen {
     const buttons = options.map((o) => {
       const b = el('button', 'btn choice');
       b.type = 'button';
-      b.appendChild(pixelEl('span', 'btn-label', o.label, 2));
-      b.setAttribute('aria-label', `${label}: ${o.label}`);
+      b.appendChild(this.ptext('span', 'btn-label', o.label, 2));
+      this.rl.add(() => b.setAttribute('aria-label', `${label()}: ${o.label()}`));
       b.addEventListener('click', () => updateSettings(patch(o.value)));
       control.appendChild(b);
       return b;
@@ -194,11 +214,11 @@ export class SettingsScreen {
     return row;
   }
 
-  private button(label: string, action: () => void, primary = false): HTMLButtonElement {
+  private button(label: () => string, action: () => void, primary = false): HTMLButtonElement {
     const b = el('button', primary ? 'btn btn-primary' : 'btn');
     b.type = 'button';
-    b.appendChild(pixelEl('span', 'btn-label', label, 2));
-    b.setAttribute('aria-label', label);
+    b.appendChild(this.ptext('span', 'btn-label', label, 2));
+    this.rl.add(() => b.setAttribute('aria-label', label()));
     b.addEventListener('click', (ev) => {
       ev.stopPropagation();
       action();

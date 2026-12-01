@@ -9,6 +9,7 @@ import { Scatter } from './game/weapons/Scatter';
 import { ArcLance } from './game/weapons/ArcLance';
 import { PlasmaMortar } from './game/weapons/PlasmaMortar';
 import { Splash } from './game/ui/Splash';
+import { t } from './game/i18n';
 
 function hasWebGL(): boolean {
   try {
@@ -22,16 +23,16 @@ function hasWebGL(): boolean {
 function showFatal(container: HTMLElement, message: string): void {
   container.innerHTML = `
     <div class="fatal">
-      <h1>Não foi possível iniciar o jogo</h1>
+      <h1>${t().fatal.heading}</h1>
       <p>${message}</p>
-      <p>Tente um navegador desktop atualizado (Chrome, Firefox, Edge ou Safari) com aceleração de hardware ativada.</p>
+      <p>${t().fatal.tip}</p>
     </div>`;
 }
 
 const app = document.getElementById('app')!;
 
 if (!hasWebGL()) {
-  showFatal(app, 'Seu navegador não ofereceu WebGL, que é necessário para desenhar a cena 3D.');
+  showFatal(app, t().fatal.noWebGL);
 } else {
   try {
     const game = new Game(app);

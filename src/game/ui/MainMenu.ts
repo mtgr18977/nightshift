@@ -1,4 +1,5 @@
 import { pixelEl } from './pixelFont';
+import { t } from '../i18n';
 
 /** Uma opção de escolha (fase, dificuldade, ritmo). */
 export interface MenuOption {
@@ -54,7 +55,6 @@ type Page = 'home' | 'level' | 'difficulty' | 'pace' | 'ready' | 'slots' | 'cont
 
 /** Ordem das etapas de "Nova partida"; Voltar anda para trás nela. */
 const STEPS: Page[] = ['level', 'difficulty', 'pace', 'ready'];
-const STEP_NAMES = ['FASE', 'DIFICULDADE', 'RITMO', 'JOGAR'];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -168,11 +168,15 @@ export class MainMenu {
   // ---------------------------------------------------------------- telas
 
   private home(m: MenuModel): HTMLElement[] {
-    const out: HTMLElement[] = [pixelEl('h1', 'title', 'ORBITA', 9), pixelEl('p', 'subtitle', 'Última Vigília', 2)];
+    const T = t().menu;
+    const name = t().title;
+    // Maior escala que cabe no painel (5 px por letra + 1 de espaço; até 9).
+    const cols = [...name].length * 6 - 1;
+    const out: HTMLElement[] = [pixelEl('h1', 'title', name, Math.max(4, Math.min(9, Math.floor(400 / cols))))];
     const profile = el('button', 'profile-chip');
     profile.type = 'button';
-    profile.append(pixelEl('span', 'chip-k', `PERFIL ${m.slot + 1}`, 2), pixelEl('span', 'chip-v', `${m.clearedLabel} FASES`, 2));
-    profile.setAttribute('aria-label', `Perfil ${m.slot + 1}, ${m.clearedLabel} fases vencidas. Trocar perfil`);
+    profile.append(pixelEl('span', 'chip-k', T.profile(m.slot + 1), 2), pixelEl('span', 'chip-v', T.levelsCleared(m.clearedLabel), 2));
+    profile.setAttribute('aria-label', T.profileAria(m.slot + 1, m.clearedLabel));
     profile.addEventListener('click', (e) => {
       e.stopPropagation();
       this.go('slots');
@@ -181,30 +185,30 @@ export class MainMenu {
 
     const list = el('div', 'menu-list');
     if (m.continueInfo) {
-      const c = button('Continuar', () => this.actions.onContinue(), 'btn-primary btn-two');
+      const c = button(T.continue, () => this.actions.onContinue(), 'btn-primary btn-two');
       c.appendChild(el('span', 'btn-sub', m.continueInfo));
       list.appendChild(c);
     }
-    list.appendChild(button('Nova partida', () => this.go('level'), m.continueInfo ? '' : 'btn-primary'));
-    list.appendChild(button('Perfis', () => this.go('slots')));
+    list.appendChild(button(T.newGame, () => this.go('level'), m.continueInfo ? '' : 'btn-primary'));
+    list.appendChild(button(T.profiles, () => this.go('slots')));
     const row = el('div', 'menu-row');
-    row.append(button('Ajustes', () => this.actions.onSettings()), button('Controles', () => this.go('controls')));
+    row.append(button(T.settings, () => this.actions.onSettings()), button(T.controls, () => this.go('controls')));
     list.appendChild(row);
     out.push(list);
-    out.push(el('p', 'hint', 'O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido.'));
+    out.push(el('p', 'hint', T.autosaveHint));
     return out;
   }
 
   /** Cabeçalho "NOVA PARTIDA" com as 4 etapas, a atual acesa. */
   private stepper(step: number): HTMLElement[] {
     const bar = el('ol', 'stepper');
-    STEP_NAMES.forEach((name, i) => {
+    t().menu.steps.forEach((name, i) => {
       const li = el('li', i === step ? 'on' : i < step ? 'done' : '');
       li.appendChild(pixelEl('span', 'step-n', String(i + 1), 2));
       li.appendChild(pixelEl('span', 'step-name', name, 1));
       bar.appendChild(li);
     });
-    return [pixelEl('h2', 'screen-title', 'NOVA PARTIDA', 3), bar];
+    return [pixelEl('h2', 'screen-title', t().menu.newGameTitle, 3), bar];
   }
 
   private choiceStep(step: number, options: MenuOption[], selected: string, pick: (id: string) => void): HTMLElement[] {
@@ -214,8 +218,8 @@ export class MainMenu {
       b.type = 'button';
       const head = el('span', 'option-head');
       head.appendChild(pixelEl('span', 'btn-label', o.label, 2));
-      if (o.cleared) head.appendChild(pixelEl('span', 'option-tag', 'VENCIDA', 1));
-      if (o.locked) head.appendChild(pixelEl('span', 'option-tag locked-tag', 'BLOQUEADA', 1));
+      if (o.cleared) head.appendChild(pixelEl('span', 'option-tag', t().menu.cleared, 1));
+      if (o.locked) head.appendChild(pixelEl('span', 'option-tag locked-tag', t().menu.locked, 1));
       b.append(head, el('span', 'option-hint', o.hint));
       b.disabled = o.locked;
       b.classList.toggle('selected', o.id === selected);
@@ -237,20 +241,21 @@ export class MainMenu {
   /** Rodapé: Voltar e Próximo (Próximo mantém a escolha atual). */
   private nav(next: (() => void) | null): HTMLElement {
     const row = el('div', 'menu-row menu-nav');
-    row.appendChild(button('Voltar', () => this.back()));
-    if (next) row.appendChild(button('Próximo', next));
+    row.appendChild(button(t().menu.back, () => this.back()));
+    if (next) row.appendChild(button(t().menu.next, next));
     return row;
   }
 
   private ready(m: MenuModel): HTMLElement[] {
     const find = (list: MenuOption[], id: string) => list.find((o) => o.id === id);
     const level = find(m.levels, m.selectedLevel);
+    const T = t().menu;
     const rows: [string, string, Page][] = [
-      ['FASE', level?.label ?? '', 'level'],
-      ['DIFICULDADE', find(m.difficulties, m.selectedDifficulty)?.label ?? '', 'difficulty'],
-      ['RITMO', find(m.paces, m.selectedPace)?.label ?? '', 'pace'],
+      [T.steps[0], level?.label ?? '', 'level'],
+      [T.steps[1], find(m.difficulties, m.selectedDifficulty)?.label ?? '', 'difficulty'],
+      [T.steps[2], find(m.paces, m.selectedPace)?.label ?? '', 'pace'],
     ];
-    const t = el('table', 'stats summary');
+    const table = el('table', 'stats summary');
     const body = el('tbody');
     for (const [k, v, page] of rows) {
       const tr = el('tr');
@@ -260,7 +265,7 @@ export class MainMenu {
       const edit = el('button', 'link-btn');
       edit.type = 'button';
       edit.appendChild(pixelEl('span', 'stat-v', v, 2));
-      edit.setAttribute('aria-label', `${k}: ${v}. Trocar`);
+      edit.setAttribute('aria-label', T.change(k, v));
       edit.addEventListener('click', (e) => {
         e.stopPropagation();
         this.go(page);
@@ -269,16 +274,17 @@ export class MainMenu {
       tr.append(th, td);
       body.appendChild(tr);
     }
-    t.appendChild(body);
-    const out: HTMLElement[] = [...this.stepper(3), t, el('p', 'lead', level?.hint ?? '')];
-    out.push(button('Jogar', () => this.actions.onStart(), 'btn-primary btn-big'));
-    if (m.continueInfo) out.push(el('p', 'hint warn-hint', `Isto substitui o jogo salvo deste perfil (${m.continueInfo}).`));
-    out.push(el('p', 'hint', 'Clique em Jogar para capturar o mouse. Esc libera o cursor e pausa.'));
+    table.appendChild(body);
+    const out: HTMLElement[] = [...this.stepper(3), table, el('p', 'lead', level?.hint ?? '')];
+    out.push(button(T.play, () => this.actions.onStart(), 'btn-primary btn-big'));
+    if (m.continueInfo) out.push(el('p', 'hint warn-hint', T.replacesSave(m.continueInfo)));
+    out.push(el('p', 'hint', T.playHint));
     out.push(this.nav(null));
     return out;
   }
 
   private slots(m: MenuModel): HTMLElement[] {
+    const T = t().menu;
     const list = el('div', 'slot-list');
     for (const s of m.slots) {
       const card = el('div', 'slot-card');
@@ -286,12 +292,12 @@ export class MainMenu {
       const pick = el('button', 'btn slot-pick');
       pick.type = 'button';
       const head = el('span', 'option-head');
-      head.appendChild(pixelEl('span', 'btn-label', `PERFIL ${s.slot + 1}`, 2));
+      head.appendChild(pixelEl('span', 'btn-label', T.profile(s.slot + 1), 2));
       head.appendChild(pixelEl('span', 'option-tag', s.title, 1));
-      if (s.active) head.appendChild(pixelEl('span', 'option-tag on-tag', 'EM USO', 1));
+      if (s.active) head.appendChild(pixelEl('span', 'option-tag on-tag', T.inUse, 1));
       pick.append(head, el('span', 'option-hint', s.detail));
       pick.classList.toggle('selected', s.active);
-      pick.setAttribute('aria-label', `Perfil ${s.slot + 1}. ${s.title}. ${s.detail}`);
+      pick.setAttribute('aria-label', T.slotAria(s.slot + 1, s.title, s.detail));
       pick.addEventListener('click', (e) => {
         e.stopPropagation();
         this.actions.onSelectSlot(s.slot);
@@ -301,7 +307,7 @@ export class MainMenu {
       if (!s.empty) {
         card.classList.add('has-erase');
         const confirming = this.confirmErase === s.slot;
-        const erase = button(confirming ? 'Confirmar' : 'Apagar', () => {
+        const erase = button(confirming ? T.confirm : T.erase, () => {
           if (confirming) {
             this.confirmErase = -1;
             this.actions.onEraseSlot(s.slot);
@@ -315,29 +321,24 @@ export class MainMenu {
       list.appendChild(card);
     }
     return [
-      pixelEl('h2', 'screen-title', 'PERFIS', 3),
-      el('p', 'hint', 'Cada perfil guarda as fases vencidas e um jogo em andamento.'),
+      pixelEl('h2', 'screen-title', T.profilesTitle, 3),
+      el('p', 'hint', T.profilesHint),
       list,
       this.nav(null),
     ];
   }
 
   private controls(): HTMLElement[] {
-    const t = el('table', 'controls');
-    const rows: [string, string][] = [
-      ['W A S D', 'Mover'], ['Mouse', 'Olhar'], ['Clique esquerdo', 'Atirar (no lança-arco, segure e solte)'],
-      ['1 2 3 4', 'Rifle, Espalhador, Lança-arco, Morteiro'], ['Roda / Q', 'Próxima arma / arma anterior'],
-      ['R', 'Recarregar'], ['Shift', 'Correr'], ['Espaço', 'Pular (no Rápido, segure para encadear)'],
-      ['E', 'Usar (válvulas)'], ['Esc', 'Pausar'],
-    ];
+    const table = el('table', 'controls');
+    const rows = t().menu.controlRows;
     for (const [k, v] of rows) {
       const tr = el('tr');
       const td1 = el('td');
       td1.appendChild(el('kbd', undefined, k));
       tr.append(td1, el('td', undefined, v));
-      t.appendChild(tr);
+      table.appendChild(tr);
     }
-    return [pixelEl('h2', 'screen-title', 'CONTROLES', 3), t, this.nav(null)];
+    return [pixelEl('h2', 'screen-title', t().menu.controlsTitle, 3), table, this.nav(null)];
   }
 }
 

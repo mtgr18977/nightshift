@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ARC } from '../combat/config';
 import { PALETTE } from '../render/palette';
 import { Weapon, type FireRequest, type Trigger } from './Weapon';
+import { t } from '../i18n';
 
 const BEAM_COLOR = PALETTE.turquesa;
 
@@ -12,7 +13,9 @@ const BEAM_COLOR = PALETTE.turquesa;
  */
 export class ArcLance extends Weapon {
   readonly id = 'arc';
-  readonly label = 'LANÇA-ARCO';
+  get label(): string {
+    return t().weapons.lance;
+  }
 
   private coreMat: THREE.MeshToonMaterial;
   private finMat: THREE.MeshToonMaterial;

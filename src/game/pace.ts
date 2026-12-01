@@ -14,8 +14,7 @@ export type PaceId = 'padrao' | 'rapido';
 
 export interface Pace {
   id: PaceId;
-  name: string;
-  hint: string;
+  /* Nome e descrição ficam em i18n (paces). */
   /** Velocidade andando / correndo (m/s). */
   walkSpeed: number;
   sprintSpeed: number;
@@ -44,13 +43,13 @@ export interface Pace {
 /** Números são PALPITE até alguém jogar as 5 fases no Rápido. */
 export const PACES: readonly Pace[] = [
   {
-    id: 'padrao', name: 'Padrão', hint: 'Ritmo normal, dá tempo de explorar',
+    id: 'padrao',
     walkSpeed: 5, sprintSpeed: 8.5, acceleration: 60, airAcceleration: 60, jumpSpeed: 6.2, gravity: 18,
     autoHop: false, hopGain: 0, hopMax: 1,
     weaponTime: 1, enemyTime: 1, breakMult: 1, spawnIntervalMult: 1, fov: 75,
   },
   {
-    id: 'rapido', name: 'Rápido', hint: 'Tudo mais veloz; segure Espaço para pular em sequência e ganhar embalo',
+    id: 'rapido',
     walkSpeed: 9.5, sprintSpeed: 12.5, acceleration: 120, airAcceleration: 30, jumpSpeed: 7.2, gravity: 24,
     autoHop: true, hopGain: 0.07, hopMax: 1.4,
     weaponTime: 1.4, enemyTime: 1.3, breakMult: 0.4, spawnIntervalMult: 0.6, fov: 90,
