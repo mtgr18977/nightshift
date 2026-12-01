@@ -16,4 +16,12 @@ cp macos/Info.plist "$APP/Contents/Info.plist"
 # A assinatura com Developer ID e o reconhecimento da Apple ficam para a etapa da Steam.
 codesign --force --deep --sign - "$APP"
 ditto -c -k --keepParent "$APP" "$OUT/NightShift-macos-arm64.zip"
-echo "Pronto: $OUT/NightShift-macos-arm64.zip"
+
+# .dmg: abre com dois cliques e mostra o app ao lado do atalho para Aplicativos.
+STAGE="$OUT/dmg"
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "Night Shift" -srcfolder "$STAGE" -ov -format UDZO "$OUT/NightShift-macos-arm64.dmg"
+rm -rf "$STAGE"
+echo "Pronto: $OUT/NightShift-macos-arm64.dmg e .zip"

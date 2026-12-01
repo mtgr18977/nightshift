@@ -11,6 +11,9 @@ on:
       - '.github/workflows/native-macos.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   macos-arm64:
     runs-on: macos-latest
@@ -41,5 +44,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: NightShift-macos-arm64
-          path: native/dist/NightShift-macos-arm64.zip
+          path: native/dist/NightShift-macos-arm64.dmg
           retention-days: 30
+      # Pré-lançamento "native-preview" com link direto para baixar (sem login).
+      # Só em push; cada build novo substitui o anterior.
+      - name: Publicar pré-lançamento
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete native-preview --yes --cleanup-tag || true
+          gh release create native-preview \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Night Shift nativo (teste macOS)" \
+            --notes "Build de teste da versão nativa para Mac com Apple Silicon. Branch ${GITHUB_REF_NAME}, commit ${GITHUB_SHA::7}." \
+            dist/NightShift-macos-arm64.dmg dist/NightShift-macos-arm64.zip
