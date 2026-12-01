@@ -65,7 +65,6 @@ export const PT = {
     profiles: 'Perfis',
     settings: 'Ajustes',
     controls: 'Controles',
-    intro: 'Abertura',
     autosaveHint: 'O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido.',
     steps: ['FASE', 'DIFICULDADE', 'RITMO', 'JOGAR'],
     newGameTitle: 'NOVA PARTIDA',

@@ -62,7 +62,6 @@ export const EN: Strings = {
     profiles: 'Profiles',
     settings: 'Settings',
     controls: 'Controls',
-    intro: 'Intro',
     autosaveHint: 'The game saves automatically at the end of every wave and whenever you complete an objective.',
     steps: ['LEVEL', 'DIFFICULTY', 'PACE', 'PLAY'],
     newGameTitle: 'NEW GAME',

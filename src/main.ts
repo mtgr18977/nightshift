@@ -9,7 +9,6 @@ import { Scatter } from './game/weapons/Scatter';
 import { ArcLance } from './game/weapons/ArcLance';
 import { PlasmaMortar } from './game/weapons/PlasmaMortar';
 import { Splash } from './game/ui/Splash';
-import { Cutscene, introSeen } from './game/ui/Cutscene';
 import { t } from './game/i18n';
 
 function hasWebGL(): boolean {
@@ -69,10 +68,8 @@ if (!hasWebGL()) {
     });
     match = new Match(app, game);
     match.setCombat(combat);
-    // Tela de título; na primeira visita, a abertura vem logo depois. Depois disso, só pelo menu.
-    const playIntro = () => new Cutscene(app, () => match?.hud.focusMenu());
-    new Splash(app, () => (introSeen() ? match?.hud.focusMenu() : playIntro()));
-    window.addEventListener('play-intro', playIntro);
+    // Abertura: some na primeira tecla ou clique e deixa o foco no menu.
+    new Splash(app, () => match?.hud.focusMenu());
     // Acesso pelo console para depuração: window.game, window.combat, window.match, window.progress
     Object.assign(window, { game, combat, match, progress: match.progress, sfx, music });
   } catch (err) {

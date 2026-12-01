@@ -10,8 +10,10 @@ import { t } from '../i18n';
  * mudando de cor, a fundição fabricando drones e a volta ao posto, com a
  * arma subindo. Uma linha de texto por cena (t().intro.lines).
  *
- * Toca sozinha na primeira vez (depois da Splash) e pelo botão do menu.
- * Qualquer tecla ou clique pula.
+ * Toca quando o jogador aperta Jogar na primeira fase, antes da partida.
+ * Para pular, segure qualquer tecla ou botão do mouse por 5 s (a barra no
+ * canto enche). No fim, a última cena fica parada esperando uma tecla ou
+ * clique: é esse gesto que libera o Pointer Lock da partida.
  */
 const W = 320;
 const H = 180;
@@ -33,25 +35,8 @@ function rng(seed: number): () => number {
 /** Duração de cada cena, em segundos. */
 const SCENES = [6, 7, 5, 7, 7, 4];
 const TOTAL = SCENES.reduce((a, b) => a + b, 0);
-/** Tempo sem aceitar "pular", para a tecla que fechou a Splash não pular a abertura. */
-const GRACE = 0.6;
-const SEEN_KEY = 'orbita.intro.seen';
-
-export function introSeen(): boolean {
-  try {
-    return localStorage.getItem(SEEN_KEY) === '1';
-  } catch {
-    return true;
-  }
-}
-
-function markSeen(): void {
-  try {
-    localStorage.setItem(SEEN_KEY, '1');
-  } catch {
-    /* sem armazenamento: toca de novo na próxima visita */
-  }
-}
+/** Segundos segurando um botão para pular. */
+const HOLD = 5;
 
 type Img = { img: HTMLImageElement; w: number; h: number };
 
@@ -61,9 +46,18 @@ export class Cutscene {
   private readonly g: CanvasRenderingContext2D | null;
   private readonly stars: { x: number; y: number; p: number }[] = [];
   private readonly lines: Img[][];
+  private readonly press: Img;
   private raf = 0;
   private t0 = performance.now();
   private closing = false;
+  /** Teclas e botões do mouse apertados agora. */
+  private readonly held = new Set<string>();
+  /** Quando começou o aperto contínuo (algum botão segurado sem parar). */
+  private holdSince = -1;
+  /** Fim da abertura: esperando um toque novo para começar a partida. */
+  private waiting = false;
+  /** Só aceita o toque final depois que tudo foi solto (o aperto de pular não conta). */
+  private armed = false;
 
   constructor(parent: HTMLElement, private readonly onDone: () => void) {
     this.root = document.createElement('div');
@@ -81,12 +75,16 @@ export class Cutscene {
     for (let i = 0; i < 120; i++) this.stars.push({ x: Math.floor(r() * W), y: Math.floor(r() * H), p: r() * Math.PI * 2 });
 
     this.lines = t().intro.lines.map((line) => this.wrap(line.toUpperCase(), 44).map((l) => this.img(l)));
+    this.press = this.img(t().splash.press);
 
     parent.appendChild(this.root);
     (document.activeElement as HTMLElement | null)?.blur?.();
     window.addEventListener('keydown', this.onKeyDown, true);
     window.addEventListener('keyup', this.onKeyUp, true);
-    this.root.addEventListener('pointerdown', this.onPointer);
+    this.root.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointerup', this.onPointerUp, true);
+    window.addEventListener('blur', this.onBlur);
+    this.root.addEventListener('contextmenu', (e) => e.preventDefault());
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -114,32 +112,70 @@ export class Cutscene {
     return (performance.now() - this.t0) / 1000;
   }
 
+  private down(id: string): void {
+    if (this.held.size === 0) this.holdSince = performance.now();
+    this.held.add(id);
+  }
+
+  private up(id: string): void {
+    this.held.delete(id);
+    if (this.held.size === 0) {
+      this.holdSince = -1;
+      if (this.waiting) this.armed = true;
+    }
+  }
+
+  /** Toque novo no fim: começa a partida dentro do próprio evento (Pointer Lock exige gesto). */
+  private tryFinish(): boolean {
+    if (!this.waiting || !this.armed) return false;
+    this.close();
+    return true;
+  }
+
   private onKeyDown = (e: KeyboardEvent): void => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.repeat) return;
+    if (e.code !== 'Escape' && this.tryFinish()) return;
+    this.down(`k:${e.code}`);
   };
   private onKeyUp = (e: KeyboardEvent): void => {
     e.preventDefault();
     e.stopPropagation();
-    if (this.elapsed > GRACE) this.close();
+    this.up(`k:${e.code}`);
   };
-  private onPointer = (e: PointerEvent): void => {
+  private onPointerDown = (e: PointerEvent): void => {
     e.stopPropagation();
-    if (this.elapsed > GRACE) this.close();
+    if (this.tryFinish()) return;
+    this.down(`m:${e.button}`);
   };
+  private onPointerUp = (e: PointerEvent): void => {
+    this.up(`m:${e.button}`);
+  };
+  private onBlur = (): void => {
+    this.held.clear();
+    this.holdSince = -1;
+    if (this.waiting) this.armed = true;
+  };
+
+  /** Vai para o fim: última cena parada, esperando um toque. */
+  private toEnd(): void {
+    if (this.waiting) return;
+    this.waiting = true;
+    this.armed = this.held.size === 0;
+    this.t0 = performance.now() - (TOTAL - 0.5) * 1000;
+  }
 
   close(): void {
     if (this.closing) return;
     this.closing = true;
-    markSeen();
     window.removeEventListener('keydown', this.onKeyDown, true);
     window.removeEventListener('keyup', this.onKeyUp, true);
-    this.root.classList.add('leaving');
-    setTimeout(() => {
-      cancelAnimationFrame(this.raf);
-      this.root.remove();
-      this.onDone();
-    }, 350);
+    window.removeEventListener('pointerup', this.onPointerUp, true);
+    window.removeEventListener('blur', this.onBlur);
+    cancelAnimationFrame(this.raf);
+    this.root.remove();
+    this.onDone();
   }
 
   // ---------------------------------------------------------------- quadro
@@ -147,22 +183,46 @@ export class Cutscene {
   private frame = (): void => {
     this.raf = requestAnimationFrame(this.frame);
     const g = this.g;
-    const t = this.elapsed;
-    if (t >= TOTAL) {
-      this.close();
-      return;
-    }
+    if (this.holdSince >= 0 && !this.waiting && (performance.now() - this.holdSince) / 1000 >= HOLD) this.toEnd();
+    if (!this.waiting && this.elapsed >= TOTAL - 0.5) this.toEnd();
+    // No fim, a última cena segue animada (arma balançando), sem escurecer.
+    const t = this.waiting ? TOTAL - 0.5 + ((performance.now() - this.t0) / 1000 - (TOTAL - 0.5)) : this.elapsed;
     if (!g) return;
     let start = 0;
     let i = 0;
     while (i < SCENES.length - 1 && t >= start + SCENES[i]) start += SCENES[i++];
     const local = t - start;
     const dur = SCENES[i];
-    [this.outside, this.greenhouse, this.post, this.heart, this.foundry, this.pov][i].call(this, g, local, local / dur);
+    [this.outside, this.greenhouse, this.post, this.heart, this.foundry, this.pov][i].call(this, g, local, Math.min(1, local / dur));
     if (i < this.lines.length) this.caption(g, this.lines[i], local);
-    this.fade(g, local, dur);
+    if (this.waiting) this.prompt(g, t);
+    else {
+      this.fade(g, local, i === SCENES.length - 1 ? dur + 10 : dur);
+      this.holdBar(g);
+    }
     this.scanlines(g);
   };
+
+  /** Barra no canto que enche enquanto um botão está segurado. */
+  private holdBar(g: CanvasRenderingContext2D): void {
+    if (this.holdSince < 0) return;
+    const k = Math.min(1, (performance.now() - this.holdSince) / 1000 / HOLD);
+    const x = W - 50;
+    const y = H - 9;
+    this.rect(g, x - 1, y - 1, 42, 5, C.noite);
+    this.rect(g, x, y, 40, 3, C.berinjela);
+    this.rect(g, x, y, Math.round(40 * k), 3, C.lima);
+  }
+
+  /** "Pressione qualquer tecla", piscando, no fim. */
+  private prompt(g: CanvasRenderingContext2D, t: number): void {
+    const p = this.press;
+    if (!p.img.complete || Math.floor(t * 2) % 2 === 1) return;
+    const x = Math.round((W - p.w) / 2);
+    const y = H - 24;
+    this.rect(g, x - 4, y - 2, p.w + 8, p.h + 3, C.noite);
+    this.tinted(g, p.img, x, y, C.creme);
+  }
 
   /** Entrada e saída de cada cena em pontilhado (4 passos, como o resto do jogo). */
   private fade(g: CanvasRenderingContext2D, local: number, dur: number): void {
