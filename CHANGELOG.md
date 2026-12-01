@@ -1,0 +1,46 @@
+# Changelog
+
+Todas as mudanças relevantes do projeto ficam registradas aqui.
+
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [Não lançado]
+
+## [0.1.0] - 2026-12-01
+
+Primeira versão numerada. O jogo agora se chama **Night Shift** (em português, **Plantão**).
+
+### Adicionado
+
+#### Versão nativa (Mac, Windows e Linux)
+
+- Primeira versão nativa, em Rust com Bevy, sem navegador.
+- Arena Vigília completa, com o corredor secreto e as caixas no mesmo lugar da versão web.
+- Movimento em primeira pessoa: andar, correr, pular e subir degraus, com colisão nas paredes.
+- Mouse, teclado e controle (gamepad).
+- Visual em pixel art igual ao da versão web: cerca de 200 linhas, contorno, neblina em faixas e paleta de 16 cores.
+- Builds para Mac com Apple Silicon (`.dmg`), Windows x64 (`.zip`) e Linux x64 (`.tar.gz`).
+
+#### Versão web
+
+- Abertura em pixel art no início do primeiro capítulo, em português e inglês. Para pular, segure uma tecla por 5 segundos.
+- Jogo em inglês e português, com seletor de idioma nos ajustes.
+- Menu em etapas (fase, dificuldade, ritmo), tela de abertura e jogo salvo com 3 perfis.
+- Efeitos sonoros para armas, inimigos, passos, ondas e menus.
+- Música com um tema por fase, que ganha camadas durante o combate.
+- Tela de ajustes: sensibilidade, inverter Y, campo de visão, tamanho do pixel, mira e medidor de FPS.
+- Ritmo Rápido, independente da dificuldade.
+- Cinco fases: Vigília, Estufa, Fundição, Arquivo e Núcleo, com o chefe Coração.
+- Quatro armas: Rifle de Energia, Espalhador, Lança-Arco e Morteiro de Plasma.
+- Inimigos: Rastejador, Drone, Enxame de Vespas com Colmeias, Sentinela, Guardião, Espectro e Prisma.
+- Dificuldades Fácil, Normal, Difícil e Pesadelo (liberada ao vencer tudo no Difícil).
+- HUD em pixel art e efeitos em quadros.
+- Publicação na Netlify.
+
+### Mudado
+
+- Visual em pixel art 3D: inimigos em 8 direções, paredes com tijolo, grade, ladrilho e cano, contorno nas quinas.
+- Novo nome: **Night Shift** / **Plantão** (antes "ORBITA: Última Vigília").
+
+[Não lançado]: https://github.com/mtgr18977/sassamaru-fps-web/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mtgr18977/sassamaru-fps-web/releases/tag/v0.1.0

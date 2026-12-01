@@ -43,3 +43,18 @@ src/
 ```
 
 No console do navegador, `window.game` dá acesso ao jogo para depuração.
+
+## Versão nativa
+
+A pasta `native/` tem a versão nativa (Rust + Bevy) para Mac, Windows e Linux. Para rodar:
+
+```bash
+cd native
+cargo run --release
+```
+
+Os builds prontos ficam nas [releases](https://github.com/mtgr18977/sassamaru-fps-web/releases). O histórico de versões está no [CHANGELOG.md](CHANGELOG.md).
+
+## Licença
+
+Código aberto, sob a licença MIT ou a Apache 2.0, à sua escolha. Veja [LICENSE-MIT](LICENSE-MIT) e [LICENSE-APACHE](LICENSE-APACHE).
