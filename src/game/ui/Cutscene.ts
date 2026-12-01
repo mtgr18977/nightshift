@@ -35,6 +35,18 @@ function rng(seed: number): () => number {
 /** Duração de cada cena, em segundos. */
 const SCENES = [6, 7, 5, 7, 7, 4];
 const TOTAL = SCENES.reduce((a, b) => a + b, 0);
+/**
+ * Abertura de cada capítulo, pela fase que abre o capítulo. Por enquanto só
+ * existe a do capítulo 1 (Vigília); os próximos capítulos entram aqui com as
+ * suas cenas e textos.
+ */
+const CHAPTER_OPENERS: Record<string, number> = { vigilia: 1 };
+
+/** Número do capítulo que esta fase abre (e que tem abertura), ou null. */
+export function chapterIntro(levelId: string): number | null {
+  return CHAPTER_OPENERS[levelId] ?? null;
+}
+
 /** Segundos segurando um botão para pular. */
 const HOLD = 5;
 

@@ -1,4 +1,4 @@
-import { Cutscene } from './ui/Cutscene';
+import { Cutscene, chapterIntro } from './ui/Cutscene';
 import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
@@ -333,9 +333,9 @@ export class Match implements GameSystem {
   }
 
   // ---------- Fase e dificuldade ----------
-  /** Jogar no menu: na primeira fase, a abertura toca antes; a partida começa no toque que a fecha. */
+  /** Jogar no menu: na fase que abre um capítulo, a abertura toca antes; a partida começa no toque que a fecha. */
   private startFromMenu(container: HTMLElement): void {
-    if (this.level.id !== LEVELS[0].id) {
+    if (chapterIntro(this.level.id) === null) {
       this.startLevel();
       return;
     }
