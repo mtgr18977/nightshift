@@ -45,7 +45,8 @@ const W = 5;
 /** Altura total da célula: 2 linhas de acento + 7 da letra + 1 de cedilha. */
 const H = 10;
 
-function glyphRows(ch: string): string[] {
+/** Linhas da letra (5 colunas × 10 linhas; a letra ocupa as linhas 2 a 8). "#" = aceso. */
+export function glyphRows(ch: string): string[] {
   const rows = new Array<string>(H).fill('.....');
   const acc = ACCENTED[ch];
   const base = G[acc ? acc[0] : ch] ?? G['?'];
