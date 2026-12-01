@@ -163,7 +163,7 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 .menu-panel { width: min(460px, calc(100vw - 32px)); box-sizing: border-box; gap: 10px; padding: 20px 24px; }
 .menu-panel .title { margin-bottom: 2px; }
 .menu-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
-.menu-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .menu-nav { margin-top: 2px; }
 .menu-nav .btn:only-child { grid-column: 1 / -1; }
 .btn-two { display: flex; flex-direction: column; align-items: center; gap: 6px; }

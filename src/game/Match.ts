@@ -1,3 +1,4 @@
+import { Cutscene, chapterIntro } from './ui/Cutscene';
 import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
@@ -112,7 +113,7 @@ export class Match implements GameSystem {
     this.readChoices();
 
     this.hud = new HUD(container, {
-      onStart: () => this.startLevel(),
+      onStart: () => this.startFromMenu(container),
       onContinue: () => this.continueSaved(),
       onResume: () => game.resume(),
       onRestart: () => this.startLevel(),
@@ -332,6 +333,16 @@ export class Match implements GameSystem {
   }
 
   // ---------- Fase e dificuldade ----------
+  /** Jogar no menu: na fase que abre um capítulo, a abertura toca antes; a partida começa no toque que a fecha. */
+  private startFromMenu(container: HTMLElement): void {
+    if (chapterIntro(this.level.id) === null) {
+      this.startLevel();
+      return;
+    }
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    new Cutscene(container, () => this.startLevel());
+  }
+
   /** Toda partida começa com o mapa refeito (anéis caídos, válvulas e núcleos voltam). */
   private startLevel(): void {
     // Partida nova substitui o jogo salvo deste perfil.
