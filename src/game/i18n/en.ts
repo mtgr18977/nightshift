@@ -10,6 +10,16 @@ export const EN: Strings = {
     tip: 'Try an up-to-date desktop browser (Chrome, Firefox, Edge or Safari) with hardware acceleration turned on.',
   },
 
+  intro: {
+    lines: [
+      'Sassamaru Station. Night shift.',
+      'Up here we grow the food for everyone down below.',
+      'Tonight, the shift is yours.',
+      '03:12. The Heart stopped answering.',
+      'And started building something else.',
+    ],
+  },
+
   splash: {
     press: 'PRESS ANY KEY',
     aria: (title: string) => `${title}. Press any key to start`,
@@ -52,6 +62,7 @@ export const EN: Strings = {
     profiles: 'Profiles',
     settings: 'Settings',
     controls: 'Controls',
+    intro: 'Intro',
     autosaveHint: 'The game saves automatically at the end of every wave and whenever you complete an objective.',
     steps: ['LEVEL', 'DIFFICULTY', 'PACE', 'PLAY'],
     newGameTitle: 'NEW GAME',

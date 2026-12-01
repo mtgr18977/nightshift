@@ -192,7 +192,7 @@ export class MainMenu {
     list.appendChild(button(T.newGame, () => this.go('level'), m.continueInfo ? '' : 'btn-primary'));
     list.appendChild(button(T.profiles, () => this.go('slots')));
     const row = el('div', 'menu-row');
-    row.append(button(T.settings, () => this.actions.onSettings()), button(T.controls, () => this.go('controls')));
+    row.append(button(T.settings, () => this.actions.onSettings()), button(T.controls, () => this.go('controls')), button(T.intro, () => window.dispatchEvent(new Event('play-intro'))));
     list.appendChild(row);
     out.push(list);
     out.push(el('p', 'hint', T.autosaveHint));
