@@ -57,8 +57,8 @@ export interface WeaponStats {
  */
 export abstract class Weapon {
   abstract readonly id: string;
-  /** Nome no HUD (maiúsculas, fonte pixel). */
-  abstract readonly label: string;
+  /** Nome no HUD (maiúsculas, fonte pixel, no idioma atual). */
+  abstract get label(): string;
 
   ammo: number;
   reserve: number;

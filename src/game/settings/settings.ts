@@ -9,7 +9,11 @@ const KEY = 'orbita.settings.v1';
 
 export type CrosshairSize = 'pequena' | 'media' | 'grande';
 
+/** Idioma dos textos do jogo (ver i18n). */
+export type Language = 'en' | 'pt';
+
 export interface Settings {
+  language: Language;
   /** Multiplica a sensibilidade base do mouse (CONFIG.player.mouseSensitivity). */
   sensitivity: number;
   invertY: boolean;
@@ -28,7 +32,18 @@ export interface Settings {
   musicVolume: number;
 }
 
+/** Idioma inicial: português se o navegador estiver em português, senão inglês. */
+function browserLanguage(): Language {
+  try {
+    const tag = navigator.languages?.[0] ?? navigator.language ?? '';
+    return tag.toLowerCase().startsWith('pt') ? 'pt' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  language: browserLanguage(),
   sensitivity: 1,
   invertY: false,
   fovOffset: 0,
@@ -47,17 +62,10 @@ export const LIMITS = {
   volume: { min: 0, max: 1, step: 0.05 },
 } as const;
 
-export const PIXEL_OPTIONS: readonly { value: number; label: string }[] = [
-  { value: 150, label: 'Grossos' },
-  { value: 200, label: 'Padrão' },
-  { value: 270, label: 'Finos' },
-];
+/** Os nomes das opções ficam em i18n (settings.pixelOptions, settings.crosshairOptions). */
+export const PIXEL_OPTIONS: readonly number[] = [150, 200, 270];
 
-export const CROSSHAIR_OPTIONS: readonly { value: CrosshairSize; label: string }[] = [
-  { value: 'pequena', label: 'Pequena' },
-  { value: 'media', label: 'Média' },
-  { value: 'grande', label: 'Grande' },
-];
+export const CROSSHAIR_OPTIONS: readonly CrosshairSize[] = ['pequena', 'media', 'grande'];
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
@@ -71,8 +79,9 @@ function sanitize(raw: Partial<Settings>): Settings {
   if (typeof raw.fovOffset === 'number' && Number.isFinite(raw.fovOffset)) {
     s.fovOffset = Math.round(clamp(raw.fovOffset, LIMITS.fovOffset.min, LIMITS.fovOffset.max));
   }
-  if (PIXEL_OPTIONS.some((o) => o.value === raw.pixelHeight)) s.pixelHeight = raw.pixelHeight!;
-  if (CROSSHAIR_OPTIONS.some((o) => o.value === raw.crosshair)) s.crosshair = raw.crosshair!;
+  if (raw.language === 'en' || raw.language === 'pt') s.language = raw.language;
+  if (PIXEL_OPTIONS.includes(raw.pixelHeight!)) s.pixelHeight = raw.pixelHeight!;
+  if (CROSSHAIR_OPTIONS.includes(raw.crosshair!)) s.crosshair = raw.crosshair!;
   if (typeof raw.showFps === 'boolean') s.showFps = raw.showFps;
   for (const k of ['masterVolume', 'sfxVolume', 'musicVolume'] as const) {
     const v = raw[k];
@@ -107,8 +116,9 @@ export function updateSettings(patch: Partial<Settings>): void {
   for (const cb of listeners) cb(SETTINGS);
 }
 
+/** Volta tudo ao padrão, menos o idioma. */
 export function resetSettings(): void {
-  updateSettings({ ...DEFAULT_SETTINGS });
+  updateSettings({ ...DEFAULT_SETTINGS, language: SETTINGS.language });
 }
 
 function save(): void {

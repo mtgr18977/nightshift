@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MORTAR } from '../combat/config';
 import { PALETTE } from '../render/palette';
 import { Weapon, type FireRequest } from './Weapon';
+import { t } from '../i18n';
 
 export const GRENADE_COLOR = PALETTE.rosa;
 
@@ -12,7 +13,9 @@ export const GRENADE_COLOR = PALETTE.rosa;
  */
 export class PlasmaMortar extends Weapon {
   readonly id = 'mortar';
-  readonly label = 'MORTEIRO DE PLASMA';
+  get label(): string {
+    return t().weapons.mortar;
+  }
 
   private drum = new THREE.Group();
   private loaded: THREE.Mesh;

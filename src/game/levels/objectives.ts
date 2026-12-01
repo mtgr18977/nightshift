@@ -4,6 +4,7 @@ import type { EnemyKind } from '../enemies/Enemy';
 import type { Heart } from '../enemies/Heart';
 import type { WaveEnemy } from '../waves/WaveManager';
 import type { Difficulty } from './difficulty';
+import { t } from '../i18n';
 
 /** O que um objetivo pode usar do Match. */
 export interface ObjectiveHost {
@@ -26,7 +27,7 @@ export interface Objective {
   text(): string;
   /** Linha da tela de resultado. */
   resultRow(): [string, string];
-  victoryTitle: string;
+  readonly victoryTitle: string;
   /** Aviso de interação (barra de "segure E"), ou null. */
   prompt(): { text: string; progress: number } | null;
   /** Estado para o jogo salvo (JSON). */
@@ -42,7 +43,9 @@ function flags(data: unknown, n: number): boolean[] {
 
 /** Fundição: abrir válvulas segurando E perto delas. Levar dano zera a válvula em curso. */
 export class ValvesObjective implements Objective {
-  readonly victoryTitle = 'FORNO RESFRIADO';
+  get victoryTitle(): string {
+    return t().objectives.valves.victory;
+  }
   private opened: boolean[] = [];
   private progress: number[] = [];
   private near = -1;
@@ -63,7 +66,7 @@ export class ValvesObjective implements Objective {
       if (amount <= 0) return;
       if (this.near >= 0 && !this.opened[this.near] && this.progress[this.near] > 0) {
         this.progress[this.near] = 0;
-        this.host.banner('INTERROMPIDO', 1, 'Levar dano zera a válvula');
+        this.host.banner(t().objectives.valves.interrupted, 1, t().objectives.valves.interruptedSub);
       }
     });
   }
@@ -91,7 +94,7 @@ export class ValvesObjective implements Objective {
         const left = this.opened.filter((o) => !o).length;
         if (left === 0) this.host.win();
         else {
-          this.host.banner('VÁLVULA ABERTA', 2.5, `Faltam ${left}`);
+          this.host.banner(t().objectives.valves.opened, 2.5, t().banner.left(left));
           // Cada válvula aberta chama reforços.
           this.host.spawnNear('drone', 2);
           this.host.checkpoint();
@@ -103,14 +106,14 @@ export class ValvesObjective implements Objective {
   }
 
   text(): string {
-    return `VÁLVULAS ${this.opened.filter(Boolean).length}/${this.spots.length}`;
+    return t().objectives.valves.hud(this.opened.filter(Boolean).length, this.spots.length);
   }
   resultRow(): [string, string] {
-    return ['Válvulas abertas', `${this.opened.filter(Boolean).length} / ${this.spots.length}`];
+    return [t().objectives.valves.row, `${this.opened.filter(Boolean).length} / ${this.spots.length}`];
   }
   prompt(): { text: string; progress: number } | null {
     if (this.near < 0) return null;
-    return { text: 'SEGURE E PARA ABRIR', progress: this.progress[this.near] };
+    return { text: t().objectives.valves.prompt, progress: this.progress[this.near] };
   }
   save(): unknown {
     return this.opened;
@@ -123,7 +126,9 @@ export class ValvesObjective implements Objective {
 
 /** Arquivo: pegar os núcleos (encostar) e voltar à saída. */
 export class CoresObjective implements Objective {
-  readonly victoryTitle = 'DADOS RESGATADOS';
+  get victoryTitle(): string {
+    return t().objectives.cores.victory;
+  }
   private taken: boolean[] = [];
   private returning = false;
 
@@ -160,11 +165,11 @@ export class CoresObjective implements Objective {
         const left = this.taken.filter((t) => !t).length;
         // Pegar um núcleo acorda o arquivo: reforços.
         this.host.spawnNear('crawler', 2);
-        if (left > 0) this.host.banner('NÚCLEO COLETADO', 2.5, `Faltam ${left}`);
+        if (left > 0) this.host.banner(t().objectives.cores.collected, 2.5, t().banner.left(left));
         else {
           this.returning = true;
           this.map?.setMarker?.('exit', 0, 1);
-          this.host.banner('TODOS OS NÚCLEOS', 3, 'Volte à saída (ponto de partida)');
+          this.host.banner(t().objectives.cores.all, 3, t().objectives.cores.allSub);
           this.host.spawnNear('specter', 1);
         }
         this.host.checkpoint();
@@ -175,10 +180,11 @@ export class CoresObjective implements Objective {
   }
 
   text(): string {
-    return this.returning ? 'VOLTE À SAÍDA' : `NÚCLEOS ${this.taken.filter(Boolean).length}/${this.taken.length}`;
+    const C = t().objectives.cores;
+    return this.returning ? C.returnHud : C.hud(this.taken.filter(Boolean).length, this.taken.length);
   }
   resultRow(): [string, string] {
-    return ['Núcleos coletados', `${this.taken.filter(Boolean).length} / ${this.taken.length}`];
+    return [t().objectives.cores.row, `${this.taken.filter(Boolean).length} / ${this.taken.length}`];
   }
   prompt(): null {
     return null;
@@ -196,7 +202,9 @@ export class CoresObjective implements Objective {
 
 /** Núcleo: derrotar o Coração. A cada terço de vida, o anel de fora do chão cai. */
 export class BossObjective implements Objective {
-  readonly victoryTitle = 'ESTAÇÃO SALVA';
+  get victoryTitle(): string {
+    return t().objectives.boss.victory;
+  }
   private boss: Heart | null = null;
   private stage = 0;
   private warnTimer = -1;
@@ -208,7 +216,7 @@ export class BossObjective implements Objective {
     this.boss = this.host.spawn('heart', spot.clone(), 1, this.host.difficulty.enemyHp)[0] as unknown as Heart;
     this.stage = 0;
     this.warnTimer = -1;
-    this.host.banner('O CORAÇÃO DESPERTOU', 3, 'Atire no núcleo quando a casca abrir');
+    this.host.banner(t().objectives.boss.awake, 3, t().objectives.boss.awakeSub);
   }
 
   update(dt: number): void {
@@ -224,7 +232,8 @@ export class BossObjective implements Objective {
     if (want > this.stage && this.warnTimer < 0) {
       this.warnTimer = 3;
       this.host.game.arena.current?.dropRing?.(this.stage + 1, true);
-      this.host.banner('O CHÃO VAI CAIR', 3, this.stage === 0 ? 'Saia do anel de fora' : 'Corra para o centro ou para as ilhas');
+      const B = t().objectives.boss;
+      this.host.banner(B.floor, 3, this.stage === 0 ? B.floorOuter : B.floorInner);
     }
     if (this.warnTimer >= 0) {
       this.warnTimer -= dt;
@@ -243,10 +252,11 @@ export class BossObjective implements Objective {
   }
 
   text(): string {
-    return `CORAÇÃO ${Math.ceil(this.bossFraction * 100)}%`;
+    return t().objectives.boss.hud(Math.ceil(this.bossFraction * 100));
   }
   resultRow(): [string, string] {
-    return ['Coração', this.boss && this.boss.alive ? `${Math.ceil(this.bossFraction * 100)}% de vida` : 'Destruído'];
+    const B = t().objectives.boss;
+    return [B.row, this.boss && this.boss.alive ? B.hp(Math.ceil(this.bossFraction * 100)) : B.destroyed];
   }
   prompt(): null {
     return null;

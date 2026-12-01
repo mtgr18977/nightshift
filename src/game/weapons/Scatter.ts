@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SCATTER } from '../combat/config';
 import { PALETTE } from '../render/palette';
 import { Weapon, type FireRequest } from './Weapon';
+import { t } from '../i18n';
 
 const PELLET_COLOR = PALETTE.pessego;
 
@@ -12,7 +13,9 @@ const PELLET_COLOR = PALETTE.pessego;
  */
 export class Scatter extends Weapon {
   readonly id = 'scatter';
-  readonly label = 'ESPALHADOR';
+  get label(): string {
+    return t().weapons.scatter;
+  }
 
   private pump = new THREE.Group();
   private stripeMat: THREE.MeshToonMaterial;

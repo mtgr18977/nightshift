@@ -1,5 +1,6 @@
 import { pixelTextImage } from './pixelFont';
 import { PALETTE } from '../render/palette';
+import { t } from '../i18n';
 
 /**
  * Tela de abertura, desenhada pixel a pixel num canvas pequeno (320×180)
@@ -57,7 +58,7 @@ export class Splash {
     this.root = document.createElement('div');
     this.root.className = 'splash';
     this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-label', 'ORBITA: Última Vigília. Pressione qualquer tecla para começar');
+    this.root.setAttribute('aria-label', t().splash.aria(t().title));
     this.canvas = document.createElement('canvas');
     this.canvas.width = W;
     this.canvas.height = H;
@@ -70,10 +71,11 @@ export class Splash {
 
     // Texto na fonte pixel do jogo, como imagem (escala 1: ampliado junto com o canvas).
     this.texts = {
-      title: this.img('ORBITA', 4),
-      sub: this.img('ÚLTIMA VIGÍLIA', 1),
-      press: this.img('PRESSIONE QUALQUER TECLA', 1),
+      press: this.img(t().splash.press, 1),
     };
+    // Nome com mais de uma palavra (NIGHT SHIFT) vai em duas linhas, para não cobrir o planeta.
+    const name = t().title;
+    this.titleLines = ([...name].length > 8 ? name.split(' ') : [name]).map((line) => this.img(line, 4));
 
     parent.appendChild(this.root);
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -83,7 +85,8 @@ export class Splash {
     this.raf = requestAnimationFrame(this.frame);
   }
 
-  private texts: Record<'title' | 'sub' | 'press', { img: HTMLImageElement; w: number; h: number }>;
+  private titleLines: { img: HTMLImageElement; w: number; h: number }[];
+  private texts: Record<'press', { img: HTMLImageElement; w: number; h: number }>;
 
   private img(text: string, scale: number): { img: HTMLImageElement; w: number; h: number } {
     const t = pixelTextImage(text, scale);
@@ -286,15 +289,18 @@ export class Splash {
   }
 
   private titleBlock(g: CanvasRenderingContext2D, t: number): void {
-    const { title, sub, press } = this.texts;
-    if (!title.img.complete) return;
+    const { press } = this.texts;
+    if (!this.titleLines.every((l) => l.img.complete)) return;
     const tx = 18;
     const ty = 28 + Math.round(Math.sin(t * 1.4) * 1.5);
     // Sombra dura (rosa) e contorno escuro, depois o título lima.
-    this.tinted(g, title.img, tx + 2, ty + 2, C.rosa);
-    this.tinted(g, title.img, tx + 1, ty + 1, C.noite);
-    this.tinted(g, title.img, tx, ty, C.lima);
-    this.tinted(g, sub.img, tx + 2, ty + title.h + 4, C.laranja);
+    let y = ty;
+    for (const line of this.titleLines) {
+      this.tinted(g, line.img, tx + 2, y + 2, C.rosa);
+      this.tinted(g, line.img, tx + 1, y + 1, C.noite);
+      this.tinted(g, line.img, tx, y, C.lima);
+      y += line.h + 4;
+    }
     if (Math.floor(t * 2) % 2 === 0 || t < 0.6) {
       const px = Math.round((W - press.w) / 2);
       g.fillStyle = C.noite;

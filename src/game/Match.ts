@@ -6,6 +6,7 @@ import type { Enemy, EnemyKind } from './enemies/Enemy';
 import type { Hive } from './enemies/Hive';
 import { WaveManager, type WaveEnemy, type WaveEvent } from './waves/WaveManager';
 import { LEVELS, levelById, type LevelDef } from './levels/levels';
+import { onLanguageChange, t } from './i18n';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress, type Checkpoint } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
@@ -37,21 +38,22 @@ export interface CombatPort {
 
 /** "Fase 2 Estufa, onda 3, Normal" para o Continuar e os perfis. */
 function checkpointLabel(c: Checkpoint): string {
+  const T = t();
   const l = levelById(c.level);
-  const d = difficultyById(c.difficulty);
-  const pace = c.pace === 'rapido' ? ' + Rápido' : '';
-  return `Fase ${l.number} ${l.name}, onda ${c.wavesDone + 1}, ${d.name}${pace}`;
+  const pace = c.pace === 'rapido' ? T.paces.rapido.name : null;
+  return T.save.checkpoint(l.number, T.levels[l.id].name, c.wavesDone + 1, T.difficulties[difficultyById(c.difficulty).id].name, pace);
 }
 
 /** "hoje 18:40", "ontem 09:12" ou "28/11 21:05". */
 function when(ms: number): string {
   const d = new Date(ms);
-  const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const S = t().save;
+  const hm = d.toLocaleTimeString(S.locale, { hour: '2-digit', minute: '2-digit' });
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(new Date()) - day(d)) / 86400000);
-  if (diff === 0) return `hoje ${hm}`;
-  if (diff === 1) return `ontem ${hm}`;
-  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hm}`;
+  if (diff === 0) return S.today(hm);
+  if (diff === 1) return S.yesterday(hm);
+  return `${d.toLocaleDateString(S.locale, { day: '2-digit', month: '2-digit' })} ${hm}`;
 }
 
 /** Fração da reserva de cada arma devolvida ao fim de uma onda. */
@@ -150,6 +152,8 @@ export class Match implements GameSystem {
     window.addEventListener('pagehide', this.onPageHide);
     this.applyLevel();
     this.refreshMenu();
+    // Trocou o idioma nos ajustes: o menu remonta com os textos novos.
+    this.unsubscribers.push(onLanguageChange(() => this.refreshMenu()));
     // Fica pedido: começa a tocar no primeiro clique ou tecla (o navegador exige um gesto).
     music.play(this.level.id, 'calma');
     this.hudRaf = requestAnimationFrame(this.tickHud);
@@ -287,7 +291,7 @@ export class Match implements GameSystem {
         if (this.objective && from.objective !== undefined) this.objective.restore(from.objective);
         this.waves.resumeAfter(from.wavesDone);
         if (from.wavesDone > 0) this.game.setPhase('waveBreak');
-        this.hud.showBanner('JOGO CARREGADO', 2.5, from.wavesDone > 0 ? `Onda ${from.wavesDone + 1} a caminho` : undefined);
+        this.hud.showBanner(t().banner.gameLoaded, 2.5, from.wavesDone > 0 ? t().banner.waveIncoming(from.wavesDone + 1) : undefined);
       } else {
         this.waves.start();
       }
@@ -436,21 +440,22 @@ export class Match implements GameSystem {
     const total = LEVELS.length;
     const clearedCount = (id: string) => this.progress.clearedOn(id).length > 0;
     const c = this.progress.checkpoint;
+    const T = t();
     const m: MenuModel = {
       levels: LEVELS.map((l) => ({
         id: l.id,
-        label: `${l.number} ${l.name}`,
-        hint: l.lead,
+        label: `${l.number} ${T.levels[l.id].name}`,
+        hint: T.levels[l.id].lead,
         locked: !this.progress.isLevelUnlocked(l.id),
         cleared: clearedCount(l.id),
       })),
       selectedLevel: this.level.id,
       difficulties: DIFFICULTIES.map((d) => {
         const locked = !this.isDifficultyUnlocked(d.id);
-        return { id: d.id, label: d.name, hint: locked ? 'Vença todas as fases no Difícil para liberar' : d.hint, locked };
+        return { id: d.id, label: T.difficulties[d.id].name, hint: locked ? T.nightmareLocked : T.difficulties[d.id].hint, locked };
       }),
       selectedDifficulty: this.difficulty.id,
-      paces: PACES.map((p) => ({ id: p.id, label: p.name, hint: p.hint, locked: false })),
+      paces: PACES.map((p) => ({ id: p.id, label: T.paces[p.id].name, hint: T.paces[p.id].hint, locked: false })),
       selectedPace: PACE.id,
       slot: this.progress.slot,
       clearedLabel: `${LEVELS.filter((l) => clearedCount(l.id)).length}/${total}`,
@@ -459,12 +464,12 @@ export class Match implements GameSystem {
         slot: s.slot,
         empty: s.empty,
         active: s.slot === this.progress.slot,
-        title: s.empty ? 'VAZIO' : `${s.cleared}/${total} FASES`,
+        title: s.empty ? T.save.empty : T.save.clearedOf(s.cleared, total),
         detail: s.checkpoint
-          ? `Salvo: ${checkpointLabel(s.checkpoint)} - ${when(s.checkpoint.savedAt)}`
+          ? T.save.saved(checkpointLabel(s.checkpoint), when(s.checkpoint.savedAt))
           : s.empty
-            ? 'Nenhum jogo ainda'
-            : `Sem partida em andamento${s.touchedAt ? ` - ${when(s.touchedAt)}` : ''}`,
+            ? T.save.none
+            : T.save.noRun(s.touchedAt ? when(s.touchedAt) : null),
       })),
     };
     this.hud.setMenu(m);
@@ -520,7 +525,7 @@ export class Match implements GameSystem {
     this.hivesDestroyed++;
     const left = o.count - this.hivesDestroyed;
     if (left > 0) {
-      this.hud.showBanner('COLMEIA DESTRUÍDA', 2.5, `Faltam ${left}`);
+      this.hud.showBanner(t().banner.hiveDestroyed, 2.5, t().banner.left(left));
       sfx.play('objective');
       this.saveCheckpoint();
     } else {
@@ -547,7 +552,7 @@ export class Match implements GameSystem {
       p.heal(STATION_HEAL);
       st.setReady(false);
       this.stationCooldown[i] = STATION_COOLDOWN;
-      this.hud.showBanner(`+${Math.round(p.health - before)} DE VIDA`, 1.5);
+      this.hud.showBanner(t().banner.healthGained(Math.round(p.health - before)), 1.5);
       sfx.play('heal');
     });
   }
@@ -563,8 +568,8 @@ export class Match implements GameSystem {
   private objectiveText(): string {
     const o = this.level.objective;
     if (this.objective) return this.objective.text();
-    if (o.kind === 'hives') return `COLMEIAS ${this.hivesDestroyed}/${o.count}`;
-    return `ONDA ${Math.max(1, this.waves.wave)}/${this.waves.totalWaves}`;
+    if (o.kind === 'hives') return t().hud.hivesOf(this.hivesDestroyed, o.count);
+    return t().hud.waveOf(Math.max(1, this.waves.wave), this.waves.totalWaves);
   }
 
   private onStateChange(s: GameState): void {
@@ -574,28 +579,31 @@ export class Match implements GameSystem {
       const min = Math.floor(st.timeSeconds / 60);
       const sec = Math.floor(st.timeSeconds % 60).toString().padStart(2, '0');
       const o = this.level.objective;
+      const T = t();
+      const R = T.result;
       const goal: [string, string] = this.objective
         ? this.objective.resultRow()
         : o.kind === 'hives'
-          ? ['Colmeias destruídas', `${this.hivesDestroyed} / ${o.count}`]
-          : ['Ondas concluídas', `${st.wavesCleared} / ${this.waves.totalWaves}`];
+          ? [R.hivesDestroyed, `${this.hivesDestroyed} / ${o.count}`]
+          : [R.wavesCleared, `${st.wavesCleared} / ${this.waves.totalWaves}`];
+      const diff = T.difficulties[this.difficulty.id].name;
       const victory = s === 'victory';
       sfx.play(victory ? 'victory' : 'defeat');
       this.hud.setResult({
         victory,
-        title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? 'JARDIM LIMPO' : 'ESTAÇÃO DEFENDIDA') : 'VOCÊ CAIU',
+        title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? R.gardenCleared : R.stationDefended) : R.youFell,
         rows: [
-          ['Fase', `${this.level.number} ${this.level.name}`],
-          ['Dificuldade', PACE.id === 'padrao' ? this.difficulty.name : `${this.difficulty.name} + ${PACE.name}`],
+          [R.level, `${this.level.number} ${T.levels[this.level.id].name}`],
+          [R.difficulty, PACE.id === 'padrao' ? diff : `${diff} + ${T.paces[PACE.id].name}`],
           goal,
-          ['Inimigos abatidos', String(st.kills)],
-          ['Precisão', `${acc}% (${st.shotsHit}/${st.shotsFired})`],
-          ['Dano recebido', String(Math.round(st.damageTaken))],
-          ['Tempo', `${min}:${sec}`],
+          [R.kills, String(st.kills)],
+          [R.accuracy, `${acc}% (${st.shotsHit}/${st.shotsFired})`],
+          [R.damageTaken, String(Math.round(st.damageTaken))],
+          [R.time, `${min}:${sec}`],
         ],
         hasNext: victory && !!this.nextLevel(),
         canContinue: !victory && !!this.progress.checkpoint,
-        note: victory && this.justUnlockedNightmare ? 'PESADELO DESBLOQUEADO' : undefined,
+        note: victory && this.justUnlockedNightmare ? R.nightmareUnlocked : undefined,
       });
     }
     if (s === 'menu') this.refreshMenu();
@@ -624,9 +632,9 @@ export class Match implements GameSystem {
         sfx.play('waveStart');
         music.setIntensity(this.combatIntensity());
         this.hud.showBanner(
-          `ONDA ${e.wave}`,
+          t().hud.wave(e.wave),
           2,
-          this.waves.looping ? 'Reforços chegando' : e.wave === this.waves.totalWaves ? 'Última onda' : undefined,
+          this.waves.looping ? t().banner.reinforcements : e.wave === this.waves.totalWaves ? t().banner.lastWave : undefined,
         );
         break;
       case 'waveCleared':
@@ -637,7 +645,7 @@ export class Match implements GameSystem {
           this.combat?.refillAmmo(WAVE_CLEAR_AMMO);
           const healed = Math.round(this.game.player.health - before);
           sfx.play('waveClear');
-          this.hud.showBanner('ONDA CONCLUÍDA', 3, healed > 0 ? `+${healed} de vida · munição reposta` : 'Munição reposta');
+          this.hud.showBanner(t().banner.waveCleared, 3, healed > 0 ? t().banner.healedAndAmmo(healed) : t().banner.ammo);
           this.game.setPhase('waveBreak');
           this.saveCheckpoint();
         }
@@ -690,8 +698,8 @@ export class Match implements GameSystem {
         objective: this.objectiveText(),
         detail:
           this.level.objective.kind !== 'waves'
-            ? `onda ${Math.max(1, this.waves.wave)} - ${remaining} inimigos`
-            : `${remaining} inimigos restantes`,
+            ? t().hud.waveEnemies(Math.max(1, this.waves.wave), remaining)
+            : t().hud.enemiesLeft(remaining),
         countdown: this.game.state === 'waveBreak' ? breakLeft : null,
         prompt: this.game.state === 'playing' ? this.objective?.prompt() ?? null : null,
         minimap: this.minimapData(),

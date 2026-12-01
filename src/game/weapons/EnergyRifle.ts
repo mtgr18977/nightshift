@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { COLORS, RIFLE } from '../combat/config';
 import { PALETTE } from '../render/palette';
 import { Weapon, type FireRequest } from './Weapon';
+import { t } from '../i18n';
 
 /**
  * Rifle de energia hitscan, automático. Arma 1.
@@ -9,7 +10,9 @@ import { Weapon, type FireRequest } from './Weapon';
  */
 export class EnergyRifle extends Weapon {
   readonly id = 'rifle';
-  readonly label = 'RIFLE DE ENERGIA';
+  get label(): string {
+    return t().weapons.rifle;
+  }
 
   private mag = new THREE.Group();
   private coilMat: THREE.MeshToonMaterial;

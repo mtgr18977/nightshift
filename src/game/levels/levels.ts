@@ -28,9 +28,6 @@ export type ObjectiveDef =
 export interface LevelDef {
   id: string;
   number: number;
-  name: string;
-  /** Uma frase para o menu. */
-  lead: string;
   /** 16 cores; a primeira é a do contorno (a mais escura). */
   palette: readonly number[];
   fog: { color: number; near: number; far: number };
@@ -80,8 +77,6 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 'vigilia',
     number: 1,
-    name: 'Vigília',
-    lead: 'Sobreviva a 5 ondas de máquinas corrompidas na arena da estação.',
     palette: PALETTE_LIST,
     fog: { color: CONFIG.colors.fog, near: 24, far: 95 },
     makeMap: () => new Arena(),
@@ -92,8 +87,6 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 'estufa',
     number: 2,
-    name: 'Estufa',
-    lead: 'Pragas tomaram o jardim. Destrua as 3 colmeias antes que as vespas tomem tudo.',
     palette: [...FIXED, ...Object.values(GREEN)],
     fog: { color: 0x2a1a3a, near: 16, far: 75 },
     makeMap: () => new Greenhouse(),
@@ -104,8 +97,6 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 'fundicao',
     number: 3,
-    name: 'Fundição',
-    lead: 'O forno vai explodir. Abra as 3 válvulas de resfriamento: no chão, numa plataforma e no alto da torre.',
     palette: [...FIXED, ...Object.values(FORGE)],
     fog: { color: 0x2b2228, near: 18, far: 80 },
     makeMap: () => new Foundry(),
@@ -116,8 +107,6 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 'arquivo',
     number: 4,
-    name: 'Arquivo',
-    lead: 'Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída.',
     palette: [...FIXED, ...Object.values(ARCHIVE)],
     fog: { color: 0x14101d, near: 3, far: 22 },
     makeMap: () => new Archive(),
@@ -130,8 +119,6 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 'nucleo',
     number: 5,
-    name: 'Núcleo',
-    lead: 'O Coração da estação acordou. Derrube-o antes que o chão desabe de vez.',
     palette: [...FIXED, ...Object.values(HEART_ROOM)],
     fog: { color: 0x1b1029, near: 20, far: 90 },
     makeMap: () => new CoreChamber(),
