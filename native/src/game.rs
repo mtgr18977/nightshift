@@ -1,6 +1,7 @@
-//! A partida na Vigília (porta de `Match.ts`, `WaveManager.ts` e `waveConfig.ts`):
-//! 5 ondas, pausa entre elas com cura e munição, estações de vida, vitória,
-//! derrota e "Jogar novamente". Dificuldade Normal, ritmo Padrão.
+//! A partida (porta de `Match.ts`, `WaveManager.ts` e `waveConfig.ts`):
+//! ondas, pausa entre elas com cura e munição, estações de vida, vitória e
+//! derrota, com a dificuldade e o ritmo escolhidos no menu. Os pedidos do menu
+//! (começar, recomeçar, voltar ao menu, sair) chegam por `Requests`.
 
 use bevy::prelude::*;
 
@@ -11,8 +12,10 @@ use crate::enemies::{EnemyKind, Enemies};
 use crate::i18n::{fill, t};
 use crate::materials::WorldMaterial;
 use crate::palette::role;
-use crate::player::{MouseLock, Player};
+use crate::player::Player;
 use crate::rng::Rng;
+use crate::flow::{Flow, Screen};
+use crate::pace::{DifficultyId, PaceId, difficulty, pace, set_pace};
 use crate::station::StationsReady;
 use crate::weapon::Arsenal;
 
@@ -43,9 +46,6 @@ const WAVES: [WaveDef; 5] = [
 ];
 
 use crate::combat_config::wasp::BAND as WASP_BAND;
-const BREAK_SECONDS: f32 = 8.0;
-/// Dificuldade Normal.
-const WAVE_HEAL: f32 = 25.0;
 const WAVE_AMMO: f32 = 0.4;
 const MIN_SPAWN_DISTANCE: f32 = 12.0;
 const STATION_HEAL: f32 = 40.0;
@@ -59,12 +59,17 @@ struct SpawnUnit {
 }
 
 /// Fila de grupos de uma onda, intercalando os tipos.
-fn build_queue(def: &WaveDef) -> Vec<SpawnUnit> {
+/// A dificuldade muda só a quantidade de drones, rastejadores e vespas.
+fn build_queue(def: &WaveDef, count_mult: f32) -> Vec<SpawnUnit> {
     let lists: Vec<Vec<SpawnUnit>> = def
         .enemies
         .iter()
-        .filter(|(_, n)| *n > 0)
         .map(|&(kind, n)| {
+            let n = if matches!(kind, Drone | Crawler | Wasp) { ((n as f32 * count_mult).round() as u32).max(1) } else { n };
+            (kind, n)
+        })
+        .filter(|(_, n)| *n > 0)
+        .map(|(kind, n)| {
             let band = if kind == Wasp { WASP_BAND } else { 1 };
             let mut list = vec![];
             let mut left = n;
@@ -96,6 +101,11 @@ enum WaveEvent {
 
 #[derive(Default)]
 struct Waves {
+    /// Ajustes da dificuldade e do ritmo.
+    hp_mult: f32,
+    count_mult: f32,
+    interval_mult: f32,
+    break_seconds: f32,
     index: Option<usize>,
     queue: Vec<SpawnUnit>,
     spawned: usize,
@@ -110,7 +120,7 @@ impl Waves {
     fn begin(&mut self, index: usize, events: &mut Vec<WaveEvent>) {
         self.index = Some(index);
         self.round += 1;
-        self.queue = build_queue(&WAVES[index]);
+        self.queue = build_queue(&WAVES[index], self.count_mult);
         self.spawned = 0;
         self.spawn_timer = 0.5;
         self.active.clear();
@@ -147,9 +157,9 @@ impl Waves {
             self.spawn_timer -= dt;
             if self.spawn_timer <= 0.0 {
                 let u = self.queue[self.spawned];
-                self.active.push(spawn(u.kind, u.size, def.hp, self.spawned));
+                self.active.push(spawn(u.kind, u.size, def.hp * self.hp_mult, self.spawned));
                 self.spawned += 1;
-                self.spawn_timer = def.interval;
+                self.spawn_timer = def.interval * self.interval_mult;
             }
         }
         if self.spawned >= self.queue.len() && self.active.is_empty() {
@@ -158,7 +168,7 @@ impl Waves {
                 self.finished = true;
                 events.push(WaveEvent::AllCleared);
             } else {
-                self.break_timer = BREAK_SECONDS;
+                self.break_timer = self.break_seconds;
             }
         }
         events
@@ -230,6 +240,9 @@ pub struct MatchState {
     pub remaining: u32,
     pub in_break: bool,
     pub break_remaining: f32,
+    wave_heal: f32,
+    /// A vitória desta partida acabou de liberar o Pesadelo.
+    pub nightmare_just_unlocked: bool,
 }
 
 impl Default for MatchState {
@@ -245,13 +258,48 @@ impl Default for MatchState {
             remaining: 0,
             in_break: false,
             break_remaining: 0.0,
+            wave_heal: 25.0,
+            nightmare_just_unlocked: false,
         }
     }
 }
 
-/// Condição de execução: a partida está rolando.
-pub fn in_play(m: Res<MatchState>) -> bool {
-    m.phase == Phase::Playing
+/// Fases que já existem nesta versão (as outras aparecem bloqueadas).
+pub const LEVEL_BUILT: [bool; 5] = [true, false, false, false, false];
+
+/// O que foi escolhido no menu.
+#[derive(Resource, Clone, Copy)]
+pub struct MatchConfig {
+    pub level: usize,
+    pub difficulty: DifficultyId,
+    pub pace: PaceId,
+}
+
+impl Default for MatchConfig {
+    fn default() -> Self {
+        Self { level: 0, difficulty: DifficultyId::Normal, pace: PaceId::Padrao }
+    }
+}
+
+/// Pedidos do menu, da pausa e da tela de resultado.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Request {
+    /// Começa a partida configurada (passando pela abertura na Vigília).
+    Play,
+    /// Começa já (fim da abertura, recomeçar, jogar novamente).
+    Start,
+    /// Sai da pausa.
+    Resume,
+    ToMenu,
+    Quit,
+}
+
+#[derive(Resource, Default)]
+pub struct Requests(pub Option<Request>);
+
+/// Condição de execução: a partida está na tela e rolando.
+pub fn match_running(flow: Res<Flow>) -> bool {
+    flow.screen == Screen::Playing
 }
 
 /// Começa a partida (também usado em "Jogar novamente").
@@ -264,16 +312,29 @@ fn start_match(
     level: &Level,
     health: &mut Health,
     arsenal: &mut Arsenal,
+    cfg: &MatchConfig,
     first_wave: usize,
 ) {
+    set_pace(cfg.pace);
+    let d = difficulty(cfg.difficulty);
+    let p = pace();
     m.phase = Phase::Playing;
     m.ended_for = 0.0;
+    m.nightmare_just_unlocked = false;
+    m.wave_heal = d.wave_heal;
     *stats = MatchStats::default();
-    *health = Health::default();
+    *health = Health { mult: d.damage_taken, ..default() };
     arsenal.reset();
+    arsenal.hold_fire = true;
     ready.0 = vec![true; level.stations.len()];
     m.station_cooldown = vec![0.0; level.stations.len()];
-    m.waves = Waves::default();
+    m.waves = Waves {
+        hp_mult: d.enemy_hp,
+        count_mult: d.enemy_count,
+        interval_mult: p.spawn_interval_mult,
+        break_seconds: d.break_seconds * p.break_mult,
+        ..default()
+    };
     let mut ev = vec![];
     let first = first_wave.min(WAVES.len() - 1);
     m.waves.round = first as u32;
@@ -292,25 +353,85 @@ fn wave_start_banner(banner: &mut Banner, n: u32) {
     banner.show(fill(s.wave, n, ""), sub, 2.0);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn setup_match(
-    mut commands: Commands,
-    level: Res<Level>,
-    mut health: ResMut<Health>,
-    mut arsenal: ResMut<Arsenal>,
-) {
+/// Testes: a partida começa já quando o jogo abre direto nela.
+pub fn test_start() -> bool {
+    std::env::var("NIGHT_SHIFT_SHOT").is_ok() || matches!(std::env::var("NIGHT_SHIFT_SCREEN").as_deref(), Ok("play" | "pause"))
+}
+
+pub fn setup_match(mut commands: Commands, level: Res<Level>, mut health: ResMut<Health>, mut arsenal: ResMut<Arsenal>) {
     let mut m = MatchState::default();
     let mut stats = MatchStats::default();
     let mut banner = Banner::default();
     let mut ready = StationsReady::default();
-    // Testes: NIGHT_SHIFT_WAVE=n começa na onda n.
-    let first = std::env::var("NIGHT_SHIFT_WAVE").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).max(1) - 1;
-    start_match(&mut m, &mut stats, &mut banner, &mut ready, &level, &mut health, &mut arsenal, first);
+    let cfg = MatchConfig::default();
+    if test_start() {
+        // Testes: NIGHT_SHIFT_WAVE=n começa na onda n.
+        let first = std::env::var("NIGHT_SHIFT_WAVE").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).max(1) - 1;
+        start_match(&mut m, &mut stats, &mut banner, &mut ready, &level, &mut health, &mut arsenal, &cfg, first);
+        arsenal.hold_fire = false;
+    }
+    commands.insert_resource(cfg);
     commands.insert_resource(m);
     commands.insert_resource(stats);
     commands.insert_resource(banner);
     commands.insert_resource(ready);
     commands.insert_resource(HitMarker::default());
+    commands.insert_resource(Requests::default());
+}
+
+/// Atende o pedido da vez: começar, voltar ao menu ou sair.
+#[allow(clippy::too_many_arguments)]
+pub fn handle_requests(
+    mut commands: Commands,
+    mut requests: ResMut<Requests>,
+    mut flow: ResMut<Flow>,
+    cfg: Res<MatchConfig>,
+    level: Res<Level>,
+    mut m: ResMut<MatchState>,
+    mut stats: ResMut<MatchStats>,
+    mut banner: ResMut<Banner>,
+    mut ready: ResMut<StationsReady>,
+    mut en: ResMut<Enemies>,
+    mut fx: ResMut<Effects>,
+    mut health: ResMut<Health>,
+    mut arsenal: ResMut<Arsenal>,
+    mut player: Single<(&mut Player, &mut Transform)>,
+    (mut exit, mut fov): (MessageWriter<AppExit>, ResMut<crate::pixel::Fov>),
+) {
+    let Some(req) = requests.0.take() else { return };
+    let mut reset_world = |en: &mut Enemies, fx: &mut Effects, player: &mut (Mut<Player>, Mut<Transform>)| {
+        en.clear(&mut commands);
+        fx.clear();
+        let (pl, tf) = player;
+        tf.translation = level.spawn_point;
+        tf.rotation = Quat::from_rotation_y(level.spawn_yaw);
+        pl.velocity = Vec3::ZERO;
+        pl.yaw = level.spawn_yaw;
+        pl.pitch = 0.0;
+    };
+    match req {
+        Request::Play if cfg.level == 0 => flow.go(Screen::Cutscene),
+        Request::Play | Request::Start => {
+            reset_world(&mut en, &mut fx, &mut player);
+            start_match(&mut m, &mut stats, &mut banner, &mut ready, &level, &mut health, &mut arsenal, &cfg, 0);
+            fov.0 = pace().fov;
+            flow.go(Screen::Playing);
+        }
+        Request::Resume => {
+            flow.go(Screen::Playing);
+            arsenal.hold_fire = true;
+        }
+        Request::ToMenu => {
+            reset_world(&mut en, &mut fx, &mut player);
+            m.phase = Phase::Playing;
+            banner.timer = 0.0;
+            health.damage_level = 0.0;
+            flow.go(Screen::Menu);
+        }
+        Request::Quit => {
+            exit.write(AppExit::Success);
+        }
+    }
 }
 
 /// Ondas, estações de vida, vitória e derrota.
@@ -331,6 +452,7 @@ pub fn match_update(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<WorldMaterial>>,
     player: Single<&Transform, With<Player>>,
+    (cfg, mut progress): (Res<MatchConfig>, ResMut<crate::progress::Progress>),
 ) {
     let dt = time.delta_secs().min(crate::config::player::MAX_DELTA);
     banner.timer = (banner.timer - dt).max(0.0);
@@ -375,7 +497,7 @@ pub fn match_update(
             WaveEvent::Cleared(n) => {
                 stats.waves_cleared = stats.waves_cleared.max(n);
                 if (n as usize) < WAVES.len() {
-                    let healed = health.heal(WAVE_HEAL).round() as i32;
+                    let healed = health.heal(m.wave_heal).round() as i32;
                     arsenal.refill(WAVE_AMMO);
                     let sub = if healed > 0 { fill(s.healed_and_ammo, healed, "") } else { s.ammo_restocked.to_string() };
                     banner.show(s.wave_cleared.to_string(), sub, 3.0);
@@ -384,6 +506,9 @@ pub fn match_update(
             WaveEvent::AllCleared => {
                 m.phase = Phase::Victory;
                 banner.timer = 0.0;
+                if !test_start() {
+                    m.nightmare_just_unlocked = progress.record_clear(crate::progress::LEVEL_IDS[cfg.level], crate::progress::DIFF_IDS[cfg.difficulty as usize]);
+                }
             }
         }
     }
@@ -418,51 +543,6 @@ pub fn match_update(
         m.phase = Phase::Defeat;
         banner.timer = 0.0;
     }
-}
-
-/// Tela de resultado: Enter, clique no botão ou A no controle recomeça.
-#[derive(Component)]
-pub struct PlayAgainButton;
-
-#[allow(clippy::too_many_arguments)]
-pub fn restart_on_input(
-    mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    pads: Query<&Gamepad>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    buttons: Query<&bevy::picking::hover::Hovered, With<PlayAgainButton>>,
-    level: Res<Level>,
-    mut m: ResMut<MatchState>,
-    mut stats: ResMut<MatchStats>,
-    mut banner: ResMut<Banner>,
-    mut ready: ResMut<StationsReady>,
-    mut en: ResMut<Enemies>,
-    mut fx: ResMut<Effects>,
-    mut health: ResMut<Health>,
-    mut arsenal: ResMut<Arsenal>,
-    mut lock: ResMut<MouseLock>,
-    mut player: Single<(&mut Player, &mut Transform)>,
-) {
-    if m.phase == Phase::Playing || m.ended_for < 0.6 {
-        return;
-    }
-    let pressed = keys.just_pressed(KeyCode::Enter)
-        || keys.just_pressed(KeyCode::NumpadEnter)
-        || pads.iter().any(|p| p.just_pressed(GamepadButton::South))
-        || (mouse.just_pressed(MouseButton::Left) && buttons.iter().any(|h| h.0));
-    if !pressed {
-        return;
-    }
-    en.clear(&mut commands);
-    fx.clear();
-    let (ref mut pl, ref mut tf) = *player;
-    tf.translation = level.spawn_point;
-    tf.rotation = Quat::from_rotation_y(level.spawn_yaw);
-    pl.velocity = Vec3::ZERO;
-    pl.yaw = level.spawn_yaw;
-    pl.pitch = 0.0;
-    start_match(&mut m, &mut stats, &mut banner, &mut ready, &level, &mut health, &mut arsenal, 0);
-    lock.0 = true;
 }
 
 /// Testes: `NIGHT_SHIFT_SHOWCASE=1` põe um de cada inimigo na frente do jogador

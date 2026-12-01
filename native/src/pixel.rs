@@ -113,6 +113,7 @@ pub fn setup_pixel(
             Msaa::Off,
             Tonemapping::None,
             DebandDither::Disabled,
+            MainCamera,
             Projection::Perspective(PerspectiveProjection {
                 fov: C::FOV.to_radians(),
                 near: C::NEAR,
@@ -172,5 +173,30 @@ pub fn resize_pixel(
             }
         }
         target.size = size;
+    }
+}
+
+/// Câmera da cena (o FOV segue o ritmo e os ajustes).
+#[derive(Component)]
+pub struct MainCamera;
+
+/// Campo de visão desejado em graus (ritmo + ajuste do jogador).
+#[derive(Resource)]
+pub struct Fov(pub f32);
+
+impl Default for Fov {
+    fn default() -> Self {
+        Self(C::FOV)
+    }
+}
+
+pub fn apply_fov(fov: Res<Fov>, mut q: Query<&mut Projection, With<MainCamera>>) {
+    if !fov.is_changed() {
+        return;
+    }
+    for mut p in &mut q {
+        if let Projection::Perspective(pp) = &mut *p {
+            pp.fov = fov.0.to_radians();
+        }
     }
 }

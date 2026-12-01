@@ -24,11 +24,13 @@ pub struct Health {
     pub damage_level: f32,
     /// Dano recebido na partida (tela de resultado).
     pub taken: f32,
+    /// Multiplicador de dano da dificuldade.
+    pub mult: f32,
 }
 
 impl Default for Health {
     fn default() -> Self {
-        Self { health: PLAYER_MAX_HEALTH, max: PLAYER_MAX_HEALTH, damage_level: 0.0, taken: 0.0 }
+        Self { health: PLAYER_MAX_HEALTH, max: PLAYER_MAX_HEALTH, damage_level: 0.0, taken: 0.0, mult: 1.0 }
     }
 }
 
@@ -40,7 +42,8 @@ impl Health {
         if self.health <= 0.0 {
             return;
         }
-        self.taken += amount.min(self.health);
+        let amount = amount * self.mult;
+        self.taken += amount;
         self.health = (self.health - amount).max(0.0);
         self.damage_level = (self.damage_level + 0.25 + amount / 60.0).min(0.85);
     }
@@ -314,7 +317,7 @@ pub fn enemies_update(
     mut stats: ResMut<MatchStats>,
     player: Single<&Transform, With<Player>>,
 ) {
-    let mut dt = time.delta_secs().min(crate::config::player::MAX_DELTA);
+    let mut dt = time.delta_secs().min(crate::config::player::MAX_DELTA) * crate::pace::pace().enemy_time;
     // Testes: NIGHT_SHIFT_FREEZE=1 deixa os inimigos parados (para fotos).
     if std::env::var("NIGHT_SHIFT_FREEZE").is_ok() {
         dt = 0.0;

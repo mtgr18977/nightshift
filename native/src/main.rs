@@ -1,22 +1,29 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Night Shift / Plantão, versão nativa (Rust + Bevy).
-//! Até aqui: a Vigília com pixel art, as 4 armas, a HUD, os 7 inimigos e as 5 ondas.
+//! Até aqui: logo da produtora, splash, menus, abertura, a Vigília com pixel art,
+//! as 4 armas, a HUD, os 7 inimigos, as 5 ondas, dificuldade e ritmo.
 
 mod arena;
+mod canvas;
 mod combat;
 mod combat_config;
 mod config;
 mod effects;
 mod enemies;
+mod flow;
 mod game;
 mod hud;
 mod i18n;
 mod materials;
+mod menu;
 mod meshes;
+mod pace;
 mod palette;
 mod pixel;
 mod player;
+mod progress;
 mod rng;
+mod screens;
 mod shot;
 mod station;
 mod textures;
@@ -60,16 +67,16 @@ fn main() {
         .init_resource::<CombatRng>()
         .init_resource::<DynamicLights>()
         .init_resource::<station::StationsReady>()
-        .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match).chain())
+        .init_resource::<flow::Flow>()
+        .init_resource::<progress::Progress>()
+        .init_resource::<pixel::Fov>()
+        .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match, menu::setup_menu, canvas::setup_canvas).chain())
         .add_systems(
             Update,
             (
-                shot::auto_screenshot,
-                game::test_hooks,
-                player::cursor_lock,
-                (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(game::in_play),
-                game::match_update,
-                game::restart_on_input,
+                (shot::auto_screenshot, game::test_hooks, flow::flow_update, menu::menu_update, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
+                (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
+                game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
                 viewmodel::animate_viewmodel,
                 effects::update_effects,
@@ -77,7 +84,10 @@ fn main() {
                 station::animate_stations,
                 hud::update_hud,
                 hud::update_match_hud,
+                flow::hud_visibility,
+                pixel::apply_fov,
                 pixel::resize_pixel,
+                canvas::present_canvas,
             )
                 .chain(),
         )

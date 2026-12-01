@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::combat::Health;
-use crate::game::{Banner, HitMarker, MatchState, MatchStats, Phase, PlayAgainButton};
+use crate::game::{Banner, HitMarker, MatchState, Phase};
 use crate::i18n::{fill, t};
 use crate::palette;
 use crate::weapon::Arsenal;
@@ -55,7 +55,7 @@ const ACCENTED: &[(char, char, &str)] = &[
 const GW: usize = 5;
 const GH: usize = 10;
 
-fn glyph_rows(ch: char) -> [[bool; GW]; GH] {
+pub(crate) fn glyph_rows(ch: char) -> [[bool; GW]; GH] {
     let mut rows = [[false; GW]; GH];
     let acc = ACCENTED.iter().find(|(c, _, _)| *c == ch);
     let base_ch = acc.map(|a| a.1).unwrap_or(ch);
@@ -95,11 +95,11 @@ fn glyph_rows(ch: char) -> [[bool; GW]; GH] {
     rows
 }
 
-fn rgb(hex: u32) -> [u8; 3] {
+pub(crate) fn rgb(hex: u32) -> [u8; 3] {
     [((hex >> 16) & 255) as u8, ((hex >> 8) & 255) as u8, (hex & 255) as u8]
 }
 
-fn ui_image(w: u32, h: u32, data: Vec<u8>, smooth: bool) -> Image {
+pub(crate) fn ui_image(w: u32, h: u32, data: Vec<u8>, smooth: bool) -> Image {
     let mut img = Image::new(
         Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
         TextureDimension::D2,
@@ -114,7 +114,7 @@ fn ui_image(w: u32, h: u32, data: Vec<u8>, smooth: bool) -> Image {
 
 /// Texto na fonte pixel, cada pixel da fonte vira `scale`×`scale` px, com sombra
 /// escura de 2 px para baixo e para a direita. Devolve a imagem e o tamanho.
-fn text_image(text: &str, scale: u32, color: u32) -> (Image, Vec2) {
+pub(crate) fn text_image(text: &str, scale: u32, color: u32) -> (Image, Vec2) {
     let chars: Vec<char> = text.to_uppercase().chars().collect();
     let cols = (chars.len() * (GW + 1)).saturating_sub(1).max(1) as u32;
     let shadow = 2u32;
@@ -209,7 +209,7 @@ fn vignette_image() -> Image {
 
 const BG: Color = Color::srgba(27.0 / 255.0, 16.0 / 255.0, 41.0 / 255.0, 0.88);
 
-fn hex(c: u32) -> Color {
+pub(crate) fn hex(c: u32) -> Color {
     let [r, g, b] = rgb(c);
     Color::srgb_u8(r, g, b)
 }
@@ -217,7 +217,7 @@ fn hex(c: u32) -> Color {
 /// Um texto da HUD: refeito só quando o texto ou a cor mudam.
 #[derive(Component)]
 pub struct PixelText {
-    text: String,
+    pub(crate) text: String,
     scale: u32,
     color: u32,
 }
@@ -237,7 +237,7 @@ pub struct HudNodes {
     vignette: Entity,
 }
 
-fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale: u32, color: u32) -> Entity {
+pub(crate) fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale: u32, color: u32) -> Entity {
     let (img, size) = text_image(text, scale, color);
     commands
         .spawn((
@@ -248,7 +248,7 @@ fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale:
         .id()
 }
 
-fn panel(node: Node) -> impl Bundle {
+pub(crate) fn panel(node: Node) -> impl Bundle {
     (
         Node { border: UiRect::all(Val::Px(2.0)), padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)), position_type: PositionType::Absolute, ..node },
         BackgroundColor(BG),
@@ -276,7 +276,9 @@ fn bar(commands: &mut Commands, height: f32, fill_color: u32, grow: bool) -> (En
 
 pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let s = t();
-    let root = commands.spawn(Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }).id();
+    let root = commands
+        .spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }, crate::flow::HudRoot))
+        .id();
 
     // Vinheta de dano (por baixo do resto).
     let vignette = commands
@@ -384,7 +386,7 @@ pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     });
 }
 
-fn set_text(q: &mut Query<(&mut PixelText, &mut ImageNode, &mut Node)>, images: &mut Assets<Image>, e: Entity, text: &str, color: u32) {
+pub(crate) fn set_text(q: &mut Query<(&mut PixelText, &mut ImageNode, &mut Node)>, images: &mut Assets<Image>, e: Entity, text: &str, color: u32) {
     let Ok((mut pt, mut img, mut node)) = q.get_mut(e) else { return };
     if pt.text == text && pt.color == color {
         return;
@@ -499,9 +501,6 @@ pub struct MatchHud {
     countdown_box: Entity,
     countdown_num: Entity,
     hitmarker: Entity,
-    result: Entity,
-    result_title: Entity,
-    result_values: Vec<Entity>,
 }
 
 /// Linha que ocupa a largura toda, com o conteúdo centrado, a `top` % do alto.
@@ -523,7 +522,7 @@ fn centered(commands: &mut Commands, top: f32) -> Entity {
 pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let s = t();
     let root = commands
-        .spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }, GlobalZIndex(1)))
+        .spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }, GlobalZIndex(1), crate::flow::HudRoot))
         .id();
 
     // Onda e inimigos restantes, no alto ao centro.
@@ -573,65 +572,7 @@ pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>
         ))
         .id();
 
-    // Resultado: fundo escurecido, painel com título, números e botão.
-    let result = commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                display: Display::None,
-                ..default()
-            },
-            BackgroundColor(hex(palette::NOITE).with_alpha(0.78)),
-        ))
-        .id();
-    let rpanel = commands
-        .spawn(panel(Node {
-            position_type: PositionType::Relative,
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(10.0),
-            padding: UiRect::axes(Val::Px(32.0), Val::Px(26.0)),
-            min_width: Val::Px(440.0),
-            ..default()
-        }))
-        .id();
-    let result_title = ptext(&mut commands, &mut images, s.station_defended, 4, palette::LIMA);
-    let spacer = commands.spawn(Node { height: Val::Px(8.0), ..default() }).id();
-    commands.entity(rpanel).add_children(&[result_title, spacer]);
-    let labels = [s.level, s.difficulty, s.waves_cleared, s.kills, s.accuracy, s.damage_taken, s.time];
-    let mut result_values = vec![];
-    for label in labels {
-        let row = commands.spawn(Node { width: Val::Percent(100.0), justify_content: JustifyContent::SpaceBetween, column_gap: Val::Px(24.0), ..default() }).id();
-        let l = ptext(&mut commands, &mut images, label, 2, palette::LILAS);
-        let v = ptext(&mut commands, &mut images, "-", 2, palette::CREME);
-        commands.entity(row).add_children(&[l, v]);
-        commands.entity(rpanel).add_child(row);
-        result_values.push(v);
-    }
-    let btn_text = ptext(&mut commands, &mut images, s.play_again, 2, palette::NOITE);
-    let btn = commands
-        .spawn((
-            bevy::picking::hover::Hovered::default(),
-            PlayAgainButton,
-            Node {
-                margin: UiRect::top(Val::Px(14.0)),
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                border: UiRect::all(Val::Px(2.0)),
-                ..default()
-            },
-            BackgroundColor(hex(palette::LIMA)),
-            BorderColor::all(hex(palette::CREME)),
-        ))
-        .id();
-    commands.entity(btn).add_child(btn_text);
-    commands.entity(rpanel).add_child(btn);
-    commands.entity(result).add_child(rpanel);
-
-    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker, result]);
+    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker]);
     commands.insert_resource(MatchHud {
         objective_box,
         objective,
@@ -642,9 +583,6 @@ pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>
         countdown_box,
         countdown_num,
         hitmarker,
-        result,
-        result_title,
-        result_values,
     });
 }
 
@@ -662,15 +600,12 @@ pub fn update_match_hud(
     time: Res<Time>,
     hud: Res<MatchHud>,
     m: Res<MatchState>,
-    stats: Res<MatchStats>,
     banner: Res<Banner>,
     marker: Res<HitMarker>,
-    health: Res<Health>,
     mut images: ResMut<Assets<Image>>,
     mut texts: Query<(&mut PixelText, &mut ImageNode, &mut Node)>,
     mut nodes: Query<&mut Node, Without<PixelText>>,
     mut marks: Query<(&mut ImageNode, &mut Visibility), Without<PixelText>>,
-    mut buttons: Query<(&bevy::picking::hover::Hovered, &mut BorderColor), With<PlayAgainButton>>,
 ) {
     let s = t();
     let playing = m.phase == Phase::Playing;
@@ -703,30 +638,5 @@ pub fn update_match_hud(
         let on = playing && marker.timer > 0.0;
         vis.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
         img.color = hex(if marker.kill { palette::MAGENTA } else { palette::CREME });
-    }
-
-    show(&mut nodes, hud.result, !playing);
-    if !playing {
-        let victory = m.phase == Phase::Victory;
-        let title = if victory { s.station_defended } else { s.you_fell };
-        set_text(&mut texts, &mut images, hud.result_title, title, if victory { palette::LIMA } else { palette::MAGENTA });
-        let acc = if stats.shots_fired > 0 { (stats.shots_hit as f32 / stats.shots_fired as f32 * 100.0).round() as u32 } else { 0 };
-        let secs = stats.time.floor() as u32;
-        let values = [
-            format!("1 {}", s.level_name),
-            s.normal.to_string(),
-            format!("{}/{}", stats.waves_cleared, m.total_waves),
-            stats.kills.to_string(),
-            format!("{}% ({}/{})", acc, stats.shots_hit, stats.shots_fired),
-            (health.taken.round() as i32).to_string(),
-            format!("{}:{:02}", secs / 60, secs % 60),
-        ];
-        for (e, v) in hud.result_values.iter().zip(values) {
-            set_text(&mut texts, &mut images, *e, &v, palette::CREME);
-        }
-        for (i, mut b) in &mut buttons {
-            let c = if i.0 { palette::MAGENTA } else { palette::CREME };
-            *b = BorderColor::all(hex(c));
-        }
     }
 }

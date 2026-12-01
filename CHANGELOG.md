@@ -6,6 +6,24 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.4.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- Logo da Sassamaru Tiny Games ao abrir o jogo, seguido da splash do Night Shift (Plantão), com os mesmos desenhos da versão web.
+- Menu principal: Nova partida, Controles e Sair do jogo, com a câmera girando devagar pela arena ao fundo.
+- Nova partida em 4 passos, como na web: fase, dificuldade, ritmo e resumo antes de jogar. Fases ainda não liberadas aparecem bloqueadas.
+- Dificuldades Fácil, Normal, Difícil e Pesadelo (liberado ao vencer todas as fases no Difícil), que mudam vida e quantidade de inimigos, dano recebido, cura entre ondas e tempo de pausa.
+- Ritmos Padrão e Rápido. No Rápido tudo fica mais veloz e segurar Espaço encadeia pulos ganhando embalo.
+- CG de abertura antes da Vigília, com as 6 cenas e as legendas da web. Segure qualquer botão por 5 segundos para pular.
+- Pausa com Esc (ou Start no controle, ou ao sair da janela): Retomar, Reiniciar fase, Controles e Voltar ao menu.
+- Tela de resultado com Jogar novamente e Voltar ao menu.
+- Tela de controles.
+- Menus funcionam com mouse, teclado (setas, WASD, Enter, Esc) e controle (direcional, analógico, A e B).
+- A vitória fica registrada por fase e dificuldade (base dos perfis da versão 0.7).
+
 ## [0.3.0] - 2026-12-01
 
 ### Adicionado

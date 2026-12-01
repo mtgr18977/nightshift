@@ -354,6 +354,8 @@ pub struct Arsenal {
     rng: Rng,
     /// Gatilho preso pelos testes automáticos (`shot.rs`).
     pub test_fire: bool,
+    /// Ignora o gatilho até soltar (o clique que fechou um menu não atira).
+    pub hold_fire: bool,
     /// Tiros que saíram neste quadro (o combate consome).
     pub shots: Vec<(WeaponKind, FireRequest)>,
 }
@@ -372,6 +374,7 @@ impl Default for Arsenal {
             reload_queued: false,
             rng: Rng::new(0x5eed),
             test_fire: false,
+            hold_fire: true,
             shots: vec![],
         }
     }
@@ -485,7 +488,7 @@ pub fn arsenal_update(
     gamepads: Query<&Gamepad>,
     mut arsenal: ResMut<Arsenal>,
 ) {
-    let dt = time.delta_secs().min(crate::config::player::MAX_DELTA);
+    let dt = time.delta_secs().min(crate::config::player::MAX_DELTA) * crate::pace::pace().weapon_time;
     let pad = gamepads.iter().next();
     let mut firing = lock.0 && mouse.pressed(MouseButton::Left);
     if lock.0 {
@@ -520,6 +523,9 @@ pub fn arsenal_update(
             arsenal.swap_last();
         }
     }
-    arsenal.firing = firing || arsenal.test_fire;
+    if !firing {
+        arsenal.hold_fire = false;
+    }
+    arsenal.firing = (firing && !arsenal.hold_fire) || arsenal.test_fire;
     arsenal.update(dt);
 }
