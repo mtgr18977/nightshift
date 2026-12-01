@@ -11,6 +11,7 @@ use crate::palette::{self, role as C};
 use crate::rng::Rng;
 use crate::station::HealthStation;
 use crate::textures::{PanelOptions, Pattern, panel_texture};
+use crate::levels::MapExtras;
 
 /// Caixa de colisão alinhada aos eixos.
 #[derive(Clone, Copy, Debug)]
@@ -40,6 +41,8 @@ pub struct Level {
     pub enemy_spawns: Vec<Vec3>,
     /// Estações de vida (posição da base).
     pub stations: Vec<Vec3>,
+    /// Objetivos, áreas que machucam e o que o mapa anima.
+    pub extras: MapExtras,
 }
 
 const HATCH_X: f32 = 12.0;
@@ -56,6 +59,7 @@ struct Builder<'a, 'w, 's> {
     stations: Vec<Vec3>,
     half: f32,
     spawn: Vec3,
+    root: Entity,
 }
 
 impl Builder<'_, '_, '_> {
@@ -70,7 +74,7 @@ impl Builder<'_, '_, '_> {
     /// Caixa visual (centro em `pos`).
     fn deco(&mut self, pos: Vec3, size: Vec3, uv: FaceUv, mat: &Handle<WorldMaterial>) -> Entity {
         let mesh = self.meshes.add(meshes::cuboid(size.x, size.y, size.z, uv));
-        self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat.clone()), Transform::from_translation(pos))).id()
+        self.commands.spawn((ChildOf(self.root), Mesh3d(mesh), MeshMaterial3d(mat.clone()), Transform::from_translation(pos))).id()
     }
 
     /// Caixa sólida: visual + colisão.
@@ -80,7 +84,8 @@ impl Builder<'_, '_, '_> {
     }
 
     fn station(&mut self, p: Vec3) {
-        HealthStation::spawn(self.commands, self.meshes, self.mats, &self.light, p, palette::MENTA, self.stations.len());
+        let e = HealthStation::spawn(self.commands, self.meshes, self.mats, &self.light, p, palette::MENTA, self.stations.len());
+        self.commands.entity(e).insert(ChildOf(self.root));
         self.stations.push(p);
     }
 
@@ -89,6 +94,7 @@ impl Builder<'_, '_, '_> {
         let band = self.meshes.add(meshes::cuboid(s + 0.02, s * 0.08, s + 0.02, UV_ONE));
         self.commands
             .spawn((
+                ChildOf(self.root),
                 Mesh3d(mesh),
                 MeshMaterial3d(mat.clone()),
                 Transform::from_xyz(x, y + s / 2.0, z).with_rotation(Quat::from_rotation_y(rot_y)),
@@ -107,7 +113,7 @@ impl Builder<'_, '_, '_> {
         let center = Vec3::new(-70.0, 55.0, -120.0);
         let mesh = self.meshes.add(meshes::sphere(45.0, 48, 32));
         let mat = self.mats.add(materials::make(&self.light, Kind::Planet(center), 0xffffff, None, None));
-        self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center)));
+        self.commands.spawn((ChildOf(self.root), Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(center)));
     }
 
     fn floor(&mut self) {
@@ -115,7 +121,7 @@ impl Builder<'_, '_, '_> {
         let img = self.images.add(panel_texture(PanelOptions::new(palette::BERINJELA, palette::NOITE, 4, 0.7, 11).rivets()));
         let mat = self.mats.add(materials::make(&self.light, Kind::Toon, 0xffffff, None, Some(img)));
         let mesh = self.meshes.add(meshes::floor_plane(size, size, Vec2::splat(size / 4.0)));
-        self.commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::default()));
+        self.commands.spawn((ChildOf(self.root), Mesh3d(mesh), MeshMaterial3d(mat), Transform::default()));
 
         // Faixas-guia no piso, em cruz.
         let strip = self.mat(Kind::Basic, palette::VINHO);
@@ -261,7 +267,7 @@ impl Builder<'_, '_, '_> {
         ));
         let floor_mat = self.mats.add(materials::make(&self.light, Kind::Toon, 0xffffff, None, Some(floor_img)));
         let floor_mesh = self.meshes.add(meshes::floor_plane(len, depth + 1.0, Vec2::new(len / 2.0, depth / 2.0)));
-        self.commands.spawn((Mesh3d(floor_mesh), MeshMaterial3d(floor_mat), Transform::from_xyz(0.0, 0.002, zc + 0.5)));
+        self.commands.spawn((ChildOf(self.root), Mesh3d(floor_mesh), MeshMaterial3d(floor_mat), Transform::from_xyz(0.0, 0.002, zc + 0.5)));
 
         let wall = self.mat(Kind::Toon, palette::BERINJELA);
         self.solid(Vec3::new(0.0, (ceil + 0.3) / 2.0, z_in - depth - 0.5), Vec3::new(len + 2.0, ceil + 0.3, 1.0), UV_ONE, &wall);
@@ -274,7 +280,7 @@ impl Builder<'_, '_, '_> {
         let pipe_mat = self.mat(Kind::Toon, palette::VINHO);
         let pipe = self.meshes.add(meshes::cylinder(0.12, 0.12, len, 6));
         for y in [0.5, 2.2] {
-            self.commands.spawn((
+            self.commands.spawn((ChildOf(self.root), 
                 Mesh3d(pipe.clone()),
                 MeshMaterial3d(pipe_mat.clone()),
                 Transform::from_xyz(0.0, y, z_in - depth + 0.2).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
@@ -350,11 +356,12 @@ pub fn build_vigilia(
     mats: &mut Assets<WorldMaterial>,
     images: &mut Assets<Image>,
     light: &SceneLighting,
+    root: Entity,
 ) -> Level {
     let half = A::SIZE / 2.0;
     let spawn = Vec3::new(0.0, P::EYE_HEIGHT, half - 2.5);
     let mut rng = Rng::new(A::SEED);
-    let mut b = Builder { commands, meshes, mats, images, light: light.clone(), colliders: vec![], half, spawn, stations: vec![] };
+    let mut b = Builder { commands, meshes, mats, images, light: light.clone(), colliders: vec![], half, spawn, stations: vec![], root };
     // Mesma ordem da versão web: o céu gasta números do sorteio (estrelas) antes das caixas.
     for _ in 0..1500 {
         rng.next();
@@ -375,5 +382,5 @@ pub fn build_vigilia(
         .into_iter()
         .map(|(x, z)| Vec3::new(x, 2.5, z))
         .collect();
-    Level { colliders: b.colliders, spawn_point: spawn, spawn_yaw: 0.0, player_bound: 24.0, enemy_spawns, stations: b.stations }
+    Level { colliders: b.colliders, spawn_point: spawn, spawn_yaw: 0.0, player_bound: 24.0, enemy_spawns, stations: b.stations, extras: MapExtras::default() }
 }

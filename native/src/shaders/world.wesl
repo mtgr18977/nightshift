@@ -27,6 +27,10 @@ struct WorldParams {
     fog: vec4<f32>,
     // x: quantas luzes pontuais, y: quantas são fixas (o resto é clarão/explosão)
     counts: vec4<f32>,
+    // Lanterna: posição + alcance, direção + cos do cone, cor + cos do miolo (decaimento em counts.z).
+    spot_pos: vec4<f32>,
+    spot_dir: vec4<f32>,
+    spot_color: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> p: WorldParams;
@@ -99,6 +103,18 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
             }
             let l = to_light / max(d, 1e-4);
             irradiance += toon_step(dot(n, l)) * p.point_color[i].rgb * falloff * albedo * RECIPROCAL_PI;
+        }
+        // Lanterna (SpotLight do three.js).
+        if (dot(p.spot_color.rgb, vec3<f32>(1.0)) > 0.0) {
+            let to_light = p.spot_pos.xyz - world;
+            let d = length(to_light);
+            let l = to_light / max(d, 1e-4);
+            let angle_cos = dot(-l, p.spot_dir.xyz);
+            let spot = smoothstep(p.spot_dir.w, p.spot_color.w, angle_cos);
+            var falloff = 1.0 / max(pow(d, p.counts.z), 0.01);
+            let r = clamp(1.0 - pow(d / p.spot_pos.w, 4.0), 0.0, 1.0);
+            falloff *= r * r;
+            irradiance += toon_step(dot(n, l)) * p.spot_color.rgb * falloff * spot * albedo * RECIPROCAL_PI;
         }
         col = irradiance + p.emissive.rgb;
     }

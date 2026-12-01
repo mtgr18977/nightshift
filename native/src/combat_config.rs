@@ -217,6 +217,29 @@ pub mod prism {
     pub const REFLECT_DAMAGE: f32 = 4.0;
 }
 
+/// Colmeia (Estufa): parada; solta vespas (quem solta é a partida).
+pub mod hive {
+    pub const MAX_HP: f32 = 300.0;
+}
+
+/// Coração (chefe do Núcleo).
+pub mod heart {
+    pub const MAX_HP: f32 = 2400.0;
+    pub const HOVER: f32 = 4.2;
+    /// Casca fechada (dano ×0,2) e aberta (núcleo exposto, ×1,5), em segundos.
+    pub const CLOSED_TIME: f32 = 4.0;
+    pub const OPEN_TIME: f32 = 3.0;
+    pub const SHELL_ZONE: f32 = 0.2;
+    pub const CORE_ZONE: f32 = 1.5;
+    /// Anel de projéteis: quantos e de quanto em quanto tempo, por fase.
+    pub const RING_COUNT: [u32; 3] = [10, 14, 18];
+    pub const RING_EVERY: [f32; 3] = [3.2, 2.6, 2.0];
+    /// Rajada mirada (fases 2 e 3).
+    pub const BURST: u32 = 3;
+    pub const BURST_EVERY: f32 = 1.8;
+    pub const PROJECTILE_DAMAGE: f32 = 9.0;
+}
+
 pub const MAX_PROJECTILES: usize = 64;
 /// Raio da cápsula do jogador (projéteis).
 pub const PLAYER_RADIUS: f32 = 0.45;

@@ -11,7 +11,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::combat::Health;
 use crate::game::{Banner, HitMarker, MatchState, Phase};
-use crate::i18n::{fill, t};
+use crate::i18n::t;
 use crate::palette;
 use crate::weapon::Arsenal;
 
@@ -501,7 +501,14 @@ pub struct MatchHud {
     countdown_box: Entity,
     countdown_num: Entity,
     hitmarker: Entity,
+    prompt_box: Entity,
+    prompt_text: Entity,
+    prompt_fill: Entity,
+    minimap: Entity,
+    minimap_img: Handle<Image>,
 }
+
+const MINIMAP: u32 = 120;
 
 /// Linha que ocupa a largura toda, com o conteúdo centrado, a `top` % do alto.
 fn centered(commands: &mut Commands, top: f32) -> Entity {
@@ -572,7 +579,45 @@ pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>
         ))
         .id();
 
-    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker]);
+    // Aviso de interação ("segure E") com barra.
+    let prompt_box = commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(58.0),
+            left: Val::Percent(50.0),
+            width: Val::Px(220.0),
+            margin: UiRect::left(Val::Px(-110.0)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(6.0),
+            display: Display::None,
+            ..default()
+        })
+        .id();
+    let prompt_text = ptext(&mut commands, &mut images, "", 2, palette::CREME);
+    let (prompt_track, prompt_fill) = bar(&mut commands, 8.0, palette::role::PLAYER, false);
+    commands.entity(prompt_box).add_children(&[prompt_text, prompt_track]);
+
+    // Minimapa do labirinto (Arquivo), no canto de cima à direita.
+    let minimap_img = images.add(ui_image(MINIMAP, MINIMAP, vec![0; (MINIMAP * MINIMAP * 4) as usize], false));
+    let minimap = commands
+        .spawn((
+            ImageNode::new(minimap_img.clone()),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(20.0),
+                right: Val::Px(20.0),
+                width: Val::Px(180.0),
+                height: Val::Px(180.0),
+                border: UiRect::all(Val::Px(2.0)),
+                display: Display::None,
+                ..default()
+            },
+            BorderColor::all(hex(palette::VINHO)),
+        ))
+        .id();
+
+    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker, prompt_box, minimap]);
     commands.insert_resource(MatchHud {
         objective_box,
         objective,
@@ -583,7 +628,78 @@ pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>
         countdown_box,
         countdown_num,
         hitmarker,
+        prompt_box,
+        prompt_text,
+        prompt_fill,
+        minimap,
+        minimap_img,
     });
+}
+
+/// Desenha o minimapa (mesmo desenho da web: 120×120, 2 m de corredor em volta).
+fn draw_minimap(img: &mut Image, z: &crate::levels::Maze, m: &MatchState, x: &crate::levels::MapExtras, p: Vec3, yaw: f32, t: f32) {
+    let w = MINIMAP as i32;
+    let Some(data) = img.data.as_mut() else { return };
+    let span = z.cols as f32 * z.cell + 4.0;
+    let k = w as f32 / span;
+    let px = |v: f32| ((v - z.origin.x + 2.0) * k).round() as i32;
+    let pz = |v: f32| ((v - z.origin.y + 2.0) * k).round() as i32;
+    let mut rect = |x0: i32, y0: i32, rw: i32, rh: i32, c: u32| {
+        let c = rgb(c);
+        for yy in y0.max(0)..(y0 + rh).min(w) {
+            for xx in x0.max(0)..(x0 + rw).min(w) {
+                let i = ((yy * w + xx) * 4) as usize;
+                data[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+    };
+    rect(0, 0, w, w, palette::NOITE);
+    let cs = (z.cell * k).ceil() as i32;
+    for (i, seen) in m.visited.iter().enumerate() {
+        if !*seen {
+            continue;
+        }
+        let (c, r) = (i % z.cols, i / z.cols);
+        rect(px(z.origin.x + c as f32 * z.cell), pz(z.origin.y + r as f32 * z.cell), cs, cs, palette::AMEIXA);
+    }
+    for (i, seen) in m.visited.iter().enumerate() {
+        if !*seen {
+            continue;
+        }
+        let (c, r) = (i % z.cols, i / z.cols);
+        let wl = z.walls[i];
+        let x0 = px(z.origin.x + c as f32 * z.cell);
+        let z0 = pz(z.origin.y + r as f32 * z.cell);
+        if wl[0] {
+            rect(x0, z0, cs, 1, palette::LAVANDA);
+        }
+        if wl[1] {
+            rect(x0 + cs - 1, z0, 1, cs, palette::LAVANDA);
+        }
+        if wl[2] {
+            rect(x0, z0 + cs - 1, cs, 1, palette::LAVANDA);
+        }
+        if wl[3] {
+            rect(x0, z0, 1, cs, palette::LAVANDA);
+        }
+    }
+    let blink = (t * 4.0).floor() as i32 % 2 == 0;
+    let returning = x.exit_state == 1;
+    let taken = m.objective_save().0;
+    for (i, c) in x.core_spots.iter().enumerate() {
+        if !taken.get(i).is_some_and(|v| *v > 0.5) {
+            rect(px(c.x) - 2, pz(c.z) - 2, 4, 4, palette::TURQUESA);
+        }
+    }
+    if let Some(e) = x.exit_spot
+        && returning
+        && blink
+    {
+        rect(px(e.x) - 3, pz(e.z) - 3, 6, 6, palette::LIMA);
+    }
+    let (ppx, ppz) = (px(p.x), pz(p.z));
+    rect(ppx - 2, ppz - 2, 4, 4, palette::LARANJA);
+    rect((ppx as f32 - yaw.sin() * 5.0).round() as i32 - 1, (ppz as f32 - yaw.cos() * 5.0).round() as i32 - 1, 2, 2, palette::CREME);
 }
 
 fn show(nodes: &mut Query<&mut Node, Without<PixelText>>, e: Entity, on: bool) {
@@ -606,15 +722,37 @@ pub fn update_match_hud(
     mut texts: Query<(&mut PixelText, &mut ImageNode, &mut Node)>,
     mut nodes: Query<&mut Node, Without<PixelText>>,
     mut marks: Query<(&mut ImageNode, &mut Visibility), Without<PixelText>>,
+    (level, player): (Res<crate::arena::Level>, Single<(&Transform, &crate::player::Player)>),
 ) {
     let s = t();
     let playing = m.phase == Phase::Playing;
 
     show(&mut nodes, hud.objective_box, playing);
     if playing {
-        set_text(&mut texts, &mut images, hud.objective, &fill(s.wave_of, m.wave, m.total_waves), palette::LIMA);
-        let detail = if m.in_break { String::new() } else { fill(s.enemies_left, m.remaining, "") };
-        set_text(&mut texts, &mut images, hud.detail, &detail, palette::CREME);
+        set_text(&mut texts, &mut images, hud.objective, &m.objective_text, palette::LIMA);
+        set_text(&mut texts, &mut images, hud.detail, &m.detail_text, palette::CREME);
+    }
+
+    // Aviso de interação.
+    show(&mut nodes, hud.prompt_box, playing && m.prompt.is_some());
+    if let Some((text, progress)) = &m.prompt {
+        let pad = s.valve_prompt_pad;
+        let text = if crate::menu::using_pad() { pad } else { text.as_str() };
+        set_text(&mut texts, &mut images, hud.prompt_text, text, palette::CREME);
+        if let Ok(mut n) = nodes.get_mut(hud.prompt_fill) {
+            n.width = Val::Percent((progress * 100.0).clamp(0.0, 100.0));
+        }
+    }
+
+    // Minimapa: labirinto visitado, núcleos, saída e o jogador.
+    let maze_on = playing && level.extras.maze.is_some();
+    show(&mut nodes, hud.minimap, maze_on);
+    if maze_on
+        && let Some(z) = &level.extras.maze
+        && let Some(mut img) = images.get_mut(&hud.minimap_img)
+    {
+        let (tf, pl) = *player;
+        draw_minimap(&mut img, z, &m, &level.extras, tf.translation, pl.yaw, time.elapsed_secs());
     }
 
     let banner_on = playing && banner.timer > 0.0;

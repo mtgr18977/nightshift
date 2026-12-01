@@ -67,9 +67,31 @@ pub fn low_size(phys: UVec2) -> (u32, UVec2) {
     (scale, UVec2::new(w.max(1), h.max(1)))
 }
 
-fn params(scale: u32, size: UVec2) -> FinalParams {
+/// Aparência da fase: paleta de 16 cores, cor do céu (neblina) e altura da imagem em linhas.
+#[derive(Resource, Clone)]
+pub struct Look {
+    pub palette: [u32; 16],
+    pub fog: u32,
+    pub pixel_height: f32,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self { palette: palette::LIST, fog: role::FOG, pixel_height: R::PIXEL_HEIGHT }
+    }
+}
+
+/// Escala inteira e tamanho interno para `phys` pixels físicos e `lines` linhas.
+pub fn low_size_for(phys: UVec2, lines: f32) -> (u32, UVec2) {
+    let scale = ((phys.y as f32 / lines).round() as u32).max(1);
+    let w = phys.x.max(1).div_ceil(scale);
+    let h = phys.y.max(1).div_ceil(scale);
+    (scale, UVec2::new(w.max(1), h.max(1)))
+}
+
+fn params(scale: u32, size: UVec2, look: &Look) -> FinalParams {
     let mut pal = [Vec4::ZERO; 16];
-    for (i, hex) in palette::LIST.iter().enumerate() {
+    for (i, hex) in look.palette.iter().enumerate() {
         let c = palette::srgb(*hex);
         pal[i] = Vec4::new(c[0], c[1], c[2], 1.0);
     }
@@ -125,7 +147,7 @@ pub fn setup_pixel(
         .id();
     commands.entity(player).add_child(camera);
 
-    let material = finals.add(FinalMaterial { params: params(scale, size), scene: image.clone(), weapon: weapon.clone() });
+    let material = finals.add(FinalMaterial { params: params(scale, size, &Look::default()), scene: image.clone(), weapon: weapon.clone() });
     commands.spawn((
         Camera2d,
         IsDefaultUiCamera,
@@ -147,24 +169,35 @@ pub fn setup_pixel(
     weapon
 }
 
-/// Quando a janela muda de tamanho (ou de escala), refaz a imagem pequena.
+/// Quando a janela muda de tamanho (ou de escala), ou a fase muda de cara,
+/// refaz a imagem pequena, a paleta e a cor do céu.
+#[allow(clippy::too_many_arguments)]
 pub fn resize_pixel(
     mut events: MessageReader<WindowResized>,
     window: Single<&Window, With<PrimaryWindow>>,
+    look: Res<Look>,
     mut target: ResMut<PixelTarget>,
     mut images: ResMut<Assets<Image>>,
     mut finals: ResMut<Assets<FinalMaterial>>,
     mut quads: Query<&mut Transform, With<ScreenQuad>>,
+    mut cams: Query<&mut Camera, With<MainCamera>>,
 ) {
-    if events.read().last().is_none() {
+    let resized = events.read().last().is_some();
+    if !resized && !look.is_changed() {
         return;
     }
-    let (scale, size) = low_size(window.physical_size());
+    if look.is_changed() {
+        let fog = palette::linear(look.fog);
+        for mut c in &mut cams {
+            c.clear_color = ClearColorConfig::Custom(Color::LinearRgba(LinearRgba::new(fog[0], fog[1], fog[2], 1.0)));
+        }
+    }
+    let (scale, size) = low_size_for(window.physical_size(), look.pixel_height);
     if let Ok(mut t) = quads.get_mut(target.quad) {
         t.scale = window.size().extend(1.0);
     }
     if let Some(mut mat) = finals.get_mut(&target.material) {
-        mat.params = params(scale, size);
+        mat.params = params(scale, size, &look);
     }
     if size != target.size {
         for h in [target.image.clone(), target.weapon.clone()] {

@@ -371,7 +371,7 @@ fn build(
         }
         Page::Result => {
             let victory = m.phase == Phase::Victory;
-            let title = if victory { s.station_defended } else { s.you_fell };
+            let title = if m.result_title.is_empty() { if victory { s.station_defended } else { s.you_fell } } else { m.result_title };
             let te = b.text(title, 4, if victory { palette::LIMA } else { palette::MAGENTA });
             let wrap = b.commands.spawn(Node { justify_content: JustifyContent::Center, width: Val::Percent(100.0), margin: UiRect::bottom(Val::Px(8.0)), ..default() }).id();
             b.commands.entity(wrap).add_child(te);
@@ -380,8 +380,8 @@ fn build(
             let secs = stats.time.floor() as u32;
             let rows = [
                 (s.level, format!("{} {}", cfg.level + 1, s.levels[cfg.level].0)),
-                (s.difficulty, s.difficulties[cfg.difficulty as usize].0.to_string()),
-                (s.waves_cleared, format!("{}/{}", stats.waves_cleared, m.total_waves)),
+                (s.difficulty, difficulty_label(cfg)),
+                (m.result_goal.0, m.result_goal.1.clone()),
                 (s.kills, stats.kills.to_string()),
                 (s.accuracy, format!("{}% ({}/{})", acc, stats.shots_hit, stats.shots_fired)),
                 (s.damage_taken, (health.taken.round() as i32).to_string()),
@@ -413,6 +413,13 @@ fn build(
     }
     b.commands.entity(panel).add_children(&kids);
     root
+}
+
+/// "Normal" ou "Normal + Rápido" quando o ritmo não é o Padrão.
+fn difficulty_label(cfg: &MatchConfig) -> String {
+    let s = t();
+    let d = s.difficulties[cfg.difficulty as usize].0;
+    if cfg.pace == crate::pace::PaceId::Padrao { d.to_string() } else { format!("{d} + {}", s.paces[cfg.pace as usize].0) }
 }
 
 fn new_game_step(b: &mut Builder, kids: &mut Vec<Entity>, step: usize) {
@@ -667,4 +674,20 @@ fn pick(ui: &mut MenuUi, f: impl FnOnce(&mut MenuUi)) {
     f(ui);
     ui.serial += 1;
     ui.focus_action = Some(Action::Next);
+}
+
+/// O último aparelho usado foi um controle (os avisos mostram o botão do controle).
+static USING_PAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn using_pad() -> bool {
+    USING_PAD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn track_input_device(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, pads: Query<&Gamepad>) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if pads.iter().any(|p| p.get_just_pressed().next().is_some()) {
+        USING_PAD.store(true, Relaxed);
+    } else if keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some() {
+        USING_PAD.store(false, Relaxed);
+    }
 }

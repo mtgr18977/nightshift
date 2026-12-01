@@ -210,6 +210,11 @@ pub fn setup_effects(
 }
 
 impl Effects {
+    /// Luz da fase para os destroços que nascerem daqui em diante.
+    pub fn set_light(&mut self, light: &crate::materials::SceneLighting) {
+        self.light = light.clone();
+    }
+
     fn rand(&mut self) -> f32 {
         self.rng.next_f64() as f32
     }

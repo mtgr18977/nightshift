@@ -6,7 +6,25 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.6.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- As outras 4 fases da versão web, com o mesmo mapa e a mesma semente: Estufa, Fundição, Arquivo e Núcleo.
+- Estufa: destrua as 3 colmeias, que soltam bandos de vespas enquanto estão de pé.
+- Fundição: abra as 3 válvulas segurando E (ou X no controle) perto delas. Levar dano zera o progresso. Canais de lava machucam.
+- Arquivo: labirinto escuro de racks, só com a lanterna. Pegue os 3 núcleos e volte à saída. Minimapa no canto mostra o que você já visitou.
+- Núcleo: luta contra o Coração. A cada terço da vida dele o anel externo do chão pisca e cai no vazio.
+- Novos inimigos: Colmeia e Coração (chefe, com casca que abre e fecha, anéis de tiros e rajadas).
+- Cada fase com sua paleta, neblina, luzes e música.
+- Caminhos escondidos das fases (sala secreta na Fundição, paredes falsas no Arquivo, viga no Núcleo) com estações de vida.
+- Objetivo da fase e progresso no HUD e na tela de resultado.
+
 ## [0.5.0] - 2026-12-01
+
+Inclui também tudo o que estava previsto para a 0.4.0 (logo, splash, menus, abertura e pausa).
 
 ### Adicionado
 
@@ -15,13 +33,6 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Som: os 27 efeitos da versão web, gerados na hora por um sintetizador no estilo dos chips de 8 bits (armas, recarga, troca de arma, acertos, abates, inimigos, explosões, passos, pulo, pouso, dano, cura, ondas, contagem, vitória, derrota e menus).
 - Sons no mundo caem com a distância e vêm do lado certo.
 - Música de cada fase, composta a partir de uma semente fixa como na web: calma no menu e entre ondas, bateria nas ondas e melodia na última onda. Abaixa na pausa.
-
-## [0.4.0] - 2026-12-01
-
-### Adicionado
-
-#### Versão nativa
-
 - Logo da Sassamaru Tiny Games ao abrir o jogo, seguido da splash do Night Shift (Plantão), com os mesmos desenhos da versão web.
 - Menu principal: Nova partida, Controles e Sair do jogo, com a câmera girando devagar pela arena ao fundo.
 - Nova partida em 4 passos, como na web: fase, dificuldade, ritmo e resumo antes de jogar. Fases ainda não liberadas aparecem bloqueadas.

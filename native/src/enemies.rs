@@ -31,6 +31,8 @@ pub enum EnemyKind {
     Guardian,
     Specter,
     Prism,
+    Hive,
+    Heart,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -324,6 +326,27 @@ struct PrismB {
     core_m: usize,
 }
 
+struct HiveB {
+    charge: f32,
+    rings: Vec<usize>,
+    shell: usize,
+    core_m: usize,
+}
+
+struct HeartB {
+    open: f32,
+    cycle: f32,
+    ring_timer: f32,
+    burst_timer: f32,
+    burst_left: u32,
+    burst_gap: f32,
+    spin: f32,
+    plates: Vec<(usize, Vec3)>,
+    core: usize,
+    shell: usize,
+    core_m: usize,
+}
+
 enum Brain {
     None,
     Drone(DroneB),
@@ -333,6 +356,8 @@ enum Brain {
     Guardian(GuardianB),
     Specter(SpecterB),
     Prism(PrismB),
+    Hive(HiveB),
+    Heart(HeartB),
 }
 
 // ---------------------------------------------------------------------------
@@ -499,6 +524,8 @@ impl Enemy {
             Brain::Guardian(b) => guardian_tick(self, b, dt, ctx),
             Brain::Specter(b) => specter_tick(self, b, dt, ctx),
             Brain::Prism(b) => prism_tick(self, b, dt, ctx),
+            Brain::Hive(b) => hive_tick(self, b, dt, ctx),
+            Brain::Heart(b) => heart_tick(self, b, dt, ctx),
             Brain::None => {}
         }
         self.brain = brain;
@@ -1721,6 +1748,158 @@ fn prism_tick(e: &mut Enemy, p: &mut PrismB, dt: f32, ctx: &mut Ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// Colmeia
+
+fn hive_build(b: &mut Build) -> Brain {
+    let ring_g = b.geo("hive.ring", || meshes::cylinder(1.0, 1.0, 0.42, 6));
+    let core_g = b.geo("hive.core", || meshes::icosahedron(0.42, 0));
+    let stalk_g = b.geo("hive.stalk", || meshes::cylinder(0.14, 0.22, 1.0, 6).translated_by(v3(0.0, 0.5, 0.0)));
+    let shell = b.mat(MK::Toon, palette::CORAL, None);
+    let core_m = b.mat(MK::Toon, palette::NOITE, Some((palette::MAGENTA, 2.0)));
+    b.part(1, stalk_g, shell, Transform::from_scale(v3(1.0, 0.4, 1.0)));
+    // Favos: anéis hexagonais que afinam para cima, girados alternadamente.
+    let mut rings = vec![];
+    for (i, r) in [0.6, 0.85, 0.9, 0.8, 0.6].into_iter().enumerate() {
+        let odd = i % 2 == 1;
+        let tf = at(0.0, 0.55 + i as f32 * 0.36, 0.0)
+            .with_scale(v3(r, if odd { 0.35 } else { 1.0 }, r))
+            .with_rotation(ry(if odd { PI / 6.0 } else { 0.0 }));
+        rings.push(b.part(1, ring_g.clone(), if odd { core_m } else { shell }, tf));
+    }
+    b.part(1, core_g, core_m, at(0.0, 2.45, 0.0));
+    b.hit(false, v3(0.0, 1.25, 0.0), Shape::Box(v3(0.85, 1.0, 0.85)), 1.0);
+    b.hit(false, v3(0.0, 2.45, 0.0), Shape::Sphere(0.5), 2.0);
+    b.bar(3.2, 1.6);
+    if let Some(bar) = &mut b.bar {
+        bar.shown = true;
+    }
+    Brain::Hive(HiveB { charge: 0.0, rings, shell, core_m })
+}
+
+fn hive_tick(e: &mut Enemy, h: &mut HiveB, dt: f32, ctx: &mut Ctx) {
+    // Respira; pulsa mais rápido quando vai soltar vespas.
+    let rate = 2.0 + h.charge * 8.0;
+    let s = 1.0 + (e.time * rate).sin() * 0.04 * (0.5 + h.charge);
+    e.nodes[1].tf.scale = v3(1.0, s, 1.0);
+    for (i, &r) in h.rings.iter().enumerate() {
+        let spin = dt * if i % 2 == 1 { 0.6 } else { -0.3 };
+        e.nodes[r].tf.rotation *= ry(spin);
+    }
+    let f = e.flash();
+    e.em_rgb(h.shell, f * 1.2);
+    let blink = h.charge > 0.8 && ((e.time * 10.0).floor() as i32) % 2 == 1;
+    e.em(h.core_m, if blink { palette::CREME } else { palette::MAGENTA }, 1.6 + h.charge * 1.5);
+    let c = e.bar_color();
+    e.update_bar(ctx.cam_rot, e.hp / e.max_hp, c);
+}
+
+// ---------------------------------------------------------------------------
+// Coração (chefe)
+
+fn heart_build(b: &mut Build) -> Brain {
+    let core_g = b.geo("heart.core", || meshes::icosahedron(1.1, 0));
+    let plate_g = b.geo("heart.plate", || meshes::boxy(1.5, 1.5, 0.35));
+    let shell = b.mat(MK::Toon, palette::AMEIXA, None);
+    let core_m = b.mat(MK::Toon, palette::NOITE, Some((palette::MAGENTA, 2.0)));
+    let core = b.part(1, core_g, core_m, Transform::default());
+    let mut plates = vec![];
+    for d in [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z] {
+        // A placa olha para fora (a face larga perpendicular à direção).
+        let rot = Quat::from_rotation_arc(Vec3::Z, d);
+        let n = b.part(1, plate_g.clone(), shell, Transform::from_translation(d * 1.45).with_rotation(rot));
+        plates.push((n, d));
+    }
+    b.hit(false, Vec3::ZERO, Shape::Sphere(1.2), cc::heart::CORE_ZONE);
+    b.hit(false, Vec3::ZERO, Shape::Sphere(1.95), cc::heart::SHELL_ZONE);
+    b.bar(2.8, 3.0);
+    if let Some(bar) = &mut b.bar {
+        bar.shown = true;
+    }
+    Brain::Heart(HeartB {
+        open: 0.0,
+        cycle: 0.0,
+        ring_timer: 2.0,
+        burst_timer: 3.0,
+        burst_left: 0,
+        burst_gap: 0.0,
+        spin: 0.0,
+        plates,
+        core,
+        shell,
+        core_m,
+    })
+}
+
+fn heart_tick(e: &mut Enemy, h: &mut HeartB, dt: f32, ctx: &mut Ctx) {
+    use cc::heart as HE;
+    let frac = e.hp / e.max_hp;
+    let ph = if frac > 2.0 / 3.0 { 1 } else if frac > 1.0 / 3.0 { 2 } else { 3 };
+    h.cycle += dt;
+    let period = HE::CLOSED_TIME + HE::OPEN_TIME;
+    if h.cycle >= period {
+        h.cycle -= period;
+    }
+    let want_open = h.cycle >= HE::CLOSED_TIME;
+    h.open = (h.open + (if want_open { dt } else { -dt }) * 3.0).clamp(0.0, 1.0);
+    // Casca aberta: a esfera de blindagem some e o núcleo fica exposto.
+    e.hitboxes[1].shape = Shape::Sphere(if h.open > 0.5 { 0.01 } else { 1.95 });
+
+    e.pos.y = HE::HOVER + ((e.time * 1.2).sin() * 3.0).round() * 0.08;
+    h.spin += dt * (0.4 + ph as f32 * 0.25);
+    e.nodes[1].tf.rotation = ry(h.spin);
+
+    if !want_open {
+        h.ring_timer -= dt;
+        if h.ring_timer <= 0.0 {
+            h.ring_timer = HE::RING_EVERY[ph - 1];
+            // Anel horizontal, inclinado para chegar na altura do peito do jogador.
+            let n = HE::RING_COUNT[ph - 1];
+            let dx = ctx.eye.x - e.pos.x;
+            let dz = ctx.eye.z - e.pos.z;
+            let dist = dx.hypot(dz).max(4.0);
+            let dy = (ctx.eye.y - 0.6 - e.pos.y) / dist;
+            for i in 0..n {
+                let a = h.spin + i as f32 / n as f32 * TAU;
+                let dir = v3(a.cos(), dy, a.sin()).normalize();
+                ctx.out.projectiles.push((e.pos + dir * 2.1, dir, HE::PROJECTILE_DAMAGE));
+            }
+        }
+    }
+    if ph >= 2 {
+        h.burst_timer -= dt;
+        if h.burst_timer <= 0.0 && h.burst_left == 0 {
+            h.burst_timer = HE::BURST_EVERY * if ph == 3 { 0.7 } else { 1.0 };
+            h.burst_left = HE::BURST;
+            h.burst_gap = 0.0;
+        }
+        if h.burst_left > 0 {
+            h.burst_gap -= dt;
+            if h.burst_gap <= 0.0 {
+                h.burst_gap = 0.18;
+                h.burst_left -= 1;
+                let target = ctx.eye - Vec3::Y * 0.5;
+                let dir = (target - e.pos).normalize_or_zero();
+                ctx.out.projectiles.push((e.pos + dir * 2.0, dir, HE::PROJECTILE_DAMAGE));
+            }
+        }
+    }
+
+    // Placas se afastam do núcleo quando abre (em degraus de 1/4).
+    let o = (h.open * 4.0).round() / 4.0;
+    for &(n, d) in &h.plates {
+        e.nodes[n].tf.translation = d * (1.45 + o * 1.1);
+    }
+    let f = e.flash();
+    e.em_rgb(h.shell, f * 1.2);
+    let exposed = h.open > 0.5;
+    let c = if exposed { if ((e.time * 6.0).floor() as i32) % 2 == 1 { palette::CREME } else { palette::CORAL } } else { palette::MAGENTA };
+    e.em(h.core_m, c, if exposed { 2.6 } else { 1.6 });
+    e.nodes[h.core].tf.scale = Vec3::splat(if exposed { 1.1 } else { 1.0 });
+    let c = e.bar_color();
+    e.update_bar(ctx.cam_rot, e.hp / e.max_hp, c);
+}
+
+// ---------------------------------------------------------------------------
 // Projéteis inimigos
 
 struct Proj {
@@ -1800,6 +1979,28 @@ impl Enemies {
         self.list.iter().any(|e| e.id == id && e.alive)
     }
 
+    pub fn get(&self, id: u64) -> Option<&Enemy> {
+        self.list.iter().find(|e| e.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut Enemy> {
+        self.list.iter_mut().find(|e| e.id == id)
+    }
+
+    /// Luz da fase para os inimigos que nascerem daqui em diante.
+    pub fn set_light(&mut self, light: &SceneLighting) {
+        self.assets.light = light.clone();
+    }
+
+    /// Quanto falta para a colmeia soltar o próximo bando (0..1, o miolo pulsa).
+    pub fn set_hive_charge(&mut self, id: u64, charge: f32) {
+        if let Some(e) = self.get_mut(id)
+            && let Brain::Hive(h) = &mut e.brain
+        {
+            h.charge = charge;
+        }
+    }
+
     #[allow(dead_code)]
     pub fn debug_dump(&self) {
         for e in &self.list {
@@ -1849,6 +2050,8 @@ impl Enemies {
                 EnemyKind::Guardian => (GU::MAX_HP, 1.2, [palette::TURQUESA, palette::NOITE, palette::CREME]),
                 EnemyKind::Specter => (SP::MAX_HP, 0.7, [palette::PESSEGO, palette::NOITE, palette::CREME]),
                 EnemyKind::Prism => (PR::MAX_HP, 1.1, [palette::ROSA, palette::LAVANDA, palette::CREME]),
+                EnemyKind::Hive => (cc::hive::MAX_HP, 2.2, [palette::CORAL, palette::MAGENTA, palette::CREME]),
+                EnemyKind::Heart => (cc::heart::MAX_HP, 3.2, [palette::CORAL, palette::MAGENTA, palette::CREME]),
             };
             match kind {
                 EnemyKind::Crawler => p.y = CR::HEIGHT,
@@ -1856,6 +2059,8 @@ impl Enemies {
                 EnemyKind::Guardian => p.y = p.y.max(GU::HOVER),
                 EnemyKind::Specter => p.y = SP::HOVER,
                 EnemyKind::Prism => p.y = p.y.max(PR::HOVER),
+                EnemyKind::Hive => p.y = 0.0,
+                EnemyKind::Heart => p.y = cc::heart::HOVER,
                 _ => {}
             }
             let root = commands.spawn((Transform::from_translation(p), Visibility::Inherited)).id();
@@ -1881,6 +2086,8 @@ impl Enemies {
                 EnemyKind::Guardian => guardian_build(&mut b),
                 EnemyKind::Specter => specter_build(&mut b, rng),
                 EnemyKind::Prism => prism_build(&mut b, rng),
+                EnemyKind::Hive => hive_build(&mut b),
+                EnemyKind::Heart => heart_build(&mut b),
             };
             let Build { nodes, emats, hitboxes, bar, detached, .. } = b;
             let id = self.next_id;

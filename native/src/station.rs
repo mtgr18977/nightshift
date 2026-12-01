@@ -29,7 +29,7 @@ impl HealthStation {
         pos: Vec3,
         color: u32,
         index: usize,
-    ) {
+    ) -> Entity {
         let glow = mats.add(materials::make(light, Kind::Basic, color, None, None));
         let base_mat = mats.add(materials::make(light, Kind::Toon, palette::AMEIXA, None, None));
         let base = meshes.add(meshes::cylinder(0.55, 0.65, 0.18, 8));
@@ -49,7 +49,8 @@ impl HealthStation {
                             Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
                         ));
                     });
-            });
+            })
+            .id()
     }
 }
 

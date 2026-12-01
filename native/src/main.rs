@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Night Shift / Plantão, versão nativa (Rust + Bevy).
-//! Até aqui: logo da produtora, splash, menus, abertura, a Vigília com pixel art,
-//! as 4 armas, a HUD, os 7 inimigos, as 5 ondas, dificuldade e ritmo.
+//! Logo da produtora, splash, menus, abertura, as 5 fases com pixel art, as 4
+//! armas, a HUD, os inimigos, colmeias e o Coração, som e música, dificuldade e ritmo.
 
 mod arena;
 mod audio;
@@ -15,6 +15,9 @@ mod flow;
 mod game;
 mod hud;
 mod i18n;
+mod levels;
+mod mapkit;
+mod maps;
 mod materials;
 mod menu;
 mod meshes;
@@ -25,6 +28,7 @@ mod player;
 mod progress;
 mod rng;
 mod screens;
+mod settings;
 mod shot;
 mod station;
 mod textures;
@@ -37,7 +41,7 @@ use bevy::sprite_render::Material2dPlugin;
 use bevy::window::{PresentMode, PrimaryWindow};
 
 use combat::{CombatRng, Health};
-use materials::{DynamicLights, EffectMaterial, SceneLighting, WorldMaterial};
+use materials::{DynamicLights, EffectMaterial, WorldMaterial};
 use weapon::Arsenal;
 use pixel::FinalMaterial;
 use player::{MouseLock, Player};
@@ -77,11 +81,13 @@ fn main() {
         .init_resource::<flow::Flow>()
         .init_resource::<progress::Progress>()
         .init_resource::<pixel::Fov>()
+        .init_resource::<materials::Flashlight>()
+        .init_resource::<levels::LoadedLevel>()
         .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match, menu::setup_menu, canvas::setup_canvas).chain())
         .add_systems(
             Update,
             (
-                (shot::auto_screenshot, game::test_hooks, flow::flow_update, menu::menu_update, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
+                (shot::auto_screenshot, game::test_hooks, menu::track_input_device, flow::flow_update, menu::menu_update, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
                 (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
                 game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
@@ -89,6 +95,8 @@ fn main() {
                 effects::update_effects,
                 materials::sync_dynamic_lights,
                 station::animate_stations,
+                levels::animate_map,
+                materials::sync_flashlight,
                 hud::update_hud,
                 hud::update_match_hud,
                 flow::hud_visibility,
@@ -112,8 +120,16 @@ fn setup(
     mut fx: ResMut<Assets<EffectMaterial>>,
     window: Single<&Window, With<PrimaryWindow>>,
 ) {
-    let light = SceneLighting::vigilia();
-    let level = arena::build_vigilia(&mut commands, &mut meshes, &mut mats, &mut images, &light);
+    settings::apply_globals(&settings::get());
+    // A fase do menu (testes: NIGHT_SHIFT_LEVEL escolhe outra).
+    let first = game::test_level();
+    let root = commands.spawn((levels::LevelRoot, Transform::default(), Visibility::default())).id();
+    let (level, light) = levels::build(first, &mut commands, &mut meshes, &mut mats, &mut images, root);
+    materials::relight(&mut mats, &light);
+    let d = levels::def(first);
+    commands.insert_resource(pixel::Look { palette: d.palette, fog: d.fog.0, pixel_height: settings::get().pixel_height() });
+    commands.insert_resource(materials::Flashlight::new(d.flashlight));
+    commands.insert_resource(levels::LoadedLevel(Some(first)));
     let player = commands
         .spawn((
             Player::new(level.spawn_yaw),
