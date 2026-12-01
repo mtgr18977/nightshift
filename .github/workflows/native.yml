@@ -119,9 +119,19 @@ jobs:
             echo
             echo "| Sistema | Arquivo | Como abrir |"
             echo "|---|---|---|"
-            echo "| Mac (Apple Silicon) | [NightShift-macos-arm64.dmg]($BASE/NightShift-macos-arm64.dmg) | Abra o .dmg e arraste o Night Shift para Aplicativos. Na primeira vez, o macOS bloqueia: vá em Ajustes do Sistema, Privacidade e Segurança, e clique em Abrir Mesmo Assim. |"
+            echo "| Mac (Apple Silicon) | [NightShift-macos-arm64.dmg]($BASE/NightShift-macos-arm64.dmg) | Abra o .dmg e arraste o Night Shift para Aplicativos. Na primeira vez, veja abaixo como liberar. |"
             echo "| Windows x64 | [NightShift-windows-x64.zip]($BASE/NightShift-windows-x64.zip) | Descompacte e abra NightShift.exe. Se o SmartScreen avisar, clique em Mais informações e depois em Executar assim mesmo. |"
             echo "| Linux x64 | [NightShift-linux-x64.tar.gz]($BASE/NightShift-linux-x64.tar.gz) | Descompacte e rode ./NightShift |"
+            echo
+            echo "### Mac: liberar na primeira vez"
+            echo
+            echo "O app ainda não tem assinatura da Apple, então o macOS bloqueia a primeira abertura. Para liberar, use um destes caminhos:"
+            echo
+            echo "1. Tente abrir uma vez. Depois vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso do Night Shift e clique em **Abrir Mesmo Assim**."
+            echo "2. Ou, no Terminal, depois de arrastar o app para Aplicativos:"
+            echo '   ```'
+            echo "   xattr -dr com.apple.quarantine /Applications/NightShift.app"
+            echo '   ```'
             echo
             echo "Versão web: https://fps-sassa.netlify.app"
           } >> notes.md
