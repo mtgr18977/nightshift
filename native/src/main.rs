@@ -1,3 +1,4 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Night Shift / Plantão, versão nativa (Rust + Bevy).
 //! Primeira fatia: a arena Vigília com o visual de pixel art e o jogador.
 
