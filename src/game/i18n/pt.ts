@@ -12,6 +12,17 @@ export const PT = {
     tip: 'Tente um navegador desktop atualizado (Chrome, Firefox, Edge ou Safari) com aceleração de hardware ativada.',
   },
 
+  /** Abertura: uma linha por cena (a 6ª cena não tem texto). */
+  intro: {
+    lines: [
+      'Estação Sassamaru. Turno da noite.',
+      'Aqui em cima se planta a comida de quem vive lá embaixo.',
+      'Hoje o plantão é seu.',
+      '03:12. O Coração parou de responder.',
+      'E começou a fabricar outra coisa.',
+    ] as string[],
+  },
+
   splash: {
     press: 'PRESSIONE QUALQUER TECLA',
     aria: (title: string) => `${title}. Pressione qualquer tecla para começar`,
@@ -54,6 +65,7 @@ export const PT = {
     profiles: 'Perfis',
     settings: 'Ajustes',
     controls: 'Controles',
+    intro: 'Abertura',
     autosaveHint: 'O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido.',
     steps: ['FASE', 'DIFICULDADE', 'RITMO', 'JOGAR'],
     newGameTitle: 'NOVA PARTIDA',
