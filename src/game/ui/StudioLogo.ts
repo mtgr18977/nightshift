@@ -14,7 +14,8 @@ import { PALETTE } from '../render/palette';
  *   1.05–1.40  pulinho e pouso
  *   1.40–1.94  SASSAMARU, uma letra a cada 0.06 s, caindo 6 px
  *   2.05–2.45  TINY GAMES, uma letra a cada 0.04 s
- *   2.70       piscada; o broto balança
+ *   2.60–2.90  dois pulinhos de alegria
+ *   3.05       piscada
  *   3.60–4.00  fade em degraus e segue para a splash
  *
  * Qualquer tecla ou clique pula direto para a splash.
@@ -24,36 +25,57 @@ const H = 180;
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
-/** Mascote: cada letra é uma cor (ponto = vazio). */
+/** Mascote: o Sassamaru, cãozinho preto e caramelo, sentado de frente.
+ * Cada letra é uma cor (ponto = vazio). */
 export const MASCOT = [
-  '..........LL......',
-  '........gLLg......',
-  '.........g........',
-  '.........g........',
-  '.....OOOOOOOO.....',
-  '...OOhhbbbbbbOO...',
-  '..OhhbbbbbbbbbbO..',
-  '..OhbbbbbbbbbbbO..',
-  '.ObbbEhbbbbEhbbsO.',
-  '.ObbbEEbbbbEEbbsO.',
-  '.ObccbbbbbbbbccsO.',
-  '.ObbbbbbEEbbbbbsO.',
-  '..ObbbbbbbbbbsssO.',
-  '..OsbbbbbbbbbsssO.',
-  '...OOssssssssOO...',
-  '.....OOOOOOOO.....',
+  '.OOOOOO....OOOO....OOOOOO...',
+  'OKKKKKKOOOOKKKKOOOOKKKKKKO..',
+  'OKKKKKOOKKKKKKKKKKOOKKKKKO..',
+  '.OKKKOKTTKKKKKKKKTTKOKKKO...',
+  '.OKKOKKTKKKKKKKKKKTKKOKKO...',
+  '.OKOKKKKKKKKKKKKKKKKKKOKO...',
+  '.OKOKKKEEKKKKKKKKEEKKKOKO...',
+  '..OKKKEwwEKKKKKKEEwwKKKO....',
+  '..OKKEEwEETKKKKTEEwEEKKO....',
+  '..OKKEEEEETtNNtTEEEEEKKO....',
+  '..OKKTEEEttNkNNttEEETKKO....',
+  '..OKKTTTTtttNNtttTTTTKKOO...',
+  '..OKKKTTttttttttttTTKKKKKO..',
+  '...OKKKTTttttttttTTKKKKKKKO.',
+  '....OKKKTMMRRRRMMTKKKKOOKKKO',
+  '.....OKKKKMRRRRMKKKKKKO.OKKO',
+  '......OKKKKRRRRKKKKOKKO.OKKO',
+  '....OOCCCCCKRRKCCCCCOO.OKKKO',
+  '...OCCCCCCCTTTTCCCCCCCOOKKO.',
+  '..OKKKKKKKTtwwtTKKKKKKKOOO..',
+  '..OKKKKKKKTttttTKKKKKKKO....',
+  '.OKKKKKKKTTttttTTKKKKKKKO...',
+  '.OKKKKKKKTTttttTTKKKKKKKO...',
+  '..OKKKKKKKTttttTKKKKKKKO....',
+  '..OKKKKKKKTTttTTKKKKKKKO....',
+  '...OKKTTTKKTTTTKKTTTKKO.....',
+  '....OTttTTKKTTKKTttTTO......',
+  '....OTTTTTKKKKKKTTTTTO......',
+  '.....OTTTKKKKKKKKTTTO.......',
 ];
 
 export const MASCOT_COLORS: Record<string, number> = {
   O: PALETTE.noite, // contorno
-  b: PALETTE.pessego, // corpo
-  s: PALETTE.laranja, // sombra do corpo
-  h: PALETTE.creme, // brilho
-  E: PALETTE.noite, // olhos e boca
-  c: PALETTE.magenta, // bochechas
-  g: PALETTE.menta, // caule
-  L: PALETTE.lima, // folhas
+  K: PALETTE.berinjela, // pelo preto
+  k: PALETTE.ameixa, // brilho do nariz
+  T: PALETTE.laranja, // caramelo
+  t: PALETTE.pessego, // caramelo claro (focinho, peito, patas)
+  E: PALETTE.noite, // olhos
+  w: PALETTE.creme, // brilho dos olhos e plaquinha da coleira
+  N: PALETTE.noite, // nariz
+  M: PALETTE.coral, // boca
+  R: PALETTE.rosa, // língua
+  C: PALETTE.turquesa, // coleira
 };
+
+/** Linha do meio dos olhos (para a piscada). */
+const EYE_ROWS = MASCOT.map((r, y) => (r.includes('w') ? y : -1)).filter((y) => y >= 0);
+const EYE_MID = EYE_ROWS[EYE_ROWS.length - 1] + 1;
 
 const C = {
   noite: hex(PALETTE.noite),
@@ -73,7 +95,7 @@ const SUB = 'TINY GAMES';
 
 /** Onde o mascote pousa (pé) e o tamanho de cada pixel dele. */
 const GROUND = 100;
-const P = 4;
+const P = 3;
 const END = 4.0;
 
 export class StudioLogo {
@@ -144,9 +166,8 @@ export class StudioLogo {
     MASCOT.forEach((row, y) => {
       [...row].forEach((ch, x) => {
         let key = ch;
-        // Olho fechado: a linha de cima do olho vira corpo, a de baixo fica escura.
-        if (closed && y === 8 && (ch === 'E' || ch === 'h')) key = 'b';
-        if (closed && y === 9 && ch === 'E') key = 'E';
+        // Olho fechado: só a linha do meio do olho fica escura; acima vira pelo, abaixo caramelo.
+        if (closed && (ch === 'E' || ch === 'w')) key = y === EYE_MID ? 'E' : y < EYE_MID ? 'K' : 'T';
         const col = MASCOT_COLORS[key];
         if (col === undefined) return;
         k.fillStyle = hex(col);
@@ -180,14 +201,14 @@ export class StudioLogo {
     if (t < 0.85) return;
     const R = Math.min(58, 12 + Math.floor((t - 0.85) * 12) * 8);
     const cx = W / 2;
-    const cy = GROUND - 32;
+    const cy = GROUND - 42;
     for (let y = -R; y <= R; y++) {
       for (let x = -R; x <= R; x++) {
         const d = Math.sqrt(x * x + y * y) / R;
         if (d > 1) continue;
         const th = BAYER[((y + 64) & 3) * 4 + ((x + 64) & 3)] / 16;
         if (d < 0.7 || th > (d - 0.7) / 0.3) {
-          g.fillStyle = d < 0.45 && th > d / 0.45 ? C.vinho : C.berinjela;
+          g.fillStyle = d < 0.75 && (d < 0.55 || th > (d - 0.55) / 0.2) ? C.vinho : C.berinjela;
           g.fillRect(cx + x, cy + y, 1, 1);
         }
       }
@@ -227,20 +248,11 @@ export class StudioLogo {
     // Tamanho sempre em múltiplos de P: os pixels do mascote ficam quadrados.
     const w = Math.round((w0 * sx) / P) * P;
     const h = Math.round((h0 * sy) / P) * P;
-    const blinking = t > 2.7 && t < 2.82;
+    const blinking = t > 3.05 && t < 3.17;
     const img = blinking ? this.blink : this.sprite;
-    const x = Math.round(W / 2 - w / 2);
-    const top = foot - h;
-    // Depois do nome, o broto balança: as 2 linhas das folhas vão de lado.
-    const sway = t > 2.3 && sx === 1 && sy === 1 ? Math.round(Math.sin((t - 2.3) * 9) * Math.max(0, 1 - (t - 2.3) / 1.2)) : 0;
-    if (sway === 0) {
-      g.drawImage(img, x, top, w, h);
-    } else {
-      const cols = MASCOT[0].length;
-      const rows = MASCOT.length;
-      g.drawImage(img, 0, 0, cols, 2, x + sway * P, top, w, 2 * P);
-      g.drawImage(img, 0, 2, cols, rows - 2, x, top + 2 * P, w, h - 2 * P);
-    }
+    // Dois pulinhos de alegria depois do nome.
+    const hop = t > 2.6 && t < 2.9 ? Math.round(Math.abs(Math.sin(((t - 2.6) / 0.15) * Math.PI)) * 2) * 2 : 0;
+    g.drawImage(img, Math.round(W / 2 - w / 2), foot - h - hop, w, h);
   }
 
   /** Poeira dos dois lados no pouso: quadradinhos lilás que se afastam e somem. */
