@@ -4,6 +4,7 @@
 //! as 4 armas, a HUD, os 7 inimigos, as 5 ondas, dificuldade e ritmo.
 
 mod arena;
+mod audio;
 mod canvas;
 mod combat;
 mod combat_config;
@@ -42,6 +43,11 @@ use pixel::FinalMaterial;
 use player::{MouseLock, Player};
 
 fn main() {
+    // Testes: NIGHT_SHIFT_AUDIO_WAV=arquivo.wav grava os sons e a música e sai.
+    if let Ok(path) = std::env::var("NIGHT_SHIFT_AUDIO_WAV") {
+        audio::test_render(&path);
+        return;
+    }
     let mut app = App::new();
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -55,6 +61,7 @@ fn main() {
     embedded_asset!(app, "shaders/world.wesl");
     embedded_asset!(app, "shaders/pixel_final.wesl");
     embedded_asset!(app, "shaders/effect.wesl");
+    app.add_plugins(audio::plugin);
     app.add_plugins((
         MaterialPlugin::<WorldMaterial>::default(),
         MaterialPlugin::<EffectMaterial>::default(),
@@ -85,6 +92,8 @@ fn main() {
                 hud::update_hud,
                 hud::update_match_hud,
                 flow::hud_visibility,
+                game::music_update,
+                audio::update_listener,
                 pixel::apply_fov,
                 pixel::resize_pixel,
                 canvas::present_canvas,

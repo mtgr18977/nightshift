@@ -614,6 +614,7 @@ pub fn menu_update(
         return;
     }
     let action = ui.items[i].action;
+    crate::audio::play(crate::audio::Sfx::Ui);
     match action {
         Action::NewGame => ui.open(Page::Level),
         Action::Controls => ui.open(Page::Controls),

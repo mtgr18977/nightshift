@@ -154,6 +154,7 @@ impl Weapon {
         self.reload_time = 0.0;
         self.reload_progress = 0.0;
         self.charge = 0.0;
+        crate::audio::play(crate::audio::Sfx::ReloadStart);
         true
     }
 
@@ -165,6 +166,7 @@ impl Weapon {
     }
 
     fn end_reload(&mut self) {
+        crate::audio::play(crate::audio::Sfx::ReloadEnd);
         self.reloading = false;
         self.reload_progress = 0.0;
         self.reload_time = 0.0;
@@ -406,6 +408,7 @@ impl Arsenal {
         }
         self.pending = Some(i);
         self.weapons[self.index].cancel_reload();
+        crate::audio::play(crate::audio::Sfx::Switch);
     }
 
     pub fn cycle(&mut self, dir: i32) {
@@ -527,5 +530,10 @@ pub fn arsenal_update(
         arsenal.hold_fire = false;
     }
     arsenal.firing = (firing && !arsenal.hold_fire) || arsenal.test_fire;
+    let before = arsenal.current().charge;
     arsenal.update(dt);
+    // Lança-arco: bipe quando a carga chega a 100%.
+    if arsenal.current().charge >= 1.0 && before < 1.0 {
+        crate::audio::play(crate::audio::Sfx::ArcReady);
+    }
 }

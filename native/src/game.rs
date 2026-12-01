@@ -6,6 +6,7 @@
 use bevy::prelude::*;
 
 use crate::arena::Level;
+use crate::audio::{Intensity, MusicState, Sfx};
 use crate::combat::Health;
 use crate::effects::Effects;
 use crate::enemies::{EnemyKind, Enemies};
@@ -489,14 +490,19 @@ pub fn match_update(
         };
         *last = enemies.spawn_group(&mut commands, &mut meshes, &mut mats, kind, point, size, hp);
         fx.impact_flash(point, role::WARNING, 0.5);
+        crate::audio::play_at(Sfx::Spawn, point);
     }
     let s = t();
     for e in events {
         match e {
-            WaveEvent::Start(n) => wave_start_banner(&mut banner, n),
+            WaveEvent::Start(n) => {
+                wave_start_banner(&mut banner, n);
+                crate::audio::play(Sfx::WaveStart);
+            }
             WaveEvent::Cleared(n) => {
                 stats.waves_cleared = stats.waves_cleared.max(n);
                 if (n as usize) < WAVES.len() {
+                    crate::audio::play(Sfx::WaveClear);
                     let healed = health.heal(m.wave_heal).round() as i32;
                     arsenal.refill(WAVE_AMMO);
                     let sub = if healed > 0 { fill(s.healed_and_ammo, healed, "") } else { s.ammo_restocked.to_string() };
@@ -505,6 +511,7 @@ pub fn match_update(
             }
             WaveEvent::AllCleared => {
                 m.phase = Phase::Victory;
+                crate::audio::play(Sfx::Victory);
                 banner.timer = 0.0;
                 if !test_start() {
                     m.nightmare_just_unlocked = progress.record_clear(crate::progress::LEVEL_IDS[cfg.level], crate::progress::DIFF_IDS[cfg.difficulty as usize]);
@@ -515,7 +522,13 @@ pub fn match_update(
     m.wave = m.waves.round;
     m.remaining = m.waves.remaining(enemies);
     m.in_break = m.waves.break_timer > 0.0;
+    // Bipe nos 3 últimos segundos da contagem entre ondas.
+    let before = m.break_remaining.ceil() as i32;
     m.break_remaining = m.waves.break_timer;
+    let sec = m.break_remaining.ceil() as i32;
+    if m.in_break && sec != before && (1..=3).contains(&sec) {
+        crate::audio::play(Sfx::Tick);
+    }
 
     // Estações: encostar cura 40 e desliga a estação por 30 s.
     for (i, st) in level.stations.iter().enumerate() {
@@ -537,12 +550,30 @@ pub fn match_update(
         ready.0[i] = false;
         m.station_cooldown[i] = STATION_COOLDOWN;
         banner.show(fill(s.health_gained, gained, ""), String::new(), 1.5);
+        crate::audio::play(Sfx::Heal);
     }
 
     if health.health <= 0.0 && m.phase == Phase::Playing {
         m.phase = Phase::Defeat;
+        crate::audio::play(Sfx::Defeat);
         banner.timer = 0.0;
     }
+}
+
+/// Música: calma no menu e entre ondas, combate nas ondas, final na última
+/// onda; abaixa na pausa e para no resultado e na abertura.
+pub fn music_update(flow: Res<Flow>, m: Res<MatchState>, cfg: Res<MatchConfig>) {
+    let theme = match flow.screen {
+        Screen::Menu => Some(cfg.level),
+        Screen::Playing | Screen::Paused if m.phase == Phase::Playing => Some(cfg.level),
+        _ => None,
+    };
+    let intensity = if flow.screen != Screen::Menu && !m.in_break && m.wave > 0 {
+        if m.wave >= m.total_waves { Intensity::Final } else { Intensity::Combate }
+    } else {
+        Intensity::Calma
+    };
+    crate::audio::music(MusicState { theme, intensity, ducked: flow.screen == Screen::Paused });
 }
 
 /// Testes: `NIGHT_SHIFT_SHOWCASE=1` põe um de cada inimigo na frente do jogador

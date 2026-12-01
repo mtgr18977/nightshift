@@ -6,6 +6,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- Som: os 27 efeitos da versão web, gerados na hora por um sintetizador no estilo dos chips de 8 bits (armas, recarga, troca de arma, acertos, abates, inimigos, explosões, passos, pulo, pouso, dano, cura, ondas, contagem, vitória, derrota e menus).
+- Sons no mundo caem com a distância e vêm do lado certo.
+- Música de cada fase, composta a partir de uma semente fixa como na web: calma no menu e entre ondas, bateria nas ondas e melodia na última onda. Abaixa na pausa.
+
 ## [0.4.0] - 2026-12-01
 
 ### Adicionado

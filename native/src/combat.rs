@@ -43,6 +43,7 @@ impl Health {
             return;
         }
         let amount = amount * self.mult;
+        crate::audio::play_with(crate::audio::Sfx::Hurt, None, (0.5 + amount / 40.0).min(1.0), 1.0);
         self.taken += amount;
         self.health = (self.health - amount).max(0.0);
         self.damage_level = (self.damage_level + 0.25 + amount / 60.0).min(0.85);
@@ -165,6 +166,7 @@ fn shoot(shot: &HitscanShot, eye: Vec3, rot: Quat, muzzle: Vec3, level: &Level, 
             if en.list[i].reflects_shots() {
                 // Prisma fechado: sem dano; um projétil volta (só um por disparo).
                 if !reflected {
+                    crate::audio::play_at(crate::audio::Sfx::Reflect, point);
                     en.list[i].on_shot_reflected();
                     let back = (eye - point).normalize_or_zero();
                     fx.sparks_at(point, back, palette::ROSA, 6, 5.0);
@@ -233,14 +235,22 @@ pub fn combat_update(
     let slot = arsenal.slot();
     let muzzle = muzzles.iter().find(|(m, _)| m.slot == slot).map(|(_, g)| g.translation()).unwrap_or(eye);
 
-    for (_, shot) in std::mem::take(&mut arsenal.shots) {
+    use crate::audio::{Sfx, play, play_with};
+    for (kind, shot) in std::mem::take(&mut arsenal.shots) {
         stats.shots_fired += 1;
+        play(match kind {
+            crate::weapon::WeaponKind::Scatter => Sfx::Scatter,
+            crate::weapon::WeaponKind::Arc => Sfx::ArcRelease,
+            crate::weapon::WeaponKind::Mortar => Sfx::MortarLaunch,
+            _ => Sfx::Rifle,
+        });
         match shot {
             FireRequest::Hitscan(h) => {
                 let (total, kill) = shoot(&h, eye, rot, muzzle, &level, &mut fx, &mut rng.0, &mut en);
                 if total > 0.0 {
                     stats.shots_hit += 1;
                     marker.show(kill);
+                    play(if kill { Sfx::Kill } else { Sfx::Hit });
                 }
             }
             FireRequest::Grenade { speed } => {
@@ -278,6 +288,7 @@ pub fn combat_update(
     }
     for p in blasts {
         fx.explosion(p, 1.4, &[palette::ROSA, palette::MAGENTA, palette::CREME]);
+        play_with(Sfx::Explosion, Some(p), 1.0, 1.2);
         // Dano no jogador: cápsula entre o peito e os olhos.
         let d = dist_to_segment(p, eye - Vec3::Y * EYE_TO_CHEST, eye);
         if d < mortar::RADIUS {
@@ -299,6 +310,7 @@ pub fn combat_update(
         if total > 0.0 {
             stats.shots_hit += 1;
             marker.show(any_kill);
+            play(if any_kill { Sfx::Kill } else { Sfx::Hit });
         }
     }
 
@@ -330,13 +342,16 @@ pub fn enemies_update(
     for (amount, _) in out.damage {
         health.take(amount);
     }
+    use crate::audio::{Sfx, play_at, play_with};
     for (from, _, _) in out.projectiles {
         fx.impact_flash(from, role::DANGER, 0.2);
+        play_at(Sfx::EnemyShot, from);
     }
     // Mortos e explosões em cadeia (rastejador que morre explode e pode matar outros).
     loop {
         for k in en.collect_dead(&mut commands) {
             fx.explosion(k.pos, k.scale, &k.colors);
+            play_with(Sfx::EnemyDeath, Some(k.pos), 1.0, k.scale);
             if k.by_player {
                 stats.kills += 1;
             }
@@ -347,6 +362,7 @@ pub fn enemies_update(
         }
         for (c, r, d, src) in blasts {
             fx.explosion(c, r * 0.5, &[role::DANGER, role::WARNING, role::LIGHT]);
+            play_with(Sfx::Explosion, Some(c), 1.0, r / 4.0);
             let hurt = en.explode(c, r, d, src, eye);
             health.take(hurt);
         }

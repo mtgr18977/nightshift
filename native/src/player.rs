@@ -20,11 +20,13 @@ pub struct Player {
     ground_time: f32,
     /// Pulou neste quadro (som).
     pub jumped: bool,
+    /// Metros andados desde o último passo (som de passo a cada 2,3 m).
+    step_distance: f32,
 }
 
 impl Player {
     pub fn new(yaw: f32) -> Self {
-        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true, hop_boost: 1.0, ground_time: 0.0, jumped: false }
+        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true, hop_boost: 1.0, ground_time: 0.0, jumped: false, step_distance: 0.0 }
     }
 }
 
@@ -161,10 +163,13 @@ pub fn player_update(
         pl.on_ground = false;
         pl.ground_time = 0.0;
         pl.jumped = true;
+        crate::audio::play(crate::audio::Sfx::Jump);
     }
     pl.velocity.y -= pace.gravity * dt;
 
     // --- integra e resolve colisões, um eixo por vez
+    let was_ground = pl.on_ground;
+    let fall_speed = pl.velocity.y;
     let mut pos = tf.translation;
     pos.x += pl.velocity.x * dt;
     resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
@@ -173,6 +178,22 @@ pub fn player_update(
     pos.y += pl.velocity.y * dt;
     resolve_vertical(&mut pos, &mut pl, &level.colliders);
     tf.translation = pos;
+
+    // Pouso de uma queda de verdade e passos a cada 2,3 m no chão.
+    use crate::audio::{Sfx, play_with};
+    if !was_ground && pl.on_ground && fall_speed < -5.0 {
+        play_with(Sfx::Land, None, (-fall_speed / 12.0).min(1.2), 1.0);
+    }
+    let h_speed = pl.velocity.x.hypot(pl.velocity.z);
+    if pl.on_ground && h_speed > 1.5 {
+        pl.step_distance += h_speed * dt;
+        if pl.step_distance >= 2.3 {
+            pl.step_distance -= 2.3;
+            play_with(Sfx::Step, None, if sprinting { 1.2 } else { 0.9 }, 1.0);
+        }
+    } else if pl.on_ground {
+        pl.step_distance = 2.3 * 0.6;
+    }
 }
 
 fn resolve_horizontal(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb], bound: f32) {
