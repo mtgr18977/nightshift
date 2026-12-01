@@ -167,3 +167,83 @@ pub fn sphere(r: f32, seg_w: u32, seg_h: u32) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_indices(Indices::U32(idx))
 }
+
+fn raw(pos: Vec<[f32; 3]>, nor: Vec<[f32; 3]>, uv: Vec<[f32; 2]>, idx: Vec<u32>) -> Mesh {
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx))
+}
+
+/// Octaedro (OctahedronGeometry(r, 0)): 8 faces chapadas.
+pub fn octahedron(r: f32) -> Mesh {
+    let v = [Vec3::X, Vec3::NEG_X, Vec3::Y, Vec3::NEG_Y, Vec3::Z, Vec3::NEG_Z];
+    let faces = [(0, 2, 4), (0, 4, 3), (0, 3, 5), (0, 5, 2), (1, 2, 5), (1, 5, 3), (1, 3, 4), (1, 4, 2)];
+    let (mut pos, mut nor, mut uv, mut idx) = (vec![], vec![], vec![], vec![]);
+    for (a, b, c) in faces {
+        let (pa, pb, pc) = (v[a] * r, v[b] * r, v[c] * r);
+        let mut n = (pb - pa).cross(pc - pa).normalize();
+        let (pb, pc) = if n.dot(pa + pb + pc) < 0.0 {
+            n = -n;
+            (pc, pb)
+        } else {
+            (pb, pc)
+        };
+        let base = pos.len() as u32;
+        for p in [pa, pb, pc] {
+            pos.push(p.to_array());
+            nor.push(n.to_array());
+        }
+        uv.extend_from_slice(&[[0.0, 1.0], [1.0, 1.0], [0.5, 0.0]]);
+        idx.extend_from_slice(&[base, base + 1, base + 2]);
+    }
+    raw(pos, nor, uv, idx)
+}
+
+/// Toro no plano XY, em volta do eixo Z (como o TorusGeometry do three.js).
+pub fn torus(radius: f32, tube: f32, radial: u32, tubular: u32) -> Mesh {
+    let (mut pos, mut nor, mut uv, mut idx) = (vec![], vec![], vec![], vec![]);
+    for j in 0..=radial {
+        for i in 0..=tubular {
+            let u = i as f32 / tubular as f32 * std::f32::consts::TAU;
+            let v = j as f32 / radial as f32 * std::f32::consts::TAU;
+            let p = Vec3::new((radius + tube * v.cos()) * u.cos(), (radius + tube * v.cos()) * u.sin(), tube * v.sin());
+            let c = Vec3::new(radius * u.cos(), radius * u.sin(), 0.0);
+            pos.push(p.to_array());
+            nor.push((p - c).normalize().to_array());
+            uv.push([i as f32 / tubular as f32, j as f32 / radial as f32]);
+        }
+    }
+    let row = tubular + 1;
+    for j in 1..=radial {
+        for i in 1..=tubular {
+            let a = row * j + i - 1;
+            let b = row * (j - 1) + i - 1;
+            let c = row * (j - 1) + i;
+            let d = row * j + i;
+            idx.extend_from_slice(&[a, b, d, b, c, d]);
+        }
+    }
+    raw(pos, nor, uv, idx)
+}
+
+/// Disco no plano XY virado para +Z (CircleGeometry).
+pub fn circle(r: f32, segments: u32) -> Mesh {
+    let (mut pos, mut nor, mut uv, mut idx) = (vec![[0.0, 0.0, 0.0]], vec![[0.0, 0.0, 1.0]], vec![[0.5, 0.5]], vec![]);
+    for i in 0..=segments {
+        let a = i as f32 / segments as f32 * std::f32::consts::TAU;
+        pos.push([a.cos() * r, a.sin() * r, 0.0]);
+        nor.push([0.0, 0.0, 1.0]);
+        uv.push([0.5 + a.cos() * 0.5, 0.5 - a.sin() * 0.5]);
+    }
+    for i in 1..=segments {
+        idx.extend_from_slice(&[0, i, i + 1]);
+    }
+    raw(pos, nor, uv, idx)
+}
+
+/// Caixa com UV 0..1 em cada face (BoxGeometry).
+pub fn boxy(w: f32, h: f32, d: f32) -> Mesh {
+    cuboid(w, h, d, UV_ONE)
+}

@@ -291,3 +291,39 @@ fn finish(cv: Canvas) -> Image {
     });
     image
 }
+
+/// Bisel de 1 pixel para as peças da arma (makeBevelTexture): borda clara em
+/// cima e à esquerda, escura embaixo e à direita, e dois riscos de desgaste.
+pub fn bevel_texture(base: u32, seed: u32) -> Image {
+    let size = 10;
+    let mut rng = crate::rng::Rng::new(seed);
+    let mut cv = Canvas::new(size);
+    let c = linear(base);
+    let fill = |cv: &mut Canvas, k: f32, x: i32, y: i32, w: i32, h: i32| cv.rect(x, y, w, h, to_bytes(hue_shift(c, k)));
+    fill(&mut cv, 1.0, 0, 0, size, size);
+    fill(&mut cv, 1.7, 0, 0, size, 1);
+    fill(&mut cv, 1.4, 0, 0, 1, size);
+    fill(&mut cv, 0.45, 0, size - 1, size, 1);
+    fill(&mut cv, 0.6, size - 1, 0, 1, size);
+    for _ in 0..2 {
+        let x = 2 + (rng.next_f64() * (size - 5) as f64).floor() as i32;
+        let y = 2 + (rng.next_f64() * (size - 4) as f64).floor() as i32;
+        fill(&mut cv, 0.78, x, y, 2, 1);
+        fill(&mut cv, 1.2, x, y + 1, 2, 1);
+    }
+    let data: Vec<u8> = cv.px.iter().flatten().copied().collect();
+    let mut image = Image::new(
+        Extent3d { width: size as u32, height: size as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mag_filter: ImageFilterMode::Nearest,
+        min_filter: ImageFilterMode::Nearest,
+        mipmap_filter: ImageFilterMode::Nearest,
+        ..Default::default()
+    });
+    image
+}

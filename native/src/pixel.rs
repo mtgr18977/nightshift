@@ -34,6 +34,10 @@ pub struct FinalMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub scene: Handle<Image>,
+    /// A arma em primeira pessoa, desenhada à parte (como na web).
+    #[texture(3)]
+    #[sampler(4)]
+    pub weapon: Handle<Image>,
 }
 
 impl Material2d for FinalMaterial {
@@ -46,6 +50,7 @@ impl Material2d for FinalMaterial {
 #[derive(Resource)]
 pub struct PixelTarget {
     pub image: Handle<Image>,
+    pub weapon: Handle<Image>,
     pub material: Handle<FinalMaterial>,
     pub quad: Entity,
     pub size: UVec2,
@@ -72,13 +77,15 @@ fn params(scale: u32, size: UVec2) -> FinalParams {
     FinalParams {
         low: Vec4::new(size.x as f32, size.y as f32, scale as f32, C::FAR),
         look: Vec4::new(R::DITHER, if R::OUTLINE { 1.0 } else { 0.0 }, R::EXPOSURE, R::SATURATION),
-        extra: Vec4::new(if R::CREASE_OUTLINE { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0),
+        // A mira agora é da HUD (como na web); a do shader fica desligada.
+        extra: Vec4::new(if R::CREASE_OUTLINE { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0),
         palette: pal,
         crosshair: Vec4::new(cross[0], cross[1], cross[2], 1.0),
     }
 }
 
 /// Cria a imagem pequena, a câmera 3D (filha do jogador) e o quadro final.
+/// Devolve a imagem onde a câmera da arma desenha.
 pub fn setup_pixel(
     commands: &mut Commands,
     images: &mut Assets<Image>,
@@ -86,10 +93,11 @@ pub fn setup_pixel(
     finals: &mut Assets<FinalMaterial>,
     window: &Window,
     player: Entity,
-) {
+) -> Handle<Image> {
     let phys = window.physical_size();
     let (scale, size) = low_size(phys);
     let image = images.add(Image::new_target_texture(size.x, size.y, TextureFormat::Rgba16Float, None));
+    let weapon = images.add(Image::new_target_texture(size.x, size.y, TextureFormat::Rgba16Float, None));
 
     let fog = palette::linear(role::FOG);
     let camera = commands
@@ -116,10 +124,11 @@ pub fn setup_pixel(
         .id();
     commands.entity(player).add_child(camera);
 
-    let material = finals.add(FinalMaterial { params: params(scale, size), scene: image.clone() });
+    let material = finals.add(FinalMaterial { params: params(scale, size), scene: image.clone(), weapon: weapon.clone() });
     commands.spawn((
         Camera2d,
-        Camera { order: 1, clear_color: ClearColorConfig::Custom(Color::BLACK), ..default() },
+        IsDefaultUiCamera,
+        Camera { order: 2, clear_color: ClearColorConfig::Custom(Color::BLACK), ..default() },
         Msaa::Off,
         Tonemapping::None,
         DebandDither::Disabled,
@@ -133,7 +142,8 @@ pub fn setup_pixel(
             Transform::from_scale(logical.extend(1.0)),
         ))
         .id();
-    commands.insert_resource(PixelTarget { image, material, quad, size });
+    commands.insert_resource(PixelTarget { image, weapon: weapon.clone(), material, quad, size });
+    weapon
 }
 
 /// Quando a janela muda de tamanho (ou de escala), refaz a imagem pequena.
@@ -156,8 +166,10 @@ pub fn resize_pixel(
         mat.params = params(scale, size);
     }
     if size != target.size {
-        if let Some(mut img) = images.get_mut(&target.image) {
-            img.resize(Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 });
+        for h in [target.image.clone(), target.weapon.clone()] {
+            if let Some(mut img) = images.get_mut(&h) {
+                img.resize(Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 });
+            }
         }
         target.size = size;
     }

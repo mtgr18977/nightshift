@@ -6,6 +6,20 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- As 4 armas da versão web: Rifle de Energia, Dispersora, Lança de Arco e Morteiro de Plasma, com os mesmos modelos, cadência, recarga e munição.
+- Arma em primeira pessoa com balanço, coice, recarga animada e clarão no cano.
+- Tiros com rastro, faíscas e brilho onde acertam; granadas em arco com explosão, fumaça e estilhaços.
+- A explosão do morteiro machuca o próprio jogador se for perto demais.
+- Troca de arma pelas teclas 1 a 4, pela roda do mouse, pela tecla Q (última arma) e pelo controle.
+- HUD igual à da web: vida, armas, munição, barras de recarga e de carga, mira e vinheta de dano.
+- Textos da HUD em português ou inglês, conforme o idioma do sistema.
+
 ## [0.1.0] - 2026-12-01
 
 Primeira versão numerada. O jogo agora se chama **Night Shift** (em português, **Plantão**).

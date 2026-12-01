@@ -7,9 +7,10 @@ import bevy_pbr::render::mesh_view_bindings::view;
 struct WorldParams {
     color: vec4<f32>,
     emissive: vec4<f32>,
-    // x: iluminado (toon) 1 / sem luz 0, y: neblina 1/0, z: planeta 1/0, w: livre
+    // x: iluminado (toon) 1 / sem luz 0, y: neblina 1/0, z: planeta 1/0,
+    // w: 1 = o "alto" do hemisfério vem de extra.xyz (arma na mão)
     flags: vec4<f32>,
-    // xyz: centro do planeta
+    // xyz: centro do planeta, ou direção do hemisfério (flags.w)
     extra: vec4<f32>,
     hemi_sky: vec4<f32>,
     hemi_ground: vec4<f32>,
@@ -24,7 +25,7 @@ struct WorldParams {
     fog_color: vec4<f32>,
     // x: perto, y: longe, z: faixas, w: far da câmera
     fog: vec4<f32>,
-    // x: quantas luzes pontuais
+    // x: quantas luzes pontuais, y: quantas são fixas (o resto é clarão/explosão)
     counts: vec4<f32>,
 }
 
@@ -77,7 +78,9 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     var col = albedo;
     if (p.flags.x > 0.5) {
         // Luz indireta: hemisfério + ambiente.
-        let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, dot(n, vec3<f32>(0.0, 1.0, 0.0)) * 0.5 + 0.5);
+        var up = vec3<f32>(0.0, 1.0, 0.0);
+        if (p.flags.w > 0.5) { up = normalize(p.extra.xyz); }
+        let hemi = mix(p.hemi_ground.rgb, p.hemi_sky.rgb, dot(n, up) * 0.5 + 0.5);
         var irradiance = (hemi + p.ambient.rgb) * albedo * RECIPROCAL_PI;
         // Luz direcional principal.
         irradiance += toon_step(dot(n, p.key_dir.xyz)) * p.key_color.rgb * albedo * RECIPROCAL_PI;

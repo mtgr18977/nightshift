@@ -3,7 +3,12 @@
 //! Primeira fatia: a arena Vigília com o visual de pixel art e o jogador.
 
 mod arena;
+mod combat;
+mod combat_config;
 mod config;
+mod effects;
+mod hud;
+mod i18n;
 mod materials;
 mod meshes;
 mod palette;
@@ -13,13 +18,17 @@ mod rng;
 mod shot;
 mod station;
 mod textures;
+mod viewmodel;
+mod weapon;
 
 use bevy::asset::embedded_asset;
 use bevy::prelude::*;
 use bevy::sprite_render::Material2dPlugin;
 use bevy::window::{PresentMode, PrimaryWindow};
 
-use materials::{SceneLighting, WorldMaterial};
+use combat::{CombatRng, Health};
+use materials::{DynamicLights, EffectMaterial, SceneLighting, WorldMaterial};
+use weapon::Arsenal;
 use pixel::FinalMaterial;
 use player::{MouseLock, Player};
 
@@ -36,13 +45,35 @@ fn main() {
     }));
     embedded_asset!(app, "shaders/world.wesl");
     embedded_asset!(app, "shaders/pixel_final.wesl");
-    app.add_plugins((MaterialPlugin::<WorldMaterial>::default(), Material2dPlugin::<FinalMaterial>::default()))
+    embedded_asset!(app, "shaders/effect.wesl");
+    app.add_plugins((
+        MaterialPlugin::<WorldMaterial>::default(),
+        MaterialPlugin::<EffectMaterial>::default(),
+        Material2dPlugin::<FinalMaterial>::default(),
+    ))
         .insert_resource(ClearColor(Color::BLACK))
         .init_resource::<MouseLock>()
-        .add_systems(Startup, setup)
+        .init_resource::<Arsenal>()
+        .init_resource::<Health>()
+        .init_resource::<CombatRng>()
+        .init_resource::<DynamicLights>()
+        .add_systems(Startup, (setup, hud::setup_hud))
         .add_systems(
             Update,
-            (player::cursor_lock, player::player_update, station::animate_stations, pixel::resize_pixel, shot::auto_screenshot)
+            (
+                shot::auto_screenshot,
+                player::cursor_lock,
+                player::player_update,
+                weapon::arsenal_update,
+                combat::combat_update,
+                combat::respawn_when_dead,
+                viewmodel::animate_viewmodel,
+                effects::update_effects,
+                materials::sync_dynamic_lights,
+                station::animate_stations,
+                hud::update_hud,
+                pixel::resize_pixel,
+            )
                 .chain(),
         )
         .run();
@@ -54,6 +85,7 @@ fn setup(
     mut mats: ResMut<Assets<WorldMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut finals: ResMut<Assets<FinalMaterial>>,
+    mut fx: ResMut<Assets<EffectMaterial>>,
     window: Single<&Window, With<PrimaryWindow>>,
 ) {
     let light = SceneLighting::vigilia();
@@ -65,7 +97,9 @@ fn setup(
             Visibility::default(),
         ))
         .id();
-    pixel::setup_pixel(&mut commands, &mut images, &mut meshes, &mut finals, &window, player);
+    let target = pixel::setup_pixel(&mut commands, &mut images, &mut meshes, &mut finals, &window, player);
+    viewmodel::setup_viewmodel(&mut commands, &mut meshes, &mut mats, &mut fx, &mut images, target, player);
+    effects::setup_effects(&mut commands, &mut meshes, &mut mats, &mut fx, &light);
     commands.insert_resource(light);
     commands.insert_resource(level);
 }

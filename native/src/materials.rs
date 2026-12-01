@@ -4,7 +4,10 @@
 use bevy::mesh::MeshVertexBufferLayoutRef;
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
+use bevy::render::render_resource::{
+    AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, RenderPipelineDescriptor, ShaderType,
+    SpecializedMeshPipelineError,
+};
 use bevy::shader::ShaderRef;
 
 use crate::config;
@@ -139,8 +142,97 @@ pub fn make(light: &SceneLighting, kind: Kind, color: u32, emissive: Option<(u32
             point_color,
             fog_color: light.fog_color.extend(1.0),
             fog: Vec4::new(light.fog_near, light.fog_far, config::render::FOG_STEPS, config::camera::FAR),
-            counts: Vec4::new(light.points.len().min(8) as f32, 0.0, 0.0, 0.0),
+            counts: Vec4::new(light.points.len().min(8) as f32, light.points.len().min(8) as f32, 0.0, 0.0),
         },
         map,
+    }
+}
+
+/// Luzes que acendem e apagam (clarão do cano, explosões). Entram depois das
+/// luzes fixas de cada material, nas vagas que sobram das 8.
+#[derive(Resource, Default)]
+pub struct DynamicLights {
+    /// (posição, alcance, cor * intensidade, decaimento)
+    pub lights: Vec<(Vec3, f32, Vec3, f32)>,
+    /// Quantas estavam acesas no último quadro enviado aos materiais.
+    sent: usize,
+}
+
+impl DynamicLights {
+    pub fn add(&mut self, pos: Vec3, range: f32, color: Vec3, decay: f32) {
+        self.lights.push((pos, range, color, decay));
+    }
+}
+
+/// Copia as luzes dinâmicas para todos os materiais do cenário. Só mexe nos
+/// materiais quando há luz acesa (ou quando a última acabou de apagar).
+pub fn sync_dynamic_lights(mut dl: ResMut<DynamicLights>, mut mats: ResMut<Assets<WorldMaterial>>) {
+    let n = dl.lights.len();
+    if n == 0 && dl.sent == 0 {
+        return;
+    }
+    for (_, m) in mats.iter_mut() {
+        let p = &mut m.params;
+        if p.flags.x < 0.5 {
+            continue;
+        }
+        let fixed = p.counts.y as usize;
+        let mut count = fixed;
+        for (pos, range, color, decay) in dl.lights.iter() {
+            if count >= 8 {
+                break;
+            }
+            p.point_pos[count] = pos.extend(*range);
+            p.point_color[count] = color.extend(*decay);
+            count += 1;
+        }
+        p.counts.x = count as f32;
+    }
+    dl.sent = n;
+    dl.lights.clear();
+}
+
+pub const EFFECT_SHADER: &str = "embedded://night_shift/shaders/effect.wesl";
+
+/// Brilho aditivo dos efeitos (MeshBasicMaterial com AdditiveBlending na web).
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct EffectMaterial {
+    /// rgb: cor linear, a: opacidade
+    #[uniform(0)]
+    pub color: Vec4,
+}
+
+impl EffectMaterial {
+    pub fn new(hex: u32, opacity: f32) -> Self {
+        Self { color: lin(hex).extend(opacity) }
+    }
+}
+
+impl Material for EffectMaterial {
+    fn fragment_shader() -> ShaderRef {
+        EFFECT_SHADER.into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Add
+    }
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        if let Some(ds) = descriptor.depth_stencil.as_mut() {
+            ds.depth_write_enabled = Some(false);
+        }
+        if let Some(frag) = descriptor.fragment.as_mut() {
+            for t in frag.targets.iter_mut().flatten() {
+                t.blend = Some(BlendState {
+                    color: BlendComponent { src_factor: BlendFactor::One, dst_factor: BlendFactor::One, operation: BlendOperation::Add },
+                    alpha: BlendComponent { src_factor: BlendFactor::Zero, dst_factor: BlendFactor::One, operation: BlendOperation::Add },
+                });
+            }
+        }
+        Ok(())
     }
 }

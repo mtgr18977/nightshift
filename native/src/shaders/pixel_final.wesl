@@ -19,11 +19,18 @@ struct FinalParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> p: FinalParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var scene_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var scene_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var weapon_texture: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(4) var weapon_sampler: sampler;
 
 fn texel(cell: vec2<f32>) -> vec4<f32> {
     let size = p.low.xy;
     let c = clamp(cell, vec2<f32>(0.0), size - vec2<f32>(1.0));
-    return textureLoad(scene_texture, vec2<i32>(c), 0);
+    let w = textureLoad(weapon_texture, vec2<i32>(c), 0);
+    // Pixel da arma: usa a cor e a profundidade dela.
+    if (w.a < 0.99) { return w; }
+    // Fora da arma o fundo é preto; o que sobra é brilho aditivo (clarão).
+    let s = textureLoad(scene_texture, vec2<i32>(c), 0);
+    return vec4<f32>(s.rgb + w.rgb, s.a);
 }
 
 fn lin_depth(cell: vec2<f32>) -> f32 {
