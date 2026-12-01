@@ -92,16 +92,19 @@ pub fn player_update(
     let pad = gamepads.iter().next();
 
     // --- olhar
+    let st = crate::settings::get();
+    let invert = if st.invert_y { -1.0 } else { 1.0 };
     if lock.0 {
         let d = motion.delta;
-        pl.yaw -= d.x * P::MOUSE_SENSITIVITY;
-        pl.pitch -= d.y * P::MOUSE_SENSITIVITY;
+        let k = P::MOUSE_SENSITIVITY * st.sensitivity;
+        pl.yaw -= d.x * k;
+        pl.pitch -= d.y * k * invert;
     }
     if let Some(g) = pad {
         let rx = stick(g.get(GamepadAxis::RightStickX).unwrap_or(0.0));
         let ry = stick(g.get(GamepadAxis::RightStickY).unwrap_or(0.0));
         pl.yaw -= rx * P::STICK_LOOK_SPEED * dt;
-        pl.pitch += ry * P::STICK_LOOK_SPEED * 0.7 * dt;
+        pl.pitch += ry * P::STICK_LOOK_SPEED * 0.7 * dt * invert;
     }
     pl.pitch = pl.pitch.clamp(-P::MAX_PITCH, P::MAX_PITCH);
     tf.rotation = Quat::from_euler(EulerRot::YXZ, pl.yaw, pl.pitch, 0.0);

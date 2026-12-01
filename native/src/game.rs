@@ -114,6 +114,18 @@ impl Waves {
         events.push(WaveEvent::Start(self.round));
     }
 
+    /// Jogo salvo: `n` ondas já feitas; a próxima vem depois de uma contagem.
+    fn resume_after(&mut self, n: u32) {
+        let last = self.defs.len() - 1;
+        self.index = Some((n as usize).saturating_sub(1).min(last));
+        self.round = n;
+        self.queue.clear();
+        self.spawned = 0;
+        self.active.clear();
+        self.finished = false;
+        self.break_timer = self.break_seconds;
+    }
+
     fn remaining(&self, en: &Enemies) -> u32 {
         if self.index.is_none() || self.finished {
             return 0;
@@ -276,6 +288,8 @@ pub struct MatchState {
     pub looping: bool,
     /// Algum passo foi cumprido: salvar o jogo (lido pelo sistema de saves).
     pub want_checkpoint: bool,
+    /// Jogo salvo escolhido em Continuar (lido ao começar).
+    pub continue_from: Option<crate::progress::Checkpoint>,
     last_taken: f32,
     hazard_acc: f32,
     hazard_time: f32,
@@ -308,6 +322,7 @@ impl Default for MatchState {
             boss: false,
             looping: false,
             want_checkpoint: false,
+            continue_from: None,
             last_taken: 0.0,
             hazard_acc: 0.0,
             hazard_time: 0.0,
@@ -370,6 +385,8 @@ pub enum Request {
     Continue,
     /// Sai da pausa.
     Resume,
+    /// Salva o jogo e volta ao menu.
+    SaveQuit,
     ToMenu,
     Quit,
 }
@@ -508,7 +525,7 @@ pub fn handle_requests(
     mut health: ResMut<Health>,
     mut arsenal: ResMut<Arsenal>,
     mut player: Single<(&mut Player, &mut Transform)>,
-    (mut exit, mut fov): (MessageWriter<AppExit>, ResMut<crate::pixel::Fov>),
+    (mut exit, mut fov, mut progress): (MessageWriter<AppExit>, ResMut<crate::pixel::Fov>, ResMut<crate::progress::Progress>),
     (mut meshes, mut mats, mut images, roots, mut scene, mut look, mut flashlight, mut loaded): LevelLoad,
 ) {
     let Some(req) = requests.0.take() else { return };
@@ -545,10 +562,16 @@ pub fn handle_requests(
                 &mut loaded,
             );
             reset_player(&level, &mut player);
-            if req != Request::Continue {
-                m.restore = None;
+            m.restore = None;
+            let from = if req == Request::Continue { m.continue_from.take() } else { None };
+            if from.is_none() {
+                // Partida nova substitui o jogo salvo deste perfil.
+                progress.clear_checkpoint();
             }
             start_match(&mut m, &mut stats, &mut banner, &mut ready, &level, &mut health, &mut arsenal, &cfg, 0);
+            if let Some(c) = from {
+                resume_from(&c, &mut m, &mut stats, &mut banner, &mut health, &mut arsenal, &mut player);
+            }
             fov.0 = pace().fov + crate::settings::get().fov_offset;
             flow.go(Screen::Playing);
         }
@@ -556,6 +579,8 @@ pub fn handle_requests(
             flow.go(Screen::Playing);
             arsenal.hold_fire = true;
         }
+        // O sistema de saves já gravou e trocou o pedido por ToMenu.
+        Request::SaveQuit => {}
         Request::ToMenu => {
             en.clear(&mut commands);
             fx.clear();
@@ -569,6 +594,90 @@ pub fn handle_requests(
         Request::Quit => {
             exit.write(AppExit::Success);
         }
+    }
+}
+
+/// Põe a partida recém-começada no ponto do jogo salvo.
+fn resume_from(
+    c: &crate::progress::Checkpoint,
+    m: &mut MatchState,
+    stats: &mut MatchStats,
+    banner: &mut Banner,
+    health: &mut Health,
+    arsenal: &mut Arsenal,
+    player: &mut (Mut<Player>, Mut<Transform>),
+) {
+    m.restore = Some(ObjectiveSave(c.objective.clone()));
+    if c.waves_done > 0 {
+        m.waves.resume_after(c.waves_done);
+        stats.waves_cleared = c.waves_done;
+    }
+    health.health = c.health.clamp(1.0, health.max);
+    health.taken = c.stats.damage_taken;
+    stats.kills = c.stats.kills;
+    stats.shots_fired = c.stats.shots_fired;
+    stats.shots_hit = c.stats.shots_hit;
+    stats.time = c.stats.time_seconds;
+    arsenal.restore(c.weapon, &c.ammo);
+    arsenal.hold_fire = true;
+    let (pl, tf) = player;
+    let p = Vec3::from_array(c.pos);
+    if p.is_finite() {
+        tf.translation = p;
+    }
+    pl.yaw = c.yaw;
+    pl.pitch = 0.0;
+    tf.rotation = Quat::from_rotation_y(c.yaw);
+    let s = t();
+    let sub = if c.waves_done > 0 { fill(s.wave, c.waves_done + 1, "") } else { String::new() };
+    banner.show(s.game_loaded.to_string(), sub, 2.5);
+}
+
+/// Grava o jogo quando um passo foi cumprido e em "Salvar e sair".
+#[allow(clippy::too_many_arguments)]
+pub fn autosave(
+    mut requests: ResMut<Requests>,
+    mut m: ResMut<MatchState>,
+    flow: Res<Flow>,
+    cfg: Res<MatchConfig>,
+    stats: Res<MatchStats>,
+    health: Res<Health>,
+    arsenal: Res<Arsenal>,
+    player: Single<(&Transform, &Player)>,
+    mut progress: ResMut<crate::progress::Progress>,
+) {
+    let quit = requests.0 == Some(Request::SaveQuit);
+    if !m.want_checkpoint && !quit {
+        return;
+    }
+    m.want_checkpoint = false;
+    let live = matches!(flow.screen, Screen::Playing | Screen::Paused) && m.phase == Phase::Playing && health.health > 0.0 && !matches!(m.obj, Obj::Pending);
+    if live {
+        let (tf, pl) = *player;
+        let ammo = arsenal.weapons.iter().map(|w| crate::progress::WeaponSave { ammo: w.ammo, reserve: w.reserve.floor() }).collect();
+        progress.save_checkpoint(crate::progress::Checkpoint {
+            level: crate::progress::LEVEL_IDS[cfg.level].to_string(),
+            difficulty: crate::progress::DIFF_IDS[cfg.difficulty as usize].to_string(),
+            pace: if cfg.pace == PaceId::Rapido { "rapido" } else { "padrao" }.to_string(),
+            waves_done: m.waves_done(),
+            health: health.health,
+            pos: tf.translation.to_array(),
+            yaw: pl.yaw,
+            weapon: arsenal.selected(),
+            ammo,
+            stats: crate::progress::StatsSave {
+                kills: stats.kills,
+                shots_fired: stats.shots_fired,
+                shots_hit: stats.shots_hit,
+                damage_taken: health.taken,
+                time_seconds: stats.time,
+            },
+            objective: m.objective_save().0,
+            saved_at: crate::progress::now(),
+        });
+    }
+    if quit {
+        requests.0 = Some(Request::ToMenu);
     }
 }
 
@@ -1058,8 +1167,23 @@ pub fn test_hooks(
     mut stats: ResMut<MatchStats>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<WorldMaterial>>,
+    (progress, mut cfg, mut requests, flow): (Res<crate::progress::Progress>, ResMut<MatchConfig>, ResMut<Requests>, Res<Flow>),
 ) {
     *frame += 1;
+    // Testes: NIGHT_SHIFT_CONTINUE carrega o jogo salvo; NIGHT_SHIFT_SAVEQUIT=n salva e sai no quadro n.
+    if *frame == 2 && std::env::var("NIGHT_SHIFT_CONTINUE").is_ok()
+        && let Some(c) = progress.checkpoint().cloned()
+    {
+        cfg.level = crate::progress::LEVEL_IDS.iter().position(|x| *x == c.level).unwrap_or(0);
+        cfg.difficulty = [DifficultyId::Facil, DifficultyId::Normal, DifficultyId::Dificil, DifficultyId::Pesadelo]
+            [crate::progress::DIFF_IDS.iter().position(|x| *x == c.difficulty).unwrap_or(1)];
+        cfg.pace = if c.pace == "rapido" { PaceId::Rapido } else { PaceId::Padrao };
+        m.continue_from = Some(c);
+        requests.0 = Some(Request::Continue);
+    }
+    if std::env::var("NIGHT_SHIFT_SAVEQUIT").ok().and_then(|v| v.parse::<u32>().ok()) == Some(*frame) && flow.screen == Screen::Playing {
+        requests.0 = Some(Request::SaveQuit);
+    }
     let showcase = std::env::var("NIGHT_SHIFT_SHOWCASE").is_ok();
     if showcase {
         health.health = health.max;

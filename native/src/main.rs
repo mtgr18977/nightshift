@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Night Shift / Plantão, versão nativa (Rust + Bevy).
 //! Logo da produtora, splash, menus, abertura, as 5 fases com pixel art, as 4
-//! armas, a HUD, os inimigos, colmeias e o Coração, som e música, dificuldade e ritmo.
+//! armas, a HUD, os inimigos, colmeias e o Coração, som e música, dificuldade e
+//! ritmo, perfis com jogo salvo e ajustes.
 
 mod arena;
 mod audio;
@@ -83,11 +84,11 @@ fn main() {
         .init_resource::<pixel::Fov>()
         .init_resource::<materials::Flashlight>()
         .init_resource::<levels::LoadedLevel>()
-        .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match, menu::setup_menu, canvas::setup_canvas).chain())
+        .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match, menu::setup_menu, canvas::setup_canvas, settings::setup_fps).chain())
         .add_systems(
             Update,
             (
-                (shot::auto_screenshot, game::test_hooks, menu::track_input_device, flow::flow_update, menu::menu_update, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
+                (shot::auto_screenshot, game::test_hooks, menu::track_input_device, flow::flow_update, menu::menu_update, game::autosave, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
                 (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
                 game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
@@ -102,6 +103,7 @@ fn main() {
                 flow::hud_visibility,
                 game::music_update,
                 audio::update_listener,
+                settings::apply_live,
                 pixel::apply_fov,
                 pixel::resize_pixel,
                 canvas::present_canvas,

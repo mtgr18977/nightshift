@@ -117,3 +117,78 @@ pub fn reset() {
     let pt = get().pt;
     set(Settings { pt, ..Settings::default() });
 }
+
+/// Passo de um ajuste: tamanho dos pixels, mira, tela cheia e campo de visão
+/// valem na hora, sem reabrir o jogo.
+#[derive(bevy::prelude::Component)]
+pub struct FpsText;
+
+use bevy::prelude::*;
+use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
+
+pub fn setup_fps(mut commands: Commands) {
+    commands.spawn((
+        FpsText,
+        Text::new(""),
+        TextFont { font_size: FontSize::Px(14.0), ..default() },
+        TextColor(crate::hud::hex(crate::palette::LIMA)),
+        Node { position_type: PositionType::Absolute, left: Val::Px(8.0), top: Val::Px(6.0), ..default() },
+        GlobalZIndex(30),
+        Visibility::Hidden,
+    ));
+}
+
+/// Aplica o que mudou nos ajustes e cuida do medidor de FPS (F3 liga e desliga).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_live(
+    mut last: Local<Option<Settings>>,
+    mut avg: Local<f32>,
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
+    mut look: ResMut<crate::pixel::Look>,
+    mut fov: ResMut<crate::pixel::Fov>,
+    mut cross: Query<&mut Node, (With<crate::hud::Crosshair>, Without<FpsText>)>,
+    mut fps: Single<(&mut Text, &mut Visibility), With<FpsText>>,
+) {
+    if keys.just_pressed(KeyCode::F3) {
+        let mut s = get();
+        s.show_fps = !s.show_fps;
+        set(s);
+    }
+    let s = get();
+    if *last != Some(s) {
+        let first = last.is_none();
+        let before = last.unwrap_or(s);
+        *last = Some(s);
+        if look.pixel_height != s.pixel_height() {
+            look.pixel_height = s.pixel_height();
+        }
+        if first || before.fov_offset != s.fov_offset {
+            let want = crate::pace::pace().fov + s.fov_offset;
+            if fov.0 != want {
+                fov.0 = want;
+            }
+        }
+        let size = [30.0, 40.0, 60.0][s.crosshair.min(2)];
+        for mut n in &mut cross {
+            n.width = Val::Px(size);
+            n.height = Val::Px(size);
+            n.margin = UiRect { left: Val::Px(-size / 2.0), top: Val::Px(-size / 2.0), ..default() };
+        }
+        let mode = if s.fullscreen { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
+        if window.mode != mode {
+            window.mode = mode;
+        }
+    }
+    let (text, vis) = &mut *fps;
+    vis.set_if_neq(if s.show_fps { Visibility::Inherited } else { Visibility::Hidden });
+    if s.show_fps {
+        let dt = time.delta_secs().max(1e-4);
+        *avg = if *avg <= 0.0 { 1.0 / dt } else { *avg * 0.92 + (1.0 / dt) * 0.08 };
+        let v = format!("{} FPS", avg.round() as u32);
+        if text.0 != v {
+            text.0 = v;
+        }
+    }
+}

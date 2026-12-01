@@ -44,6 +44,7 @@ const GLYPHS: &[(char, &str)] = &[
     ('%', "##..###.#....#...#...#....#.###..##"), ('(', "...#...#...#....#....#.....#.....#."),
     (')', ".#.....#.....#....#....#...#...#..."), ('×', ".....#...#.#.#...#...#.#.#...#....."),
     ('+', ".......#....#..#####..#....#......."), ('\'', "..#....#...#......................."),
+    ('°', ".##..#..#..##......................"),
 ];
 
 const ACCENTED: &[(char, char, &str)] = &[
@@ -153,6 +154,10 @@ pub(crate) fn text_image(text: &str, scale: u32, color: u32) -> (Image, Vec2) {
     }
     (ui_image(w, h, data, false), Vec2::new(w as f32, h as f32))
 }
+
+/// Marca a mira (o tamanho vem dos ajustes).
+#[derive(Component)]
+pub struct Crosshair;
 
 /// Mira: quatro traços e um ponto (40×40), em lima com sombra de 1 px.
 fn crosshair_image() -> Image {
@@ -292,6 +297,7 @@ pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     // Mira no centro.
     let cross = commands
         .spawn((
+            Crosshair,
             ImageNode::new(images.add(crosshair_image())),
             Node {
                 width: Val::Px(40.0),

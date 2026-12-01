@@ -6,6 +6,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- 3 perfis, cada um com as fases vencidas e um jogo em andamento. Tela de perfis para trocar ou apagar (com confirmação).
+- O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido: vida, posição, arma, munição, estatísticas, onda e objetivo (colmeias, válvulas, núcleos e a vida do Coração).
+- Continuar no menu principal, com a fase, a onda e a dificuldade do jogo salvo.
+- Salvar e sair na pausa. Na derrota, Voltar ao ponto salvo.
+- Tela de ajustes (no menu e na pausa): idioma, volume geral, efeitos e música, sensibilidade do mouse, inverter eixo Y, campo de visão, tamanho dos pixels, tamanho da mira, medidor de FPS (F3) e tela cheia. Setas, direcional ou clique mudam o valor; tudo vale na hora e fica salvo.
+
 ## [0.6.0] - 2026-12-01
 
 ### Adicionado

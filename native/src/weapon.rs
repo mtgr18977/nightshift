@@ -444,6 +444,21 @@ impl Arsenal {
         self.was_firing = false;
     }
 
+    /// Volta ao jogo salvo: arma na mão e munição de cada uma.
+    pub fn restore(&mut self, weapon: usize, ammo: &[crate::progress::WeaponSave]) {
+        self.reset();
+        for (w, a) in self.weapons.iter_mut().zip(ammo) {
+            let st = w.stats();
+            w.ammo = a.ammo.min(st.mag_size);
+            w.reserve = a.reserve.clamp(0.0, st.reserve_max);
+        }
+        let i = weapon.min(self.weapons.len() - 1);
+        self.weapons[0].draw = 0.0;
+        self.weapons[i].draw = 1.0;
+        self.index = i;
+        self.previous = i;
+    }
+
     fn update(&mut self, dt: f32) {
         let speed = dt / (K::SWITCH_TIME / 2.0);
         if let Some(next) = self.pending {
