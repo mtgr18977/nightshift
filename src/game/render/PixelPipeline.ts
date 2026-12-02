@@ -53,6 +53,7 @@ export class PixelPipeline {
         uExposure: { value: exposure },
         uSaturation: { value: saturation },
         uCrease: { value: creaseOutline ? 1 : 0 },
+        uQuantize: { value: 1 },
         uPalette: { value: palette },
       },
       vertexShader: /* glsl */ `
@@ -72,6 +73,7 @@ export class PixelPipeline {
         uniform float uExposure;
         uniform float uSaturation;
         uniform float uCrease;
+        uniform float uQuantize;
         uniform vec3 uPalette[${palette.length}];
 
         float linDepth(sampler2D t, vec2 uv) {
@@ -141,6 +143,9 @@ export class PixelPipeline {
             float dist = dot(d, d) + dl * dl * 1.5;
             if (dist < bestD) { bestD = dist; best = p; }
           }
+          // Full HD: não reduz à paleta, só puxa a cor para ela (a fase mantém
+          // o tom, a textura mantém os detalhes). O contorno continua.
+          if (uQuantize < 0.5) best = mix(col, best, 0.45);
           if (edge) best = uPalette[0];
           gl_FragColor = vec4(best, 1.0);
         }`,
@@ -178,9 +183,18 @@ export class PixelPipeline {
   /** Linhas internas desejadas (ajuste "Pixels"). Chamar setSize depois de trocar. */
   pixelHeight: number = CONFIG.render.pixelHeight;
 
+  /** Ajuste "Resolução": Full HD desenha em 1080 linhas e não reduz à paleta. Chamar setSize depois. */
+  get fullHd(): boolean {
+    return this.material.uniforms.uQuantize.value < 0.5;
+  }
+  set fullHd(on: boolean) {
+    this.material.uniforms.uQuantize.value = on ? 0 : 1;
+  }
+
   /** Recalcula a resolução interna a partir do tamanho real do canvas (em pixels do dispositivo). */
   setSize(drawWidth: number, drawHeight: number): void {
-    this.scale = Math.max(1, Math.round(drawHeight / this.pixelHeight));
+    const lines = this.fullHd ? CONFIG.render.fullHdHeight : this.pixelHeight;
+    this.scale = Math.max(1, Math.round(drawHeight / lines));
     const w = Math.max(1, Math.ceil(drawWidth / this.scale));
     const h = Math.max(1, Math.ceil(drawHeight / this.scale));
     this.size.set(w, h);

@@ -16,7 +16,7 @@ use crate::config::camera as C;
 use crate::materials::{self, DynamicLights, EffectMaterial, Kind, SceneLighting, WorldMaterial, lin};
 use crate::meshes;
 use crate::palette::{self, role};
-use crate::textures::bevel_texture;
+use crate::textures::{Recipe, add};
 use crate::weapon::{ALL, Arsenal, WeaponKind};
 
 pub const VIEW_LAYER: usize = 1;
@@ -118,7 +118,7 @@ impl Builder<'_, '_, '_> {
     /// Peça sem brilho: ganha a textura de bisel.
     fn mat(&mut self, color: u32) -> Handle<WorldMaterial> {
         let seed = self.all.len() as u32 + 3;
-        let tex = self.images.add(bevel_texture(color, seed));
+        let tex = add(self.images, Recipe::Bevel(color, seed));
         let m = materials::make(&self.light, Kind::Toon, color, None, Some(tex));
         self.finish_mat(m)
     }

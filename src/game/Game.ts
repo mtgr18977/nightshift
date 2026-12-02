@@ -10,6 +10,7 @@ import { installFogBands } from './render/fogBands';
 import { PerfOverlay } from './render/PerfOverlay';
 import { disposeToonGradient } from './render/materials';
 import { SETTINGS, onSettingsChange } from './settings/settings';
+import { setMaxAnisotropy, setTextureDetail } from './world/textures';
 import { B, pad } from './input/Gamepad';
 import { padMenus } from './input/padMenus';
 
@@ -59,8 +60,11 @@ export class Game {
   private disposed = false;
 
   constructor(container: HTMLElement) {
-    installFogBands();
+    const fullHd = SETTINGS.resolution === 'fullhd';
+    installFogBands(!fullHd);
+    setTextureDetail(fullHd);
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -78,6 +82,7 @@ export class Game {
 
     this.pixel = new PixelPipeline(this.camera);
     this.pixel.pixelHeight = SETTINGS.pixelHeight;
+    this.pixel.fullHd = fullHd;
     this.syncPixelSize();
     this.perf = new PerfOverlay(container, this.renderer, this.pixel);
 
@@ -99,6 +104,8 @@ export class Game {
         this.pixel.pixelHeight = st.pixelHeight;
         this.syncPixelSize();
       }
+      const hd = st.resolution === 'fullhd';
+      if (hd !== this.pixel.fullHd) this.setFullHd(hd);
       this.setFov(this.baseFov);
     });
 
@@ -120,6 +127,18 @@ export class Game {
     f.color.setHex(fog.color);
     f.near = fog.near;
     f.far = fog.far;
+  }
+
+  /** Troca entre Retrô e Full HD: resolução interna, paleta, texturas e neblina. */
+  private setFullHd(on: boolean): void {
+    this.pixel.fullHd = on;
+    this.syncPixelSize();
+    setTextureDetail(on);
+    installFogBands(!on);
+    // A neblina fica no shader de cada material. Um objeto Fog novo faz o three
+    // recompilar todos os materiais com neblina, até os que estão fora da cena.
+    const f = this.scene.fog as THREE.Fog;
+    this.scene.fog = new THREE.Fog(f.color.getHex(), f.near, f.far);
   }
 
   /** Campo de visão do ritmo, antes do ajuste do jogador. */

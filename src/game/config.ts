@@ -14,6 +14,8 @@ export const CONFIG = {
     viewModelLayer: 1,
     /** Pixel art: altura interna aproximada da imagem (linhas). A tela é um múltiplo inteiro disto. */
     pixelHeight: 200,
+    /** Linhas internas no ajuste de resolução Full HD. */
+    fullHdHeight: 1080,
     /** Força do dithering ordenado (0 = sem padrão xadrez). */
     dither: 0.0,
     /** Contorno escuro de 1 pixel nas silhuetas. */

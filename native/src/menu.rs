@@ -77,6 +77,7 @@ enum Key {
     AimAssist,
     Vibration,
     Fov,
+    Resolution,
     Pixels,
     Crosshair,
     Fps,
@@ -165,7 +166,7 @@ fn usable_checkpoint(progress: &Progress) -> Option<&Checkpoint> {
     progress.checkpoint().filter(|c| LEVEL_IDS.iter().position(|x| *x == c.level).is_some_and(|i| level_open(progress, i)))
 }
 
-const KEYS: [Key; 14] = [
+const KEYS: [Key; 15] = [
     Key::Lang,
     Key::Master,
     Key::Sfx,
@@ -176,6 +177,7 @@ const KEYS: [Key; 14] = [
     Key::AimAssist,
     Key::Vibration,
     Key::Fov,
+    Key::Resolution,
     Key::Pixels,
     Key::Crosshair,
     Key::Fps,
@@ -194,6 +196,7 @@ fn key_label(k: Key) -> &'static str {
         Key::AimAssist => s.aim_assist,
         Key::Vibration => s.vibration,
         Key::Fov => s.fov,
+        Key::Resolution => s.resolution,
         Key::Pixels => s.pixels,
         Key::Crosshair => s.crosshair,
         Key::Fps => s.fps,
@@ -223,6 +226,7 @@ fn key_value(st: &Settings, k: Key) -> String {
             let v = st.fov_offset.round() as i32;
             if v == 0 { format!("{}°", base.round() as i32) } else { format!("{}° ({v:+})", (base + st.fov_offset).round() as i32) }
         }
+        Key::Resolution => s.resolution_options[st.full_hd as usize].to_string(),
         Key::Pixels => s.pixel_options[st.pixels.min(2)].to_string(),
         Key::Crosshair => s.crosshair_options[st.crosshair.min(2)].to_string(),
         Key::Fps => yes(st.show_fps),
@@ -270,6 +274,7 @@ fn adjust(st: &mut Settings, k: Key, dir: i32, wrap: bool) {
         Key::AimAssist => pick(&mut st.aim_assist, 3),
         Key::Vibration => slide(&mut st.vibration, settings::VIBRATION),
         Key::Fov => slide(&mut st.fov_offset, settings::FOV_OFFSET),
+        Key::Resolution => st.full_hd = !st.full_hd,
         Key::Pixels => pick(&mut st.pixels, 3),
         Key::Crosshair => pick(&mut st.crosshair, 3),
         Key::Fps => st.show_fps = !st.show_fps,
@@ -549,6 +554,10 @@ fn build(
             b.commands.entity(cols).add_children(&[left, right]);
             let mut list = left;
             for k in KEYS {
+                // O tamanho dos pixels só vale no Retrô.
+                if k == Key::Pixels && st.full_hd {
+                    continue;
+                }
                 if k == Key::Fov {
                     list = right;
                 }

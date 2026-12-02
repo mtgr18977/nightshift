@@ -10,7 +10,7 @@ use crate::materials::{self, Kind, SceneLighting, WorldMaterial};
 use crate::meshes::{self, FaceUv};
 use crate::rng::Rng;
 use crate::station::HealthStation;
-use crate::textures::{PanelOptions, panel_texture};
+use crate::textures::{PanelOptions, Recipe, add};
 
 /// Material e quantas vezes a textura repete em cada face (o `repeat` do three.js).
 #[derive(Clone)]
@@ -80,7 +80,7 @@ impl<'a, 'w, 's> Kit<'a, 'w, 's> {
     }
     /// Material toon com textura de painel repetida `rx` × `ry` vezes por face.
     pub fn panel(&mut self, opts: PanelOptions, rx: f32, ry: f32) -> M {
-        let img = self.images.add(panel_texture(opts));
+        let img = add(self.images, Recipe::Panel(opts));
         self.textured(img, rx, ry)
     }
     pub fn textured(&mut self, img: Handle<Image>, rx: f32, ry: f32) -> M {

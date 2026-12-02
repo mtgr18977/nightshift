@@ -1,7 +1,14 @@
 //! Texturas de pixel art geradas em código (porta de `src/game/world/textures.ts`).
 //! Nenhuma imagem externa: cada textura é desenhada pixel a pixel na abertura.
+//!
+//! Retrô: textura pequena, filtro Nearest. Full HD: o mesmo desenho `HD_DETAIL`
+//! vezes maior, com relevo de 1 pixel nas bordas, grão fino e filtro suave.
+//! As texturas criadas por `add` ficam anotadas para `regenerate` redesenhar
+//! quando o ajuste de resolução muda.
 
-use bevy::asset::RenderAssetUsages;
+use std::sync::Mutex;
+
+use bevy::asset::{AssetId, Assets, Handle, RenderAssetUsages};
 use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
@@ -47,6 +54,59 @@ impl PanelOptions {
     }
 }
 
+/// Quantas vezes a textura cresce no Full HD.
+const HD_DETAIL: i32 = 4;
+
+fn hd() -> bool {
+    crate::settings::get().full_hd
+}
+
+/// Como redesenhar uma textura.
+#[derive(Clone, Copy)]
+pub enum Recipe {
+    Panel(PanelOptions),
+    /// cor, semente
+    Bevel(u32, u32),
+    /// semente, cor de fundo, LEDs
+    Rack(u32, u32, [u32; 4]),
+}
+
+impl Recipe {
+    fn build(self) -> Image {
+        match self {
+            Recipe::Panel(o) => panel_texture(o),
+            Recipe::Bevel(c, seed) => bevel_texture(c, seed),
+            Recipe::Rack(seed, base, leds) => rack_texture(seed, base, leds),
+        }
+    }
+}
+
+fn registry() -> &'static Mutex<Vec<(AssetId<Image>, Recipe)>> {
+    static R: Mutex<Vec<(AssetId<Image>, Recipe)>> = Mutex::new(Vec::new());
+    &R
+}
+
+/// Cria a textura, guarda e anota a receita.
+pub fn add(images: &mut Assets<Image>, recipe: Recipe) -> Handle<Image> {
+    let h = images.add(recipe.build());
+    let mut r = registry().lock().unwrap_or_else(|e| e.into_inner());
+    // Esquece as que já foram descartadas (troca de fase).
+    r.retain(|(id, _)| images.contains(*id));
+    r.push((h.id(), recipe));
+    h
+}
+
+/// Redesenha todas as texturas vivas com o nível de detalhe atual.
+pub fn regenerate(images: &mut Assets<Image>) {
+    let mut r = registry().lock().unwrap_or_else(|e| e.into_inner());
+    r.retain(|(id, _)| images.contains(*id));
+    for (id, recipe) in r.iter() {
+        if let Some(mut img) = images.get_mut(*id) {
+            *img = recipe.build();
+        }
+    }
+}
+
 type Rgb = [f32; 3];
 
 fn lerp3(a: Rgb, b: Rgb, t: f32) -> Rgb {
@@ -84,31 +144,89 @@ fn hex_bytes(hex: u32) -> [u8; 4] {
     [((hex >> 16) & 255) as u8, ((hex >> 8) & 255) as u8, (hex & 255) as u8, 255]
 }
 
+/// Tela de desenho: `size` pixels de arte por lado; no Full HD cada pixel de
+/// arte vira `k`×`k` pixels de verdade.
 struct Canvas {
     size: i32,
+    k: i32,
     px: Vec<[u8; 4]>,
 }
 
 impl Canvas {
     fn new(size: i32) -> Self {
-        Self { size, px: vec![[0, 0, 0, 255]; (size * size) as usize] }
+        let k = if hd() { HD_DETAIL } else { 1 };
+        let n = size * k;
+        Self { size, k, px: vec![[0, 0, 0, 255]; (n * n) as usize] }
     }
-    /// Igual a `ctx.fillRect`: recorta nas bordas, coordenadas inteiras.
+    /// Lado em pixels de verdade.
+    fn n(&self) -> i32 {
+        self.size * self.k
+    }
+    /// Igual a `ctx.fillRect`: recorta nas bordas, coordenadas inteiras (em pixels de arte).
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 4]) {
-        let x0 = x.max(0);
-        let y0 = y.max(0);
-        let x1 = (x + w).min(self.size);
-        let y1 = (y + h).min(self.size);
+        let n = self.n();
+        let x0 = (x * self.k).max(0);
+        let y0 = (y * self.k).max(0);
+        let x1 = ((x + w) * self.k).min(n);
+        let y1 = ((y + h) * self.k).min(n);
         for yy in y0..y1 {
             for xx in x0..x1 {
-                self.px[(yy * self.size + xx) as usize] = c;
+                self.px[(yy * n + xx) as usize] = c;
+            }
+        }
+    }
+
+    /// Acabamento do Full HD (igual ao `finishHd` da web): onde a cor muda,
+    /// 1 pixel mais claro do lado da luz e 1 mais escuro do outro, mais um
+    /// grão pequeno e fixo de brilho.
+    fn finish_hd(&mut self, wrap: bool, grain: f32) {
+        if self.k == 1 {
+            return;
+        }
+        let n = self.n();
+        let src = self.px.clone();
+        let lum = |x: i32, y: i32| {
+            let (x, y) = if wrap { (x.rem_euclid(n), y.rem_euclid(n)) } else { (x.clamp(0, n - 1), y.clamp(0, n - 1)) };
+            let p = src[(y * n + x) as usize];
+            p[0] as f32 * 0.299 + p[1] as f32 * 0.587 + p[2] as f32 * 0.114
+        };
+        let mut seed: f64 = 7.0;
+        let mut rnd = || {
+            let v = seed * 1103515245.0 + 12345.0;
+            seed = ((v.rem_euclid(4294967296.0) as u64 as u32) & 0x7fffffff) as f64;
+            (seed / 2147483647.0) as f32
+        };
+        for y in 0..n {
+            for x in 0..n {
+                let relief = (lum(x + 1, y + 1) - lum(x - 1, y - 1)).clamp(-80.0, 80.0);
+                let k = 1.0 + relief / 200.0 + (rnd() - 0.5) * grain;
+                let i = (y * n + x) as usize;
+                for c in 0..3 {
+                    self.px[i][c] = (src[i][c] as f32 * k).round().clamp(0.0, 255.0) as u8;
+                }
             }
         }
     }
 }
 
+/// Amostragem: Nearest no Retrô; suave e anisotrópica no Full HD.
+fn sampler(repeat: bool, smooth: bool) -> ImageSampler {
+    let mode = if repeat { ImageAddressMode::Repeat } else { ImageAddressMode::ClampToEdge };
+    let f = if smooth { ImageFilterMode::Linear } else { ImageFilterMode::Nearest };
+    ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: mode,
+        address_mode_v: mode,
+        address_mode_w: mode,
+        mag_filter: f,
+        min_filter: f,
+        mipmap_filter: f,
+        anisotropy_clamp: if smooth { 8 } else { 1 },
+        ..Default::default()
+    })
+}
+
 /// Textura de painel metálico (32×32 por padrão), cores chapadas e linhas de 1 pixel.
-pub fn panel_texture(opts: PanelOptions) -> Image {
+fn panel_texture(opts: PanelOptions) -> Image {
     let size = 32;
     let mut rng = Rng::new(opts.seed);
     let mut cv = Canvas::new(size);
@@ -259,14 +377,16 @@ fn srgb_byte_to_linear(b: u8) -> f32 {
 }
 
 /// Monta a imagem com mipmaps (média em espaço linear) e amostragem sem suavização.
-fn finish(cv: Canvas) -> Image {
+fn finish(mut cv: Canvas) -> Image {
+    cv.finish_hd(true, 0.07);
+    let n0 = cv.n();
     let mut data: Vec<u8> = cv.px.iter().flatten().copied().collect();
     let mut level: Vec<[f32; 3]> = cv
         .px
         .iter()
         .map(|p| [srgb_byte_to_linear(p[0]), srgb_byte_to_linear(p[1]), srgb_byte_to_linear(p[2])])
         .collect();
-    let mut s = cv.size as usize;
+    let mut s = n0 as usize;
     let mut levels = 1;
     while s > 1 {
         let n = s / 2;
@@ -289,9 +409,9 @@ fn finish(cv: Canvas) -> Image {
         levels += 1;
     }
 
-    let base_len = (cv.size * cv.size * 4) as usize;
+    let base_len = (n0 * n0 * 4) as usize;
     let mut image = Image::new(
-        Extent3d { width: cv.size as u32, height: cv.size as u32, depth_or_array_layers: 1 },
+        Extent3d { width: n0 as u32, height: n0 as u32, depth_or_array_layers: 1 },
         TextureDimension::D2,
         data[..base_len].to_vec(),
         TextureFormat::Rgba8UnormSrgb,
@@ -300,21 +420,13 @@ fn finish(cv: Canvas) -> Image {
     // Os níveis menores vão logo depois do nível 0, na mesma ordem que o wgpu espera.
     image.data = Some(data);
     image.texture_descriptor.mip_level_count = levels;
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        address_mode_w: ImageAddressMode::Repeat,
-        mag_filter: ImageFilterMode::Nearest,
-        min_filter: ImageFilterMode::Nearest,
-        mipmap_filter: ImageFilterMode::Nearest,
-        ..Default::default()
-    });
+    image.sampler = sampler(true, cv.k > 1);
     image
 }
 
 /// Bisel de 1 pixel para as peças da arma (makeBevelTexture): borda clara em
 /// cima e à esquerda, escura embaixo e à direita, e dois riscos de desgaste.
-pub fn bevel_texture(base: u32, seed: u32) -> Image {
+fn bevel_texture(base: u32, seed: u32) -> Image {
     let size = 10;
     let mut rng = crate::rng::Rng::new(seed);
     let mut cv = Canvas::new(size);
@@ -331,25 +443,22 @@ pub fn bevel_texture(base: u32, seed: u32) -> Image {
         fill(&mut cv, 0.78, x, y, 2, 1);
         fill(&mut cv, 1.2, x, y + 1, 2, 1);
     }
+    cv.finish_hd(false, 0.025);
+    let n = cv.n() as u32;
     let data: Vec<u8> = cv.px.iter().flatten().copied().collect();
     let mut image = Image::new(
-        Extent3d { width: size as u32, height: size as u32, depth_or_array_layers: 1 },
+        Extent3d { width: n, height: n, depth_or_array_layers: 1 },
         TextureDimension::D2,
         data,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     );
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        mag_filter: ImageFilterMode::Nearest,
-        min_filter: ImageFilterMode::Nearest,
-        mipmap_filter: ImageFilterMode::Nearest,
-        ..Default::default()
-    });
+    image.sampler = sampler(false, cv.k > 1);
     image
 }
 
 /// Frente de rack de servidor (Arquivo): fundo grafite, baias e LEDs de 1 px.
-pub fn rack_texture(seed: u32, base: u32, leds: [u32; 4]) -> Image {
+fn rack_texture(seed: u32, base: u32, leds: [u32; 4]) -> Image {
     let size = 32;
     let mut cv = Canvas::new(size);
     cv.rect(0, 0, size, size, hex_bytes(base));

@@ -226,6 +226,8 @@ export const PT = {
     image: 'IMAGEM',
     fov: 'Campo de visão',
     fovHint: 'Somado ao campo de visão do ritmo (Padrão 75°, Rápido 90°).',
+    resolution: 'Resolução',
+    resolutionOptions: { retro: 'Retrô', fullhd: 'Full HD' } as Record<string, string>,
     pixels: 'Pixels',
     pixelOptions: { 150: 'Grossos', 200: 'Padrão', 270: 'Finos' } as Record<number, string>,
     crosshair: 'Mira',

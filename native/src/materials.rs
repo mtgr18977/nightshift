@@ -118,6 +118,11 @@ pub enum Kind {
     Planet(Vec3),
 }
 
+/// Degraus da neblina: em faixas no Retrô, contínua no Full HD.
+pub fn fog_steps() -> f32 {
+    if crate::settings::get().full_hd { 0.0 } else { config::render::FOG_STEPS }
+}
+
 pub fn make(light: &SceneLighting, kind: Kind, color: u32, emissive: Option<(u32, f32)>, map: Option<Handle<Image>>) -> WorldMaterial {
     let mut point_pos = [Vec4::ZERO; 8];
     let mut point_color = [Vec4::ZERO; 8];
@@ -145,7 +150,7 @@ pub fn make(light: &SceneLighting, kind: Kind, color: u32, emissive: Option<(u32
             point_pos,
             point_color,
             fog_color: light.fog_color.extend(1.0),
-            fog: Vec4::new(light.fog_near, light.fog_far, config::render::FOG_STEPS, config::camera::FAR),
+            fog: Vec4::new(light.fog_near, light.fog_far, fog_steps(), config::camera::FAR),
             counts: Vec4::new(light.points.len().min(8) as f32, light.points.len().min(8) as f32, 0.0, 0.0),
             spot_pos: Vec4::ZERO,
             spot_dir: Vec4::ZERO,

@@ -7,6 +7,9 @@
  */
 const KEY = 'orbita.settings.v1';
 
+/** Retrô = pixel art (~200 linhas); Full HD = 1080 linhas e texturas detalhadas. */
+export type Resolution = 'retro' | 'fullhd';
+
 export type CrosshairSize = 'pequena' | 'media' | 'grande';
 
 /** Idioma dos textos do jogo (ver i18n). */
@@ -25,7 +28,8 @@ export interface Settings {
   vibration: number;
   /** Graus somados ao campo de visão do ritmo (Padrão 75, Rápido 90). */
   fovOffset: number;
-  /** Linhas internas da imagem pixel art: menos linhas = pixels maiores. */
+  resolution: Resolution;
+  /** Linhas internas da imagem pixel art: menos linhas = pixels maiores (só no Retrô). */
   pixelHeight: number;
   crosshair: CrosshairSize;
   /** Medidor de FPS no canto (o mesmo da tecla F3). */
@@ -56,6 +60,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   aimAssist: 1,
   vibration: 0.75,
   fovOffset: 0,
+  resolution: 'retro',
   pixelHeight: 200,
   crosshair: 'media',
   showFps: false,
@@ -76,6 +81,7 @@ export const LIMITS = {
 /** Os nomes das opções ficam em i18n (settings.pixelOptions, settings.crosshairOptions). */
 export const PIXEL_OPTIONS: readonly number[] = [150, 200, 270];
 
+export const RESOLUTION_OPTIONS: readonly Resolution[] = ['retro', 'fullhd'];
 /** Assistência de mira: desligada, leve, padrão (nomes em i18n, settings.aimAssistOptions). */
 export const AIM_ASSIST_OPTIONS: readonly number[] = [0, 1, 2];
 
@@ -99,6 +105,7 @@ function sanitize(raw: Partial<Settings>): Settings {
     s.fovOffset = Math.round(clamp(raw.fovOffset, LIMITS.fovOffset.min, LIMITS.fovOffset.max));
   }
   if (raw.language === 'en' || raw.language === 'pt') s.language = raw.language;
+  if (RESOLUTION_OPTIONS.includes(raw.resolution!)) s.resolution = raw.resolution!;
   if (PIXEL_OPTIONS.includes(raw.pixelHeight!)) s.pixelHeight = raw.pixelHeight!;
   if (CROSSHAIR_OPTIONS.includes(raw.crosshair!)) s.crosshair = raw.crosshair!;
   if (typeof raw.showFps === 'boolean') s.showFps = raw.showFps;
