@@ -143,10 +143,11 @@ struct Campaign {
 }
 
 /// Cada arena de `data/arenas/`. Arena nova: um arquivo lá e uma linha aqui.
-const ARENA_FILES: [&str; 7] = [
+const ARENA_FILES: [&str; 8] = [
     include_str!("../../data/arenas/vigilia.json"),
     include_str!("../../data/arenas/refeitorio.json"),
     include_str!("../../data/arenas/dormitorios.json"),
+    include_str!("../../data/arenas/coliseu.json"),
     include_str!("../../data/arenas/estufa.json"),
     include_str!("../../data/arenas/fundicao.json"),
     include_str!("../../data/arenas/arquivo.json"),
@@ -386,6 +387,66 @@ pub struct MapExtras {
     pub time: f32,
     /// A luz da fase mudou (núcleo pego): reacender os materiais.
     pub relight: bool,
+    /// Coliseu: blocos do piso que sobem e descem, e o relógio deles (só corre jogando).
+    pub lifts: Vec<Lift>,
+    pub lift_time: f32,
+}
+
+/// Bloco do piso do Coliseu: corpo, borda, material da borda e a caixa em `Level.colliders`.
+pub struct Lift {
+    pub e: Entity,
+    pub rim: Entity,
+    pub rim_mat: Handle<WorldMaterial>,
+    pub collider: usize,
+    pub cell: usize,
+    /// Altura atual do topo (m).
+    pub y: f32,
+}
+
+/// Coliseu: move os blocos do piso para o desenho da vez (a borda pisca antes de mudar).
+pub fn animate_lifts(time: Res<Time>, mut level: ResMut<Level>, mut mats: ResMut<Assets<WorldMaterial>>, mut tfs: Query<&mut Transform>) {
+    use crate::maps::colosseum::{LIFT_H, LIFT_LEVELS, LIFT_SPEED, lift_pattern, pattern_level};
+    if level.extras.lifts.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().min(0.1);
+    let Level { extras: x, colliders, .. } = &mut *level;
+    x.lift_time += dt;
+    let t = x.lift_time;
+    let (now, next, warn) = lift_pattern(t);
+    let blink = (t * 6.0).floor() as i32 % 2 == 0;
+    for l in &mut x.lifts {
+        let target = LIFT_LEVELS[pattern_level(now, l.cell)];
+        let d = target - l.y;
+        l.y += d.signum() * d.abs().min(LIFT_SPEED * dt);
+        if let Some(b) = colliders.get_mut(l.collider) {
+            b.min.y = l.y - LIFT_H;
+            b.max.y = l.y;
+        }
+        if let Ok(mut tf) = tfs.get_mut(l.e) {
+            tf.translation.y = l.y - LIFT_H / 2.0;
+        }
+        if let Ok(mut tf) = tfs.get_mut(l.rim) {
+            tf.translation.y = l.y - 0.02;
+        }
+        let changing = warn && pattern_level(next, l.cell) != pattern_level(now, l.cell);
+        let c = if changing {
+            if blink { pal::CORAL } else { pal::CREME }
+        } else if l.y > 0.1 {
+            pal::LIMA
+        } else {
+            pal::AMEIXA
+        };
+        let lc = materials::lin(c).extend(1.0);
+        if let Some(m) = mats.get(&l.rim_mat)
+            && m.params.color == lc
+        {
+            continue;
+        }
+        if let Some(mut m) = mats.get_mut(&l.rim_mat) {
+            m.params.color = lc;
+        }
+    }
 }
 
 impl MapExtras {
@@ -461,6 +522,7 @@ pub fn build(
     let mut light = match map {
         "refeitorio" => crate::maps::mess_hall::lighting(),
         "dormitorios" => crate::maps::dormitory::lighting(),
+        "coliseu" => crate::maps::colosseum::lighting(),
         "estufa" => crate::maps::greenhouse::lighting(),
         "fundicao" => crate::maps::foundry::lighting(),
         "arquivo" => crate::maps::archive::lighting(),
@@ -473,6 +535,7 @@ pub fn build(
     let level = match map {
         "refeitorio" => crate::maps::mess_hall::build(commands, meshes, mats, images, &mut light, root),
         "dormitorios" => crate::maps::dormitory::build(commands, meshes, mats, images, &mut light, root),
+        "coliseu" => crate::maps::colosseum::build(commands, meshes, mats, images, &mut light, root),
         "estufa" => crate::maps::greenhouse::build(commands, meshes, mats, images, &mut light, root),
         "fundicao" => crate::maps::foundry::build(commands, meshes, mats, images, &mut light, root),
         "arquivo" => crate::maps::archive::build(commands, meshes, mats, images, &mut light, root),

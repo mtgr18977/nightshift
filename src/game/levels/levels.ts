@@ -1,6 +1,7 @@
 import { Arena } from '../world/Arena';
 import { MessHall } from '../world/MessHall';
 import { Dormitory } from '../world/Dormitory';
+import { Colosseum } from '../world/Colosseum';
 import { Greenhouse, GREEN } from '../world/Greenhouse';
 import { Foundry, FORGE } from '../world/Foundry';
 import { Archive, ARCHIVE } from '../world/Archive';
@@ -63,6 +64,7 @@ const MAPS: Record<string, { palette: readonly number[]; make(): LevelMap }> = {
   vigilia: { palette: PALETTE_LIST, make: () => new Arena() },
   refeitorio: { palette: PALETTE_LIST, make: () => new MessHall() },
   dormitorios: { palette: PALETTE_LIST, make: () => new Dormitory() },
+  coliseu: { palette: PALETTE_LIST, make: () => new Colosseum() },
   estufa: { palette: [...FIXED, ...Object.values(GREEN)], make: () => new Greenhouse() },
   fundicao: { palette: [...FIXED, ...Object.values(FORGE)], make: () => new Foundry() },
   arquivo: { palette: [...FIXED, ...Object.values(ARCHIVE)], make: () => new Archive() },

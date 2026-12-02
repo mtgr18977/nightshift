@@ -1,6 +1,7 @@
 //! Mapas das fases 2 a 5 (a Vigília está em `arena.rs`).
 
 pub mod archive;
+pub mod colosseum;
 pub mod core_chamber;
 pub mod dormitory;
 pub mod foundry;

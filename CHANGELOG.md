@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.13.0] - 2026-12-02
+
+### Adicionado
+
+- Arena 1-4, Coliseu: o piso central tem 25 blocos de 4 m que sobem e descem (até 1,5 m ou 3 m) num desenho novo a cada 20 s; as bordas piscam antes de mudar e quem está em cima sobe junto. Arquibancadas a leste e a oeste servem de rota alta. 6 ondas curtas. Atrás do telão fica a sala do placar, com estação de vida.
+
 ## [0.12.0] - 2026-12-02
 
 ### Adicionado
