@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config';
 
 /** Tipos de inimigo. A ordem é a de apresentação nas ondas. */
-export type EnemyKind = 'drone' | 'crawler' | 'wasp' | 'sentinel' | 'guardian' | 'hive' | 'specter' | 'prism' | 'heart';
+export type EnemyKind = 'drone' | 'crawler' | 'sweeper' | 'wasp' | 'sentinel' | 'guardian' | 'hive' | 'specter' | 'prism' | 'heart';
 
 /** O que um inimigo pode ver e fazer no mundo. O Combat monta isto. */
 export interface EnemyContext {
@@ -24,6 +24,8 @@ export interface EnemyContext {
   distanceToPlayer(point: THREE.Vector3): number;
   /** Explosão de área: fere o jogador e outros inimigos dentro do raio. */
   explode(point: THREE.Vector3, radius: number, damage: number, source: Enemy): void;
+  /** Poça no chão (Faxineiro): deixa o jogador lento enquanto pisa nela. */
+  leavePuddle(point: THREE.Vector3): void;
 }
 
 export type EnemyState = 'idle' | 'chase' | 'windup' | 'attack' | 'recover' | 'flee';

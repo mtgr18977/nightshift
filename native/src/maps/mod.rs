@@ -4,6 +4,7 @@ pub mod archive;
 pub mod core_chamber;
 pub mod foundry;
 pub mod greenhouse;
+pub mod mess_hall;
 
 use bevy::prelude::*;
 

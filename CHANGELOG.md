@@ -6,6 +6,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.10.0] - 2026-12-02
+
+### Adicionado
+
+- Arena 1-2, Refeitório: salão de mesas compridas com bancos, uma mesa tombada no meio, balcão de servir na frente da cozinha, máquinas de lanche e uma galeria a 3 m na parede sul. Tem uma câmara fria escondida atrás de um freezer, com estação de vida. 3 ondas.
+- Inimigo novo, o Faxineiro: robô de limpeza baixo que para, mira e corre em linha reta, ferindo quem atropela. Pelo caminho deixa poças que deixam o jogador mais lento por alguns segundos. Aparece a partir do Refeitório.
+
 ## [0.9.0] - 2026-12-02
 
 ### Adicionado

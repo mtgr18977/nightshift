@@ -8,6 +8,9 @@ import { GRENADE_COLOR } from '../weapons/PlasmaMortar';
 import type { HitscanShot, Weapon } from '../weapons/Weapon';
 import { Drone } from '../enemies/Drone';
 import { Crawler } from '../enemies/Crawler';
+import { Sweeper } from '../enemies/Sweeper';
+import { Puddles } from '../enemies/Puddles';
+import { CONFIG } from '../config';
 import { Wasp, Swarm } from '../enemies/Wasp';
 import { Sentinel } from '../enemies/Sentinel';
 import { Guardian } from '../enemies/Guardian';
@@ -24,6 +27,8 @@ export interface CombatPlayer {
   /** Pés do jogador. Não é usado para mira; a câmera é a referência dos olhos. */
   position: THREE.Vector3;
   takeDamage(amount: number): void;
+  /** Multiplicador de velocidade (poça do Faxineiro). O Combat escreve a cada quadro. */
+  slowMult?: number;
 }
 
 /** Callbacks para HUD, som e ondas. Todos opcionais. */
@@ -114,6 +119,7 @@ export class Combat {
   private projMats: THREE.Material[];
 
   private ctx: EnemyContext;
+  private puddles: Puddles;
   private hitboxes: THREE.Object3D[] = [];
   private cleanup: Array<() => void> = [];
 
@@ -153,6 +159,7 @@ export class Combat {
       this.projectiles.push({ obj, damage: DRONE.projectileDamage, vel: new THREE.Vector3(), origin: new THREE.Vector3(), life: 0, active: false });
     }
 
+    this.puddles = new Puddles(this.scene);
     this.ctx = {
       playerEye: new THREE.Vector3(),
       camera: this.camera,
@@ -165,6 +172,7 @@ export class Combat {
       damagePlayer: (amount, from) => this.damagePlayer(amount, from),
       distanceToPlayer: (point) => this.distanceToPlayer(point),
       explode: (point, radius, damage, source) => this.explode(point, radius, damage, source),
+      leavePuddle: (point) => this.puddles.add(point),
     };
 
     if ((opts.input ?? 'auto') === 'auto') this.bindInput();
@@ -191,6 +199,10 @@ export class Combat {
         case 'crawler':
           p.y = 0;
           e = new Crawler(this.scene, p, hpMultiplier);
+          break;
+        case 'sweeper':
+          p.y = 0;
+          e = new Sweeper(this.scene, p, hpMultiplier);
           break;
         case 'wasp':
           e = new Wasp(this.scene, p, hpMultiplier, swarm!);
@@ -286,6 +298,10 @@ export class Combat {
     // Quem morreu sozinho (autodestruição) sai da lista sem contar abate.
     for (const e of [...this.enemies]) if (!e.alive) this.kill(e, false);
     this.updateProjectiles(enemyDt);
+    this.puddles.update(enemyDt);
+    tmpC.copy(this.ctx.playerEye);
+    tmpC.y -= CONFIG.player.eyeHeight;
+    this.player.slowMult = this.puddles.slowAt(tmpC);
     this.effects.update(dt);
   }
 
@@ -298,6 +314,8 @@ export class Combat {
       p.obj.visible = false;
     }
     this.effects.clear();
+    this.puddles.clear();
+    this.player.slowMult = 1;
     this.grenades.clear();
     this.arsenal.reset();
     this.firing = false;

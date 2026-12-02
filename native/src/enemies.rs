@@ -15,7 +15,7 @@ use crate::arena::Aabb;
 use crate::combat::cast;
 use crate::combat_config::{
     self as cc, EYE_TO_CHEST, crawler as CR, drone as DR, guardian as GU, prism as PR, sentinel as SE, specter as SP,
-    wasp as WA,
+    sweeper as SW, wasp as WA,
 };
 use crate::materials::{self, EffectMaterial, Kind as MK, SceneLighting, WorldMaterial, lin};
 use crate::meshes;
@@ -26,6 +26,7 @@ use crate::rng::Rng;
 pub enum EnemyKind {
     Drone,
     Crawler,
+    Sweeper,
     Wasp,
     Sentinel,
     Guardian,
@@ -203,6 +204,8 @@ pub struct Out {
     pub damage: Vec<(f32, Vec3)>,
     /// (centro, raio, dano, quem explodiu)
     pub blasts: Vec<(Vec3, f32, f32, u64)>,
+    /// Poças do Faxineiro (centro do corpo).
+    pub puddles: Vec<Vec3>,
 }
 
 pub struct Ctx<'a> {
@@ -267,6 +270,18 @@ struct CrawlerB {
     detonated: bool,
     gait: f32,
     legs: [usize; 6],
+    hull: usize,
+    eye: usize,
+}
+
+struct SweeperB {
+    run_dir: Vec3,
+    aim_dir: Vec3,
+    run_left: f32,
+    puddle_acc: f32,
+    spin: f32,
+    fresh_aim: bool,
+    brushes: [usize; 2],
     hull: usize,
     eye: usize,
 }
@@ -351,6 +366,7 @@ enum Brain {
     None,
     Drone(DroneB),
     Crawler(CrawlerB),
+    Sweeper(SweeperB),
     Wasp(WaspB),
     Sentinel(SentinelB),
     Guardian(GuardianB),
@@ -519,6 +535,7 @@ impl Enemy {
         match &mut brain {
             Brain::Drone(b) => drone_tick(self, b, dt, ctx),
             Brain::Crawler(b) => crawler_tick(self, b, dt, ctx),
+            Brain::Sweeper(b) => sweeper_tick(self, b, dt, ctx),
             Brain::Wasp(b) => wasp_tick(self, b, dt, ctx),
             Brain::Sentinel(b) => sentinel_tick(self, b, dt, ctx),
             Brain::Guardian(b) => guardian_tick(self, b, dt, ctx),
@@ -972,6 +989,158 @@ fn crawler_detonate(e: &Enemy, c: &mut CrawlerB, out: &mut Out) {
     }
     c.detonated = true;
     out.blasts.push((e.pos, CR::BLAST_RADIUS, CR::BLAST_DAMAGE, e.id));
+}
+
+// ---------------------------------------------------------------------------
+// Faxineiro
+
+fn sweeper_build(b: &mut Build) -> Brain {
+    let hull_g = b.geo("sweeper.hull", || meshes::cylinder(0.42, 0.5, 0.26, 12));
+    let cap_g = b.geo("sweeper.cap", || meshes::cylinder(0.26, 0.3, 0.1, 10));
+    let bumper_g = b.geo("sweeper.bumper", || meshes::torus(0.5, 0.05, 4, 16).rotated_by(rx(FRAC_PI_2)));
+    let eye_g = b.geo("sweeper.eye", || meshes::boxy(0.3, 0.07, 0.06));
+    let bristle_g = b.geo("sweeper.bristle", || meshes::boxy(0.36, 0.02, 0.05));
+    let hull = b.mat(MK::Toon, palette::CREME, None);
+    let trim = b.mat(MK::Toon, palette::TURQUESA, None);
+    let dark = b.mat(MK::Toon, palette::NOITE, None);
+    let bristle = b.mat(MK::Toon, palette::LIMA, None);
+    let eye = b.mat(MK::Toon, palette::NOITE, Some((palette::CORAL, 2.5)));
+    b.part(1, hull_g, hull, at(0.0, -0.1, 0.0));
+    b.part(1, cap_g, trim, at(0.0, 0.08, 0.0));
+    b.part(1, bumper_g, dark, at(0.0, -0.18, 0.0));
+    b.part(1, eye_g, eye, at(0.0, -0.06, -0.47));
+    // Duas escovas giratórias na frente, rentes ao chão.
+    let mut brushes = [0; 2];
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let g = b.group(1, at(side * 0.32, -0.27, -0.36));
+        for a in [0.0, FRAC_PI_2] {
+            b.part(g, bristle_g.clone(), bristle, Transform::from_rotation(ry(a)));
+        }
+        brushes[i] = g;
+    }
+    b.hit(false, Vec3::ZERO, Shape::Sphere(0.6), 1.0);
+    b.bar(0.6, 0.7);
+    Brain::Sweeper(SweeperB {
+        run_dir: Vec3::NEG_Z,
+        aim_dir: Vec3::NEG_Z,
+        run_left: 0.0,
+        puddle_acc: 0.0,
+        spin: 0.0,
+        fresh_aim: true,
+        brushes,
+        hull,
+        eye,
+    })
+}
+
+fn sweeper_aim(e: &mut Enemy, s: &mut SweeperB) {
+    e.set_state(State::Windup);
+    s.fresh_aim = true;
+}
+
+fn sweeper_tick(e: &mut Enemy, s: &mut SweeperB, dt: f32, ctx: &mut Ctx) {
+    let mut to = ctx.eye - e.pos;
+    to.y = 0.0;
+    let dist = to.length();
+    let dir = to / dist.max(1e-4);
+
+    if !matches!(e.state, State::Windup | State::Attack | State::Recover) {
+        sweeper_aim(e, s);
+    }
+    // Mirando: segue o jogador; sem linha de visão, mira de lado para contornar.
+    if e.state == State::Windup {
+        if s.fresh_aim {
+            s.fresh_aim = false;
+            s.aim_dir = dir;
+            if !e.can_see {
+                let sign = if ctx.rand() < 0.5 { -1.0 } else { 1.0 };
+                let a = sign * (0.5 + ctx.rand() * 0.6);
+                s.aim_dir = ry(a) * dir;
+            }
+        } else if e.can_see {
+            s.aim_dir = s.aim_dir.lerp(dir, 1.0 - (-4.0 * dt).exp()).normalize_or(dir);
+        }
+        if e.state_time >= SW::AIM_TIME {
+            s.run_dir = s.aim_dir;
+            s.run_left = SW::RUN_MAX;
+            e.set_state(State::Attack);
+        }
+    }
+    if e.state == State::Recover && e.state_time >= SW::RECOVER_TIME {
+        sweeper_aim(e, s);
+    }
+
+    let running = e.state == State::Attack;
+    let mut desired = Vec3::ZERO;
+    if running {
+        desired = s.run_dir * SW::RUN_SPEED;
+    } else {
+        e.separate(&mut desired, ctx.others, SW::SEPARATION, 2.0, true);
+    }
+    desired.y = 0.0;
+    let k = 1.0 - (-(if running { SW::ACCEL } else { 8.0 }) * dt).exp();
+    e.vel = e.vel.lerp(desired, k);
+    e.vel.y = 0.0;
+    let before = e.pos;
+    e.pos += e.vel * dt;
+    e.resolve_collisions(ctx.boxes, SW::RADIUS, true);
+    let lim = 19.3;
+    e.pos.x = e.pos.x.clamp(-lim, lim);
+    e.pos.z = e.pos.z.clamp(-lim, lim);
+
+    if running {
+        let moved = (e.pos.x - before.x).hypot(e.pos.z - before.z);
+        s.run_left -= moved;
+        s.puddle_acc += moved;
+        if s.puddle_acc >= SW::PUDDLE_EVERY {
+            s.puddle_acc = 0.0;
+            ctx.out.puddles.push(e.pos);
+        }
+        let expected = e.vel.x.hypot(e.vel.z) * dt;
+        let bumped = e.state_time > 0.35 && moved < expected.max(SW::RUN_SPEED * 0.3 * dt) * 0.3;
+        if ctx.dist_to_player(e.pos) < SW::RADIUS + 0.45 {
+            ctx.out.damage.push((SW::CONTACT_DAMAGE, e.pos));
+            ctx.out.sparks.push((e.pos, palette::TURQUESA, 8));
+            e.vel *= -0.3;
+            e.set_state(State::Recover);
+        } else if bumped || s.run_left <= 0.0 {
+            if bumped {
+                ctx.out.sparks.push((e.pos, palette::CREME, 5));
+            }
+            e.set_state(State::Recover);
+        }
+    }
+
+    // Animar.
+    let face = if running { s.run_dir } else { s.aim_dir };
+    e.face_yaw(face, dt, if running { 12.0 } else { 8.0 });
+    let spin_rate = if running {
+        26.0
+    } else if e.state == State::Windup {
+        10.0 + e.state_time * 20.0
+    } else {
+        4.0
+    };
+    s.spin += dt * spin_rate;
+    e.nodes[s.brushes[0]].tf.rotation = ry(s.spin);
+    e.nodes[s.brushes[1]].tf.rotation = ry(-s.spin);
+    let bob = if running { (e.time * 40.0).sin() * 0.012 } else { 0.0 };
+    e.nodes[1].tf.translation = Vec3::Y * bob;
+    e.nodes[1].tf.rotation = ry(e.yaw_shown);
+
+    // Olho: coral; mirando, pisca lima cada vez mais rápido.
+    if e.state == State::Windup {
+        let p = e.state_time / SW::AIM_TIME;
+        let on = (e.state_time * (10.0 + p * 30.0)).sin() > 0.0;
+        e.em(s.eye, if on { palette::LIMA } else { palette::CORAL }, 2.5);
+    } else {
+        let sh = e.shielded;
+        e.em(s.eye, if sh { palette::TURQUESA } else { palette::CORAL }, 2.5);
+    }
+    let f = e.flash();
+    e.em_rgb(s.hull, f * 1.5);
+    let col = e.bar_color();
+    e.update_bar(ctx.cam_rot, e.hp / e.max_hp, col);
 }
 
 // ---------------------------------------------------------------------------
@@ -1902,6 +2071,26 @@ fn heart_tick(e: &mut Enemy, h: &mut HeartB, dt: f32, ctx: &mut Ctx) {
 // ---------------------------------------------------------------------------
 // Projéteis inimigos
 
+/// Poça do Faxineiro (vem de um conjunto fixo, como os projéteis).
+struct Puddle {
+    e: Entity,
+    active: bool,
+    pos: Vec3,
+    age: f32,
+    dirty: bool,
+}
+
+/// Tempo para a poça se espalhar e para secar no fim (s).
+const PUDDLE_GROW: f32 = 0.25;
+const PUDDLE_DRY: f32 = 1.0;
+const MAX_PUDDLES: usize = 48;
+
+impl Puddle {
+    fn size(&self) -> f32 {
+        (self.age / PUDDLE_GROW).min(1.0) * ((SW::PUDDLE_LIFE - self.age) / PUDDLE_DRY).min(1.0)
+    }
+}
+
 struct Proj {
     e: Entity,
     active: bool,
@@ -1923,6 +2112,7 @@ pub struct Enemies {
     next_swarm: u32,
     swarms: HashMap<u32, Swarm>,
     projs: Vec<Proj>,
+    puddles: Vec<Puddle>,
     pub rng: Rng,
     assets: EnemyAssets,
     out: Out,
@@ -1953,6 +2143,14 @@ pub fn setup_enemies(
             Proj { e, active: false, damage: 0.0, pos: Vec3::ZERO, vel: Vec3::ZERO, origin: Vec3::ZERO, life: 0.0, dirty: false }
         })
         .collect();
+    let puddle_g = meshes.add(meshes::circle(1.0, 10).rotated_by(rx(-FRAC_PI_2)));
+    let puddle_m = mats.add(materials::make(light, MK::Basic, palette::TURQUESA, None, None));
+    let puddles = (0..MAX_PUDDLES)
+        .map(|_| {
+            let e = commands.spawn((Mesh3d(puddle_g.clone()), MeshMaterial3d(puddle_m.clone()), Transform::default(), Visibility::Hidden)).id();
+            Puddle { e, active: false, pos: Vec3::ZERO, age: 0.0, dirty: false }
+        })
+        .collect();
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u32).unwrap_or(7);
     commands.insert_resource(Enemies {
         list: vec![],
@@ -1960,6 +2158,7 @@ pub fn setup_enemies(
         next_swarm: 1,
         swarms: HashMap::new(),
         projs,
+        puddles,
         rng: Rng::new(seed),
         assets: EnemyAssets { meshes: HashMap::new(), light: light.clone() },
         out: Out::default(),
@@ -2045,6 +2244,7 @@ impl Enemies {
             let (max_hp, death_scale, debris) = match kind {
                 EnemyKind::Drone => (DR::MAX_HP, 1.0, [palette::VINHO, role::DEEP, role::WARNING]),
                 EnemyKind::Crawler => (CR::MAX_HP, 0.6, [palette::VINHO, palette::NOITE, palette::CORAL]),
+                EnemyKind::Sweeper => (SW::MAX_HP, 0.7, [palette::CREME, palette::TURQUESA, palette::NOITE]),
                 EnemyKind::Wasp => (WA::MAX_HP, 0.35, [palette::VIOLETA, palette::LAVANDA, palette::NOITE]),
                 EnemyKind::Sentinel => (SE::MAX_HP, 1.8, [palette::BERINJELA, palette::LILAS, palette::MAGENTA]),
                 EnemyKind::Guardian => (GU::MAX_HP, 1.2, [palette::TURQUESA, palette::NOITE, palette::CREME]),
@@ -2055,6 +2255,7 @@ impl Enemies {
             };
             match kind {
                 EnemyKind::Crawler => p.y = CR::HEIGHT,
+                EnemyKind::Sweeper => p.y = SW::HEIGHT,
                 EnemyKind::Sentinel => p.y = SE::HEIGHT,
                 EnemyKind::Guardian => p.y = p.y.max(GU::HOVER),
                 EnemyKind::Specter => p.y = SP::HOVER,
@@ -2081,6 +2282,7 @@ impl Enemies {
             let brain = match kind {
                 EnemyKind::Drone => drone_build(&mut b, rng),
                 EnemyKind::Crawler => crawler_build(&mut b, rng),
+                EnemyKind::Sweeper => sweeper_build(&mut b),
                 EnemyKind::Wasp => wasp_build(&mut b, rng, swarm.unwrap_or(0)),
                 EnemyKind::Sentinel => sentinel_build(&mut b),
                 EnemyKind::Guardian => guardian_build(&mut b),
@@ -2247,6 +2449,10 @@ impl Enemies {
         }
         self.swarms.clear();
         self.out = Out::default();
+        for p in &mut self.puddles {
+            p.active = false;
+            p.dirty = true;
+        }
         for p in &mut self.projs {
             p.active = false;
             p.dirty = true;
@@ -2320,7 +2526,53 @@ impl Enemies {
             self.fire_projectile(*from, *dir, *dmg);
         }
         out.projectiles = projectiles;
+        for at_pos in std::mem::take(&mut out.puddles) {
+            self.add_puddle(at_pos);
+        }
+        self.age_puddles(dt);
         out
+    }
+
+    /// Poça nova no chão abaixo de `at_pos`. Sem vaga, reaproveita a mais velha.
+    fn add_puddle(&mut self, at_pos: Vec3) {
+        let n_active = self.puddles.iter().filter(|p| p.active).count();
+        let i = match self.puddles.iter().position(|p| !p.active) {
+            Some(i) => i,
+            None => (0..self.puddles.len()).max_by(|&a, &b| self.puddles[a].age.total_cmp(&self.puddles[b].age)).unwrap_or(0),
+        };
+        let p = &mut self.puddles[i];
+        p.active = true;
+        p.age = 0.0;
+        p.pos = Vec3::new(at_pos.x, at_pos.y - SW::HEIGHT + 0.03 + n_active as f32 * 0.0004, at_pos.z);
+        p.dirty = true;
+    }
+
+    fn age_puddles(&mut self, dt: f32) {
+        for p in &mut self.puddles {
+            if !p.active {
+                continue;
+            }
+            p.age += dt;
+            if p.age >= SW::PUDDLE_LIFE {
+                p.active = false;
+            }
+            p.dirty = true;
+        }
+    }
+
+    /// Multiplicador de velocidade do jogador com os pés em `feet` (1 = normal).
+    pub fn slow_at(&self, feet: Vec3) -> f32 {
+        for p in &self.puddles {
+            if !p.active {
+                continue;
+            }
+            let r = SW::PUDDLE_RADIUS * p.size();
+            let (dx, dz) = (feet.x - p.pos.x, feet.z - p.pos.z);
+            if (feet.y - p.pos.y).abs() < 0.4 && dx * dx + dz * dz < r * r {
+                return SW::PUDDLE_SLOW;
+            }
+        }
+        1.0
     }
 
     /// Move os projéteis. Devolve (dano no jogador e de onde veio) e os pontos
@@ -2387,6 +2639,20 @@ pub fn sync_enemies(mut en: ResMut<Enemies>, mut q: Query<(&mut Transform, &mut 
                 }
                 m.sent_em = m.emissive;
                 m.sent_color = m.color;
+            }
+        }
+    }
+    for p in &mut en.puddles {
+        if !p.dirty {
+            continue;
+        }
+        p.dirty = false;
+        if let Ok((mut tf, mut vis)) = q.get_mut(p.e) {
+            if p.active {
+                *tf = Transform::from_translation(p.pos).with_scale(Vec3::splat((SW::PUDDLE_RADIUS * p.size()).max(0.001)));
+                *vis = Visibility::Inherited;
+            } else {
+                *vis = Visibility::Hidden;
             }
         }
     }

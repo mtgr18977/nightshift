@@ -151,7 +151,9 @@ pub fn player_update(
         wish = wish.normalize();
     }
     let sprinting = sprint && f > 0.0;
-    wish *= if sprinting { pace.sprint_speed } else { pace.walk_speed } * pl.hop_boost;
+    // Poça do Faxineiro deixa mais lento.
+    let slow = enemies.slow_at(tf.translation - Vec3::Y * P::EYE_HEIGHT);
+    wish *= if sprinting { pace.sprint_speed } else { pace.walk_speed } * pl.hop_boost * slow;
 
     // Embalo do pulo encadeado: some se ficar parado no chão.
     if pl.on_ground {
