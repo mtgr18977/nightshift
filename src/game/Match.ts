@@ -12,7 +12,8 @@ import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from
 import { Progress, type Checkpoint } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
 import { sfx } from './audio/Sound';
-import { music, type Intensity } from './audio/Music';
+import { music, themeFor, type Intensity } from './audio/Music';
+import { ambience } from './audio/Ambience';
 import { Mug } from './world/Mug';
 import { SETTINGS, updateSettings } from './settings/settings';
 import { BossObjective, CoresObjective, ElevatorObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
@@ -106,6 +107,8 @@ export class Match implements GameSystem {
   private resumeFrom: Checkpoint | null = null;
   /** Objetivo das fases 3 a 5 (válvulas, núcleos, chefe). */
   private objective: Objective | null = null;
+  /** Tema do chefe tocando. */
+  private bossMusic = false;
   /** Caneca escondida da arena (some depois de pega). */
   private mug: Mug | null = null;
   /** Fim de capítulo jogado em sequência: o resumo que a tela de resultado mostra. */
@@ -321,6 +324,12 @@ export class Match implements GameSystem {
     this.waves.update(dt);
     this.updateHives(dt);
     if (this.game.state !== 'victory') this.objective?.update(dt);
+    // O chefe chegou (ou saiu): troca para o tema dele.
+    const boss = !!this.objective?.bossActive;
+    if (boss !== this.bossMusic) {
+      this.bossMusic = boss;
+      if (this.game.state === 'playing') music.play(this.musicId(), this.combatIntensity());
+    }
     this.updateStations(dt);
     this.updateHazards(dt);
     this.updateVisited();
@@ -338,6 +347,7 @@ export class Match implements GameSystem {
     this.hivesDestroyed = 0;
     this.hivesBefore = [];
     this.objective = null;
+    this.bossMusic = false;
     this.visited.clear();
     this.stationCooldown = [];
     for (const st of this.game.arena.healthStations) st.setReady(true);
@@ -727,15 +737,22 @@ export class Match implements GameSystem {
   /** Música: calma no menu e entre ondas, combate nas ondas, final na última onda ou no chefe. */
   private combatIntensity(): Intensity {
     const last = !this.waves.looping && this.waves.wave >= this.waves.totalWaves;
-    return this.level.objective.kind === 'boss' || last ? 'final' : 'combate';
+    return this.level.objective.kind === 'boss' || this.bossMusic || last ? 'final' : 'combate';
+  }
+
+  private musicId(): string {
+    return themeFor(this.level.id, this.bossMusic);
   }
 
   private updateMusic(s: GameState): void {
     music.duck(s === 'paused');
+    ambience.duck(s === 'paused');
     if (s === 'menu') music.play(this.level.id, 'calma');
-    else if (s === 'playing') music.play(this.level.id, this.combatIntensity());
+    else if (s === 'playing') music.play(this.musicId(), this.combatIntensity());
     else if (s === 'waveBreak') music.setIntensity('calma');
     else if (s === 'victory' || s === 'defeat') music.stop();
+    if (s === 'playing' || s === 'waveBreak') ambience.play(this.level.id);
+    else if (s !== 'paused') ambience.stop();
   }
 
   private onWaveEvent(e: WaveEvent): void {
@@ -816,6 +833,7 @@ export class Match implements GameSystem {
         countdown: this.game.state === 'waveBreak' ? breakLeft : null,
         prompt: this.game.state === 'playing' ? this.objective?.prompt() ?? null : null,
         minimap: this.minimapData(),
+        yaw: this.game.player.yaw,
       },
       dt,
     );

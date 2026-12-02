@@ -37,7 +37,22 @@ const THEMES: Record<string, Theme> = {
   fundicao: { root: 52, scale: PHRYGIAN, bpm: 132, chords: [0, 1, 0, 6], seed: 37 },
   arquivo: { root: 49, scale: HARMONIC, bpm: 96, chords: [0, 3, 4, 0], seed: 41 },
   nucleo: { root: 53, scale: MINOR, bpm: 140, chords: [0, 5, 6, 4], seed: 59 },
+  // Capítulo 1: variações do tema da Vigília (mesma semente, mesma frase).
+  refeitorio: { root: 57, scale: DORIAN, bpm: 112, chords: [0, 5, 2, 6], seed: 11 },
+  dormitorios: { root: 55, scale: MINOR, bpm: 100, chords: [0, 5, 3, 6], seed: 11 },
+  coliseu: { root: 59, scale: MINOR, bpm: 132, chords: [0, 5, 2, 6], seed: 11 },
+  mercado: { root: 57, scale: HARMONIC, bpm: 124, chords: [0, 5, 2, 4], seed: 11 },
+  // Chefes com tema próprio.
+  carregador: { root: 50, scale: PHRYGIAN, bpm: 148, chords: [0, 1, 5, 1], seed: 73 },
 };
+
+/** Arena cujo chefe tem tema próprio (toca quando ele chega). */
+const BOSS_THEMES: Record<string, string> = { mercado: 'carregador' };
+
+/** Tema a tocar na arena: o do chefe, se ele já chegou e tiver um. */
+export function themeFor(levelId: string, boss: boolean): string {
+  return (boss && BOSS_THEMES[levelId]) || levelId;
+}
 
 type Channel = 'pad' | 'bass' | 'arp' | 'lead' | 'kick' | 'snare' | 'hat';
 

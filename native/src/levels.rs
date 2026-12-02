@@ -305,13 +305,30 @@ pub fn def(i: usize) -> &'static LevelDef {
 }
 
 /// Tema de música do mapa da arena `i` (índice em `audio::THEMES`).
-pub fn music_theme(i: usize) -> usize {
+/// Tema da arena (ordem de `audio::THEMES`); `boss`: o chefe chamado pelo objetivo chegou.
+pub fn music_theme(i: usize, boss: bool) -> usize {
     match def(i).map.as_str() {
         "estufa" => 1,
         "fundicao" => 2,
         "arquivo" => 3,
         "nucleo" => 4,
+        "refeitorio" => 5,
+        "dormitorios" => 6,
+        "coliseu" => 7,
+        "mercado" if boss => 9,
+        "mercado" => 8,
         _ => 0,
+    }
+}
+
+/// Som de fundo da arena, se tiver.
+pub fn ambience(i: usize) -> Option<crate::audio::Ambience> {
+    use crate::audio::Ambience::*;
+    match def(i).map.as_str() {
+        "refeitorio" => Some(Hum),
+        "dormitorios" => Some(Vent),
+        "mercado" => Some(Crackle),
+        _ => None,
     }
 }
 

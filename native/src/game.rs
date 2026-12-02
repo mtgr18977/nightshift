@@ -1221,6 +1221,9 @@ pub fn match_update(
         crate::audio::play(Sfx::Heal);
     }
 
+    if won || health.health <= 0.0 {
+        health.hits.clear();
+    }
     if won {
         m.waves.finished = true;
         m.phase = Phase::Victory;
@@ -1358,8 +1361,8 @@ fn describe(m: &mut MatchState, stats: &MatchStats) {
 /// onda ou no chefe; abaixa na pausa e para no resultado e na abertura.
 pub fn music_update(flow: Res<Flow>, m: Res<MatchState>, cfg: Res<MatchConfig>) {
     let theme = match flow.screen {
-        Screen::Menu => Some(levels::music_theme(cfg.level)),
-        Screen::Playing | Screen::Paused if m.phase == Phase::Playing => Some(levels::music_theme(cfg.level)),
+        Screen::Menu => Some(levels::music_theme(cfg.level, false)),
+        Screen::Playing | Screen::Paused if m.phase == Phase::Playing => Some(levels::music_theme(cfg.level, m.boss)),
         _ => None,
     };
     let intensity = if flow.screen != Screen::Menu && !m.in_break && m.wave > 0 {
@@ -1368,6 +1371,8 @@ pub fn music_update(flow: Res<Flow>, m: Res<MatchState>, cfg: Res<MatchConfig>) 
         Intensity::Calma
     };
     crate::audio::music(MusicState { theme, intensity, ducked: flow.screen == Screen::Paused });
+    let in_match = matches!(flow.screen, Screen::Playing | Screen::Paused) && m.phase == Phase::Playing;
+    crate::audio::ambience(if in_match { levels::ambience(cfg.level) } else { None }, flow.screen == Screen::Paused);
 }
 
 /// Testes: `NIGHT_SHIFT_SHOWCASE=1` põe um de cada inimigo na frente do jogador

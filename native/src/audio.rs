@@ -68,9 +68,21 @@ pub struct MusicState {
     pub ducked: bool,
 }
 
+/// Som de fundo de algumas arenas (em laço enquanto a partida roda).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ambience {
+    /// Refeitório: geladeira zumbindo, com o motor indo e voltando.
+    Hum,
+    /// Dormitórios: ventilação, um sopro que cresce e diminui.
+    Vent,
+    /// Mercado Noturno: lanternas estalando por cima de um zumbido de neon.
+    Crackle,
+}
+
 enum Cmd {
     Play { name: Sfx, gain: f32, pan: f32, size: f32, seed: u32 },
     Music(MusicState),
+    Ambience(Option<Ambience>, bool),
     Volumes { master: f32, sfx: f32, music: f32 },
 }
 
@@ -81,11 +93,12 @@ struct Front {
     last: Vec<(Sfx, Instant)>,
     seed: u32,
     music: Option<MusicState>,
+    ambience: Option<(Option<Ambience>, bool)>,
 }
 
 fn front() -> &'static Mutex<Front> {
     static F: OnceLock<Mutex<Front>> = OnceLock::new();
-    F.get_or_init(|| Mutex::new(Front { queue: Arc::new(Mutex::new(vec![])), listener: Transform::IDENTITY, last: vec![], seed: 0x9e3779b9, music: None }))
+    F.get_or_init(|| Mutex::new(Front { queue: Arc::new(Mutex::new(vec![])), listener: Transform::IDENTITY, last: vec![], seed: 0x9e3779b9, music: None, ambience: None }))
 }
 
 fn push(cmd: Cmd) {
@@ -162,6 +175,17 @@ pub fn music(state: MusicState) {
     f.music = Some(state);
     drop(f);
     push(Cmd::Music(state));
+}
+
+/// Pede o som de fundo (None: silêncio); `ducked` abaixa na pausa. Só manda se mudou.
+pub fn ambience(kind: Option<Ambience>, ducked: bool) {
+    let mut f = front().lock().unwrap();
+    if f.ambience == Some((kind, ducked)) {
+        return;
+    }
+    f.ambience = Some((kind, ducked));
+    drop(f);
+    push(Cmd::Ambience(kind, ducked));
 }
 
 /// Volumes de 0 a 1 (curva quadrática aplicada aqui, como na web).
@@ -583,13 +607,19 @@ const DORIAN: &[i32] = &[0, 2, 3, 5, 7, 9, 10];
 const PHRYGIAN: &[i32] = &[0, 1, 3, 5, 7, 8, 10];
 const HARMONIC: &[i32] = &[0, 2, 3, 5, 7, 8, 11];
 
-/// Vigília, Estufa, Fundição, Arquivo, Núcleo.
-const THEMES: [Theme; 5] = [
+/// Vigília, Estufa, Fundição, Arquivo, Núcleo; depois as variações da Vigília
+/// no capítulo 1 (Refeitório, Dormitórios, Coliseu, Mercado) e o Carregador.
+const THEMES: [Theme; 10] = [
     Theme { root: 57, scale: MINOR, bpm: 120.0, chords: [0, 5, 2, 6], seed: 11 },
     Theme { root: 50, scale: DORIAN, bpm: 108.0, chords: [0, 3, 0, 4], seed: 23 },
     Theme { root: 52, scale: PHRYGIAN, bpm: 132.0, chords: [0, 1, 0, 6], seed: 37 },
     Theme { root: 49, scale: HARMONIC, bpm: 96.0, chords: [0, 3, 4, 0], seed: 41 },
     Theme { root: 53, scale: MINOR, bpm: 140.0, chords: [0, 5, 6, 4], seed: 59 },
+    Theme { root: 57, scale: DORIAN, bpm: 112.0, chords: [0, 5, 2, 6], seed: 11 },
+    Theme { root: 55, scale: MINOR, bpm: 100.0, chords: [0, 5, 3, 6], seed: 11 },
+    Theme { root: 59, scale: MINOR, bpm: 132.0, chords: [0, 5, 2, 6], seed: 11 },
+    Theme { root: 57, scale: HARMONIC, bpm: 124.0, chords: [0, 5, 2, 4], seed: 11 },
+    Theme { root: 50, scale: PHRYGIAN, bpm: 148.0, chords: [0, 1, 5, 1], seed: 73 },
 ];
 
 // Canais: pad, baixo, arpejo, melodia, bumbo, caixa, chimbal.
@@ -750,7 +780,7 @@ impl Sequencer {
             }
             Some(th) => {
                 if th != self.theme || !self.playing {
-                    self.theme = th.min(4);
+                    self.theme = th.min(THEMES.len() - 1);
                     self.pat = compose(&THEMES[self.theme]);
                     self.step = 0;
                     self.next_in = 0.1;
@@ -836,6 +866,133 @@ impl Sequencer {
 }
 
 // ---------------------------------------------------------------------------
+// Som de fundo
+
+struct Amb {
+    kind: Option<Ambience>,
+    gain: f32,
+    target: f32,
+    t: f32,
+    phase: [f32; 2],
+    lp: Biquad,
+    bp: Biquad,
+    rng: u32,
+    clicks: Vec<Node>,
+    next_click: f32,
+}
+
+impl Amb {
+    fn new() -> Self {
+        Self { kind: None, gain: 0.0, target: 0.0, t: 0.0, phase: [0.0; 2], lp: Biquad::default(), bp: Biquad::default(), rng: 0x2545f491, clicks: vec![], next_click: 0.3 }
+    }
+
+    fn rand(&mut self) -> f32 {
+        self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.rng >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    fn set(&mut self, kind: Option<Ambience>, ducked: bool) {
+        match kind {
+            None => self.target = 0.0,
+            Some(k) => {
+                if self.kind != Some(k) {
+                    // Troca de fundo: o novo entra do zero.
+                    self.kind = Some(k);
+                    self.gain = 0.0;
+                    self.lp = Biquad::default();
+                    self.bp = Biquad::default();
+                    self.lp.set(Filt::Low, if k == Ambience::Hum { 300.0 } else { 400.0 }, 0.0);
+                    self.clicks.clear();
+                }
+                self.target = if ducked { 0.35 } else { 1.0 };
+            }
+        }
+    }
+
+    /// Começo de um bloco: filtro do sopro e estalos novos.
+    fn block(&mut self, block: f32) {
+        let Some(kind) = self.kind else { return };
+        if self.target == 0.0 && self.gain < 1e-4 {
+            self.kind = None;
+            self.clicks.clear();
+            return;
+        }
+        match kind {
+            Ambience::Vent => {
+                let f = 500.0 + 200.0 * (TAU * 0.12 * self.t).sin();
+                self.bp.set(Filt::Band, f, 0.6);
+            }
+            Ambience::Crackle => {
+                while self.next_click < block {
+                    let at = self.next_click;
+                    let n = 1 + (self.rand() * 4.0) as usize;
+                    let x = (self.rand() * 1.6 - 0.8 + 1.0) * 0.5;
+                    let (pl, pr) = ((x * PI / 2.0).cos(), (x * PI / 2.0).sin());
+                    for _ in 0..n {
+                        let off = self.rand() * 0.08;
+                        let dur = 0.012 + self.rand() * 0.018;
+                        let gain = 0.04 + self.rand() * 0.06;
+                        let rng = self.rng | 1;
+                        self.clicks.push(Node {
+                            src: Gen::Noise { filt: Filt::High, f0: 2500.0, f1: 2500.0, q: 0.0, bq: Biquad::default(), rng },
+                            env: Env { gain, attack: 0.0, dur },
+                            t: -(at + off),
+                            gain: 1.0,
+                            pan_l: pl,
+                            pan_r: pr,
+                            channel: None,
+                            hit: true,
+                        });
+                    }
+                    self.next_click += 0.15 + self.rand() * 0.9;
+                }
+                self.next_click -= block;
+            }
+            Ambience::Hum => {}
+        }
+    }
+
+    fn sample(&mut self, dt: f32, k: f32) -> (f32, f32) {
+        let Some(kind) = self.kind else { return (0.0, 0.0) };
+        self.gain += (self.target - self.gain) * k;
+        self.t += dt;
+        let t = self.t;
+        let mut tone = |w: Wave, i: usize, hz: f32| {
+            let inc = hz / SR;
+            let v = osc(w, self.phase[i], inc);
+            self.phase[i] = (self.phase[i] + inc).fract();
+            v
+        };
+        let (l, r) = match kind {
+            Ambience::Hum => {
+                let v = tone(Saw, 0, 55.0) * 0.6 + tone(Square, 1, 110.0) * 0.3;
+                let v = self.lp.run(v) * (0.03 + 0.0075 * (TAU * 0.25 * t).sin());
+                (v, v)
+            }
+            Ambience::Vent => {
+                self.rng ^= self.rng << 13;
+                self.rng ^= self.rng >> 17;
+                self.rng ^= self.rng << 5;
+                let n = (self.rng as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                let v = self.bp.run(n) * (0.06 + 0.018 * (TAU * 0.12 * t + PI / 2.0).sin());
+                (v, v)
+            }
+            Ambience::Crackle => {
+                let v = self.lp.run(tone(Square, 0, 120.0)) * 0.012;
+                let (mut l, mut r) = (v, v);
+                for c in &mut self.clicks {
+                    let x = c.sample(dt);
+                    l += x * c.pan_l;
+                    r += x * c.pan_r;
+                }
+                (l, r)
+            }
+        };
+        (l * self.gain, r * self.gain)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Motor (linha de áudio)
 
 const MAX_VOICES: usize = 32;
@@ -848,6 +1005,7 @@ struct Engine {
     voices: Vec<(f32, usize)>,
     music_nodes: Vec<Node>,
     seq: Sequencer,
+    amb: Amb,
     master: f32,
     sfx_vol: f32,
     music_vol: f32,
@@ -864,6 +1022,7 @@ impl Engine {
             voices: vec![],
             music_nodes: vec![],
             seq: Sequencer::new(),
+            amb: Amb::new(),
             master: 0.64,
             sfx_vol: 1.0,
             music_vol: 0.36,
@@ -897,6 +1056,7 @@ impl Engine {
                     self.voices.push((end, self.sfx_nodes.len() - before));
                 }
                 Cmd::Music(s) => self.seq.set(s, self.music_vol),
+                Cmd::Ambience(k, ducked) => self.amb.set(k, ducked),
                 Cmd::Volumes { master, sfx, music } => {
                     self.master = master;
                     self.sfx_vol = sfx;
@@ -912,6 +1072,8 @@ impl Engine {
         let dt = 1.0 / SR;
         let block = BLOCK as f32 * dt;
         self.seq.advance(&mut self.music_nodes, block);
+        self.amb.block(block);
+        let k_amb = 1.0 - (-dt / 0.5).exp();
         for (end, _) in &mut self.voices {
             *end -= block;
         }
@@ -930,8 +1092,9 @@ impl Engine {
                 l += v * n.pan_l;
                 r += v * n.pan_r;
             }
-            l *= self.sfx_vol;
-            r *= self.sfx_vol;
+            let (al, ar) = self.amb.sample(dt, k_amb);
+            l = (l + al) * self.sfx_vol;
+            r = (r + ar) * self.sfx_vol;
             // Música: canais com ganho e filtros, depois o barramento.
             let mut ch = [0.0f32; 7];
             for n in &mut self.music_nodes {
@@ -961,6 +1124,7 @@ impl Engine {
         }
         self.sfx_nodes.retain(|n| !n.done());
         self.music_nodes.retain(|n| !n.done());
+        self.amb.clicks.retain(|n| !n.done());
         self.pos = 0;
     }
 }
@@ -1016,6 +1180,13 @@ pub fn test_render(path: &str) {
     let lvl = std::env::var("NIGHT_SHIFT_AUDIO_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let music_path = path.replace(".wav", "-music.wav");
     render_wav(&music_path, 24.0, &[], Some(MusicState { theme: Some(lvl), intensity: Intensity::Final, ducked: false }));
+    // Os 3 sons de fundo, 6 s cada.
+    for (name, k) in [("hum", Ambience::Hum), ("vent", Ambience::Vent), ("crackle", Ambience::Crackle)] {
+        let queue = Arc::new(Mutex::new(vec![]));
+        let mut eng = Engine::new(queue);
+        eng.amb.set(Some(k), false);
+        write_wav(&path.replace(".wav", &format!("-{name}.wav")), &mut eng, 6.0, &[]);
+    }
     println!("render: {:.2}s para 50s de áudio", started.elapsed().as_secs_f32());
 }
 
@@ -1026,6 +1197,11 @@ fn render_wav(path: &str, secs: f32, script: &[(f32, Sfx)], music: Option<MusicS
     if let Some(m) = music {
         eng.seq.set(m, eng.music_vol);
     }
+    write_wav(path, &mut eng, secs, script);
+}
+
+fn write_wav(path: &str, eng: &mut Engine, secs: f32, script: &[(f32, Sfx)]) {
+    let queue = eng.queue.clone();
     let total = (secs * SR) as usize / BLOCK;
     let mut out: Vec<i16> = vec![];
     let mut next = 0;
