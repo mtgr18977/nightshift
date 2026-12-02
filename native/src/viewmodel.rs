@@ -423,8 +423,11 @@ pub fn animate_viewmodel(
     muzzles: Query<(&Muzzle, &GlobalTransform)>,
     mut parts: Query<(&Part, &mut Transform, &mut Visibility), (Without<WeaponView>, Without<FlashGroup>, Without<WeaponModel>)>,
     mut drum_angle: Local<f32>,
+    flow: Res<crate::flow::Flow>,
 ) {
     let dt = time.delta_secs().min(0.05);
+    // Nos menus a arma some.
+    let armed = matches!(flow.screen, crate::flow::Screen::Playing | crate::flow::Screen::Paused);
     let t = time.elapsed_secs();
     let cam_pos = cam.translation();
     let cam_rot = cam.rotation();
@@ -445,7 +448,7 @@ pub fn animate_viewmodel(
     let cur = arsenal.slot();
     for (view, mut tf, mut vis) in &mut views {
         let w = &arsenal.weapons[view.slot];
-        let show = view.slot == cur;
+        let show = view.slot == cur && armed;
         *vis = if show { Visibility::Inherited } else { Visibility::Hidden };
         if !show {
             continue;

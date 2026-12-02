@@ -247,3 +247,97 @@ pub fn circle(r: f32, segments: u32) -> Mesh {
 pub fn boxy(w: f32, h: f32, d: f32) -> Mesh {
     cuboid(w, h, d, UV_ONE)
 }
+
+/// Poliedro projetado na esfera (PolyhedronGeometry do three.js): cada face é
+/// dividida em `detail + 1` partes por lado. Com detail 0 as faces são chapadas;
+/// com mais detalhe as normais apontam para fora do centro, como no three.js.
+fn polyhedron(verts: &[Vec3], faces: &[[usize; 3]], r: f32, detail: u32) -> Mesh {
+    let (mut pos, mut nor, mut uv, mut idx) = (vec![], vec![], vec![], vec![]);
+    let n = detail + 1;
+    for f in faces {
+        let (a, b, c) = (verts[f[0]], verts[f[1]], verts[f[2]]);
+        // Grade triangular da face, linha a linha (mesma ordem do three.js).
+        let mut grid: Vec<Vec<Vec3>> = vec![];
+        for i in 0..=n {
+            let aj = a.lerp(c, i as f32 / n as f32);
+            let bj = b.lerp(c, i as f32 / n as f32);
+            let rows = n - i;
+            let mut row = vec![];
+            for j in 0..=rows {
+                row.push(if j == 0 && i == n { aj } else { aj.lerp(bj, j as f32 / rows.max(1) as f32) });
+            }
+            grid.push(row);
+        }
+        let mut tri = |p: [Vec3; 3]| {
+            let p = p.map(|v| v.normalize() * r);
+            let flat = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+            let outward = flat.dot(p[0] + p[1] + p[2]) >= 0.0;
+            let order = if outward { [0, 1, 2] } else { [0, 2, 1] };
+            let base = pos.len() as u32;
+            for k in order {
+                pos.push(p[k].to_array());
+                let nn = if detail == 0 { if outward { flat } else { -flat } } else { p[k].normalize() };
+                nor.push(nn.to_array());
+            }
+            uv.extend_from_slice(&[[0.0, 1.0], [1.0, 1.0], [0.5, 0.0]]);
+            idx.extend_from_slice(&[base, base + 1, base + 2]);
+        };
+        for i in 0..n as usize {
+            let cols = 2 * (n as usize - i) - 1;
+            for j in 0..cols {
+                let k = j / 2;
+                if j % 2 == 0 {
+                    tri([grid[i][k + 1], grid[i + 1][k], grid[i][k]]);
+                } else {
+                    tri([grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]]);
+                }
+            }
+        }
+    }
+    raw(pos, nor, uv, idx)
+}
+
+/// IcosahedronGeometry(r, detail).
+pub fn icosahedron(r: f32, detail: u32) -> Mesh {
+    let t = (1.0 + 5f32.sqrt()) / 2.0;
+    let v = [
+        Vec3::new(-1.0, t, 0.0), Vec3::new(1.0, t, 0.0), Vec3::new(-1.0, -t, 0.0), Vec3::new(1.0, -t, 0.0),
+        Vec3::new(0.0, -1.0, t), Vec3::new(0.0, 1.0, t), Vec3::new(0.0, -1.0, -t), Vec3::new(0.0, 1.0, -t),
+        Vec3::new(t, 0.0, -1.0), Vec3::new(t, 0.0, 1.0), Vec3::new(-t, 0.0, -1.0), Vec3::new(-t, 0.0, 1.0),
+    ];
+    let f = [
+        [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+        [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ];
+    polyhedron(&v, &f, r, detail)
+}
+
+/// TetrahedronGeometry(r, 0).
+pub fn tetrahedron(r: f32) -> Mesh {
+    let v = [Vec3::new(1.0, 1.0, 1.0), Vec3::new(-1.0, -1.0, 1.0), Vec3::new(-1.0, 1.0, -1.0), Vec3::new(1.0, -1.0, -1.0)];
+    let f = [[2, 1, 0], [0, 3, 2], [1, 3, 0], [2, 3, 1]];
+    polyhedron(&v, &f, r, 0)
+}
+
+/// Cone (ConeGeometry): ponta em +Y, base em -Y.
+pub fn cone(r: f32, h: f32, segments: u32) -> Mesh {
+    cylinder(0.0, r, h, segments)
+}
+
+/// Anel chapado (RingGeometry) no plano XY, virado para +Z.
+pub fn ring(inner: f32, outer: f32, segments: u32) -> Mesh {
+    let (mut pos, mut nor, mut uv, mut idx) = (vec![], vec![], vec![], vec![]);
+    for i in 0..=segments {
+        let a = i as f32 / segments as f32 * std::f32::consts::TAU;
+        for r in [inner, outer] {
+            pos.push([a.cos() * r, a.sin() * r, 0.0]);
+            nor.push([0.0, 0.0, 1.0]);
+            uv.push([0.5 + a.cos() * r / outer * 0.5, 0.5 - a.sin() * r / outer * 0.5]);
+        }
+    }
+    for i in 0..segments {
+        let a = i * 2;
+        idx.extend_from_slice(&[a, a + 1, a + 3, a, a + 3, a + 2]);
+    }
+    raw(pos, nor, uv, idx)
+}

@@ -13,6 +13,7 @@ pub enum Pattern {
     Panel,
     Brick,
     Grate,
+    Tiles,
     Pipes,
 }
 
@@ -188,6 +189,25 @@ pub fn panel_texture(opts: PanelOptions) -> Image {
             }
             grime(&mut cv, &mut rng, &shade, 0.75, (size as f32 * size as f32 * 0.02 * opts.grime).floor() as i32);
         }
+        Pattern::Tiles => {
+            // Ladrilhos de 4 px com rejunte e alguns quebrados.
+            let t = 4;
+            cv.rect(0, 0, size, size, line);
+            let mut y = 0;
+            while y < size {
+                let mut x = 0;
+                while x < size {
+                    let k = [0.9, 1.0, 1.0, 1.08][(rng.next() * 4.0).floor() as usize];
+                    cv.rect(x, y, t - 1, t - 1, shade(k));
+                    cv.rect(x, y, 1, 1, shade(k * 1.3));
+                    if rng.next() < 0.05 * (1.0 + opts.grime) {
+                        cv.rect(x + 1, y + 1, 2, 1, shade(0.55));
+                    }
+                    x += t;
+                }
+                y += t;
+            }
+        }
         Pattern::Pipes => {
             cv.rect(0, 0, size, size, line);
             let w = 6;
@@ -326,4 +346,33 @@ pub fn bevel_texture(base: u32, seed: u32) -> Image {
         ..Default::default()
     });
     image
+}
+
+/// Frente de rack de servidor (Arquivo): fundo grafite, baias e LEDs de 1 px.
+pub fn rack_texture(seed: u32, base: u32, leds: [u32; 4]) -> Image {
+    let size = 32;
+    let mut cv = Canvas::new(size);
+    cv.rect(0, 0, size, size, hex_bytes(base));
+    let line = hex_bytes(palette::NOITE);
+    let mut y = 0;
+    while y < size {
+        cv.rect(0, y, size, 1, line);
+        y += 4;
+    }
+    cv.rect(0, 0, 1, size, line);
+    cv.rect(16, 0, 1, size, line);
+    // Mesmo gerador da web, com a conta em ponto flutuante como no JavaScript.
+    let mut s = seed as f64;
+    let mut rnd = || {
+        let v = s * 1103515245.0 + 12345.0;
+        s = ((v.rem_euclid(4294967296.0) as u64 as u32) & 0x7fffffff) as f64;
+        (s / 2147483647.0) as f32
+    };
+    for _ in 0..40 {
+        let c = leds[(rnd() * 4.0).floor() as usize % 4];
+        let x = 2 + (rnd() * 28.0).floor() as i32;
+        let y = 2 + (rnd() * 7.0).floor() as i32 * 4;
+        cv.rect(x, y, 1, 1, hex_bytes(c));
+    }
+    finish(cv)
 }

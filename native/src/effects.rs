@@ -210,6 +210,11 @@ pub fn setup_effects(
 }
 
 impl Effects {
+    /// Luz da fase para os destroços que nascerem daqui em diante.
+    pub fn set_light(&mut self, light: &crate::materials::SceneLighting) {
+        self.light = light.clone();
+    }
+
     fn rand(&mut self) -> f32 {
         self.rng.next_f64() as f32
     }
@@ -341,6 +346,23 @@ impl Effects {
         self.sparks_at(point, Vec3::new(0.0, 0.6, 0.0), *hull.last().unwrap(), 40, 9.0);
         self.blast_pos = point;
         self.blast_life = 0.4;
+    }
+
+    /// Some com tudo (nova partida): o próximo quadro esconde o que estava no ar.
+    pub fn clear(&mut self) {
+        for s in &mut self.sparks {
+            s.life = 0.0;
+        }
+        for b in self.debris.iter_mut().chain(self.smoke.iter_mut()) {
+            b.life = 0.0;
+        }
+        for t in &mut self.timed {
+            t.life = 0.0;
+        }
+        for g in &mut self.grenades {
+            g.active = false;
+        }
+        self.blast_life = 0.0;
     }
 
     pub fn launch_grenade(&mut self, from: Vec3, dir: Vec3, speed: f32) {

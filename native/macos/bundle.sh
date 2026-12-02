@@ -22,6 +22,9 @@ STAGE="$OUT/dmg"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "Night Shift" -srcfolder "$STAGE" -ov -format UDZO "$OUT/NightShift-macos-arm64.dmg"
+# O hdiutil às vezes calcula o tamanho do disco curto demais ("No space left
+# on device"); por isso o tamanho vai explícito, com folga.
+SIZE_MB=$(( $(du -sm "$STAGE" | cut -f1) * 2 + 40 ))
+hdiutil create -volname "Night Shift" -srcfolder "$STAGE" -size "${SIZE_MB}m" -ov -format UDZO "$OUT/NightShift-macos-arm64.dmg"
 rm -rf "$STAGE"
 echo "Pronto: $OUT/NightShift-macos-arm64.dmg e .zip"

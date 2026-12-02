@@ -1,5 +1,7 @@
 //! HUD em jogo (porta da parte de jogo de `HUD.ts` e `pixelFont.ts`): vida,
-//! armas 1-4, munição, recarga, carga do lança-arco, mira e vinheta de dano.
+//! armas 1-4, munição, recarga, carga do lança-arco, mira, vinheta de dano,
+//! onda e inimigos restantes, avisos, contagem entre ondas, marca de acerto e
+//! tela de resultado.
 //! O texto usa a mesma fonte bitmap 5×7 da versão web, com sombra de 2 px.
 
 use bevy::asset::RenderAssetUsages;
@@ -8,6 +10,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::combat::Health;
+use crate::game::{Banner, HitMarker, MatchState, Phase};
 use crate::i18n::t;
 use crate::palette;
 use crate::weapon::Arsenal;
@@ -41,6 +44,7 @@ const GLYPHS: &[(char, &str)] = &[
     ('%', "##..###.#....#...#...#....#.###..##"), ('(', "...#...#...#....#....#.....#.....#."),
     (')', ".#.....#.....#....#....#...#...#..."), ('×', ".....#...#.#.#...#...#.#.#...#....."),
     ('+', ".......#....#..#####..#....#......."), ('\'', "..#....#...#......................."),
+    ('°', ".##..#..#..##......................"),
 ];
 
 const ACCENTED: &[(char, char, &str)] = &[
@@ -52,7 +56,7 @@ const ACCENTED: &[(char, char, &str)] = &[
 const GW: usize = 5;
 const GH: usize = 10;
 
-fn glyph_rows(ch: char) -> [[bool; GW]; GH] {
+pub(crate) fn glyph_rows(ch: char) -> [[bool; GW]; GH] {
     let mut rows = [[false; GW]; GH];
     let acc = ACCENTED.iter().find(|(c, _, _)| *c == ch);
     let base_ch = acc.map(|a| a.1).unwrap_or(ch);
@@ -92,11 +96,11 @@ fn glyph_rows(ch: char) -> [[bool; GW]; GH] {
     rows
 }
 
-fn rgb(hex: u32) -> [u8; 3] {
+pub(crate) fn rgb(hex: u32) -> [u8; 3] {
     [((hex >> 16) & 255) as u8, ((hex >> 8) & 255) as u8, (hex & 255) as u8]
 }
 
-fn ui_image(w: u32, h: u32, data: Vec<u8>, smooth: bool) -> Image {
+pub(crate) fn ui_image(w: u32, h: u32, data: Vec<u8>, smooth: bool) -> Image {
     let mut img = Image::new(
         Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
         TextureDimension::D2,
@@ -111,7 +115,7 @@ fn ui_image(w: u32, h: u32, data: Vec<u8>, smooth: bool) -> Image {
 
 /// Texto na fonte pixel, cada pixel da fonte vira `scale`×`scale` px, com sombra
 /// escura de 2 px para baixo e para a direita. Devolve a imagem e o tamanho.
-fn text_image(text: &str, scale: u32, color: u32) -> (Image, Vec2) {
+pub(crate) fn text_image(text: &str, scale: u32, color: u32) -> (Image, Vec2) {
     let chars: Vec<char> = text.to_uppercase().chars().collect();
     let cols = (chars.len() * (GW + 1)).saturating_sub(1).max(1) as u32;
     let shadow = 2u32;
@@ -150,6 +154,10 @@ fn text_image(text: &str, scale: u32, color: u32) -> (Image, Vec2) {
     }
     (ui_image(w, h, data, false), Vec2::new(w as f32, h as f32))
 }
+
+/// Marca a mira (o tamanho vem dos ajustes).
+#[derive(Component)]
+pub struct Crosshair;
 
 /// Mira: quatro traços e um ponto (40×40), em lima com sombra de 1 px.
 fn crosshair_image() -> Image {
@@ -206,7 +214,7 @@ fn vignette_image() -> Image {
 
 const BG: Color = Color::srgba(27.0 / 255.0, 16.0 / 255.0, 41.0 / 255.0, 0.88);
 
-fn hex(c: u32) -> Color {
+pub(crate) fn hex(c: u32) -> Color {
     let [r, g, b] = rgb(c);
     Color::srgb_u8(r, g, b)
 }
@@ -214,7 +222,7 @@ fn hex(c: u32) -> Color {
 /// Um texto da HUD: refeito só quando o texto ou a cor mudam.
 #[derive(Component)]
 pub struct PixelText {
-    text: String,
+    pub(crate) text: String,
     scale: u32,
     color: u32,
 }
@@ -234,7 +242,7 @@ pub struct HudNodes {
     vignette: Entity,
 }
 
-fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale: u32, color: u32) -> Entity {
+pub(crate) fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale: u32, color: u32) -> Entity {
     let (img, size) = text_image(text, scale, color);
     commands
         .spawn((
@@ -245,7 +253,7 @@ fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale:
         .id()
 }
 
-fn panel(node: Node) -> impl Bundle {
+pub(crate) fn panel(node: Node) -> impl Bundle {
     (
         Node { border: UiRect::all(Val::Px(2.0)), padding: UiRect::axes(Val::Px(14.0), Val::Px(10.0)), position_type: PositionType::Absolute, ..node },
         BackgroundColor(BG),
@@ -273,7 +281,9 @@ fn bar(commands: &mut Commands, height: f32, fill_color: u32, grow: bool) -> (En
 
 pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let s = t();
-    let root = commands.spawn(Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }).id();
+    let root = commands
+        .spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }, crate::flow::HudRoot))
+        .id();
 
     // Vinheta de dano (por baixo do resto).
     let vignette = commands
@@ -287,6 +297,7 @@ pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     // Mira no centro.
     let cross = commands
         .spawn((
+            Crosshair,
             ImageNode::new(images.add(crosshair_image())),
             Node {
                 width: Val::Px(40.0),
@@ -381,7 +392,7 @@ pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     });
 }
 
-fn set_text(q: &mut Query<(&mut PixelText, &mut ImageNode, &mut Node)>, images: &mut Assets<Image>, e: Entity, text: &str, color: u32) {
+pub(crate) fn set_text(q: &mut Query<(&mut PixelText, &mut ImageNode, &mut Node)>, images: &mut Assets<Image>, e: Entity, text: &str, color: u32) {
     let Ok((mut pt, mut img, mut node)) = q.get_mut(e) else { return };
     if pt.text == text && pt.color == color {
         return;
@@ -456,5 +467,320 @@ pub fn update_hud(
 
     if let Ok(mut img) = vignette.get_mut(hud.vignette) {
         img.color = Color::srgba(1.0, 1.0, 1.0, health.damage_level);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Partida: onda, avisos, contagem, marca de acerto, resultado
+
+/// Marca de acerto: quatro traços em diagonal em volta da mira (branca, tingida na hora).
+fn hitmarker_image() -> Image {
+    let s = 28i32;
+    let c = s / 2;
+    let mut data = vec![0u8; (s * s * 4) as usize];
+    for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+        for k in 4..=10 {
+            for (dx, dy, v) in [(1, 1, 0u8), (0, 0, 255), (1, 0, 255)] {
+                let x = c + sx * k + dx;
+                let y = c + sy * k + dy;
+                if x >= 0 && y >= 0 && x < s && y < s {
+                    let i = ((y * s + x) * 4) as usize;
+                    if v == 0 && data[i + 3] == 255 {
+                        continue;
+                    }
+                    data[i..i + 4].copy_from_slice(&[v, v, v, 255]);
+                }
+            }
+        }
+    }
+    ui_image(s as u32, s as u32, data, false)
+}
+
+#[derive(Resource)]
+pub struct MatchHud {
+    objective_box: Entity,
+    objective: Entity,
+    detail: Entity,
+    banner_box: Entity,
+    banner_main: Entity,
+    banner_sub: Entity,
+    countdown_box: Entity,
+    countdown_num: Entity,
+    hitmarker: Entity,
+    prompt_box: Entity,
+    prompt_text: Entity,
+    prompt_fill: Entity,
+    minimap: Entity,
+    minimap_img: Handle<Image>,
+}
+
+const MINIMAP: u32 = 120;
+
+/// Linha que ocupa a largura toda, com o conteúdo centrado, a `top` % do alto.
+fn centered(commands: &mut Commands, top: f32) -> Entity {
+    commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(top),
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(8.0),
+            display: Display::None,
+            ..default()
+        })
+        .id()
+}
+
+pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    let s = t();
+    let root = commands
+        .spawn((Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, ..default() }, GlobalZIndex(1), crate::flow::HudRoot))
+        .id();
+
+    // Onda e inimigos restantes, no alto ao centro.
+    let objective_box = centered(&mut commands, 0.0);
+    commands.entity(objective_box).insert(Node {
+        position_type: PositionType::Absolute,
+        top: Val::Px(20.0),
+        width: Val::Percent(100.0),
+        justify_content: JustifyContent::Center,
+        display: Display::None,
+        ..default()
+    });
+    let objective_panel = commands
+        .spawn(panel(Node { position_type: PositionType::Relative, flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(6.0), ..default() }))
+        .id();
+    let objective = ptext(&mut commands, &mut images, "ONDA 1/5", 3, palette::LIMA);
+    let detail = ptext(&mut commands, &mut images, "", 2, palette::CREME);
+    commands.entity(objective_panel).add_children(&[objective, detail]);
+    commands.entity(objective_box).add_child(objective_panel);
+
+    // Aviso grande.
+    let banner_box = centered(&mut commands, 28.0);
+    let banner_main = ptext(&mut commands, &mut images, "", 6, palette::LIMA);
+    let banner_sub = ptext(&mut commands, &mut images, "", 2, palette::CREME);
+    commands.entity(banner_box).add_children(&[banner_main, banner_sub]);
+
+    // Contagem entre ondas.
+    let countdown_box = centered(&mut commands, 42.0);
+    let cd_label = ptext(&mut commands, &mut images, s.next_wave_in, 2, palette::CREME);
+    let countdown_num = ptext(&mut commands, &mut images, "8", 10, palette::LIMA);
+    commands.entity(countdown_box).add_children(&[cd_label, countdown_num]);
+
+    // Marca de acerto.
+    let hitmarker = commands
+        .spawn((
+            ImageNode::new(images.add(hitmarker_image())),
+            Node {
+                width: Val::Px(28.0),
+                height: Val::Px(28.0),
+                position_type: PositionType::Absolute,
+                left: Val::Percent(50.0),
+                top: Val::Percent(50.0),
+                margin: UiRect { left: Val::Px(-14.0), top: Val::Px(-14.0), ..default() },
+                ..default()
+            },
+            Visibility::Hidden,
+        ))
+        .id();
+
+    // Aviso de interação ("segure E") com barra.
+    let prompt_box = commands
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(58.0),
+            left: Val::Percent(50.0),
+            width: Val::Px(220.0),
+            margin: UiRect::left(Val::Px(-110.0)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(6.0),
+            display: Display::None,
+            ..default()
+        })
+        .id();
+    let prompt_text = ptext(&mut commands, &mut images, "", 2, palette::CREME);
+    let (prompt_track, prompt_fill) = bar(&mut commands, 8.0, palette::role::PLAYER, false);
+    commands.entity(prompt_box).add_children(&[prompt_text, prompt_track]);
+
+    // Minimapa do labirinto (Arquivo), no canto de cima à direita.
+    let minimap_img = images.add(ui_image(MINIMAP, MINIMAP, vec![0; (MINIMAP * MINIMAP * 4) as usize], false));
+    let minimap = commands
+        .spawn((
+            ImageNode::new(minimap_img.clone()),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(20.0),
+                right: Val::Px(20.0),
+                width: Val::Px(180.0),
+                height: Val::Px(180.0),
+                border: UiRect::all(Val::Px(2.0)),
+                display: Display::None,
+                ..default()
+            },
+            BorderColor::all(hex(palette::VINHO)),
+        ))
+        .id();
+
+    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker, prompt_box, minimap]);
+    commands.insert_resource(MatchHud {
+        objective_box,
+        objective,
+        detail,
+        banner_box,
+        banner_main,
+        banner_sub,
+        countdown_box,
+        countdown_num,
+        hitmarker,
+        prompt_box,
+        prompt_text,
+        prompt_fill,
+        minimap,
+        minimap_img,
+    });
+}
+
+/// Desenha o minimapa (mesmo desenho da web: 120×120, 2 m de corredor em volta).
+fn draw_minimap(img: &mut Image, z: &crate::levels::Maze, m: &MatchState, x: &crate::levels::MapExtras, p: Vec3, yaw: f32, t: f32) {
+    let w = MINIMAP as i32;
+    let Some(data) = img.data.as_mut() else { return };
+    let span = z.cols as f32 * z.cell + 4.0;
+    let k = w as f32 / span;
+    let px = |v: f32| ((v - z.origin.x + 2.0) * k).round() as i32;
+    let pz = |v: f32| ((v - z.origin.y + 2.0) * k).round() as i32;
+    let mut rect = |x0: i32, y0: i32, rw: i32, rh: i32, c: u32| {
+        let c = rgb(c);
+        for yy in y0.max(0)..(y0 + rh).min(w) {
+            for xx in x0.max(0)..(x0 + rw).min(w) {
+                let i = ((yy * w + xx) * 4) as usize;
+                data[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+    };
+    rect(0, 0, w, w, palette::NOITE);
+    let cs = (z.cell * k).ceil() as i32;
+    for (i, seen) in m.visited.iter().enumerate() {
+        if !*seen {
+            continue;
+        }
+        let (c, r) = (i % z.cols, i / z.cols);
+        rect(px(z.origin.x + c as f32 * z.cell), pz(z.origin.y + r as f32 * z.cell), cs, cs, palette::AMEIXA);
+    }
+    for (i, seen) in m.visited.iter().enumerate() {
+        if !*seen {
+            continue;
+        }
+        let (c, r) = (i % z.cols, i / z.cols);
+        let wl = z.walls[i];
+        let x0 = px(z.origin.x + c as f32 * z.cell);
+        let z0 = pz(z.origin.y + r as f32 * z.cell);
+        if wl[0] {
+            rect(x0, z0, cs, 1, palette::LAVANDA);
+        }
+        if wl[1] {
+            rect(x0 + cs - 1, z0, 1, cs, palette::LAVANDA);
+        }
+        if wl[2] {
+            rect(x0, z0 + cs - 1, cs, 1, palette::LAVANDA);
+        }
+        if wl[3] {
+            rect(x0, z0, 1, cs, palette::LAVANDA);
+        }
+    }
+    let blink = (t * 4.0).floor() as i32 % 2 == 0;
+    let returning = x.exit_state == 1;
+    let taken = m.objective_save().0;
+    for (i, c) in x.core_spots.iter().enumerate() {
+        if !taken.get(i).is_some_and(|v| *v > 0.5) {
+            rect(px(c.x) - 2, pz(c.z) - 2, 4, 4, palette::TURQUESA);
+        }
+    }
+    if let Some(e) = x.exit_spot
+        && returning
+        && blink
+    {
+        rect(px(e.x) - 3, pz(e.z) - 3, 6, 6, palette::LIMA);
+    }
+    let (ppx, ppz) = (px(p.x), pz(p.z));
+    rect(ppx - 2, ppz - 2, 4, 4, palette::LARANJA);
+    rect((ppx as f32 - yaw.sin() * 5.0).round() as i32 - 1, (ppz as f32 - yaw.cos() * 5.0).round() as i32 - 1, 2, 2, palette::CREME);
+}
+
+fn show(nodes: &mut Query<&mut Node, Without<PixelText>>, e: Entity, on: bool) {
+    if let Ok(mut n) = nodes.get_mut(e) {
+        let d = if on { Display::Flex } else { Display::None };
+        if n.display != d {
+            n.display = d;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update_match_hud(
+    time: Res<Time>,
+    hud: Res<MatchHud>,
+    m: Res<MatchState>,
+    banner: Res<Banner>,
+    marker: Res<HitMarker>,
+    mut images: ResMut<Assets<Image>>,
+    mut texts: Query<(&mut PixelText, &mut ImageNode, &mut Node)>,
+    mut nodes: Query<&mut Node, Without<PixelText>>,
+    mut marks: Query<(&mut ImageNode, &mut Visibility), Without<PixelText>>,
+    (level, player): (Res<crate::arena::Level>, Single<(&Transform, &crate::player::Player)>),
+) {
+    let s = t();
+    let playing = m.phase == Phase::Playing;
+
+    show(&mut nodes, hud.objective_box, playing);
+    if playing {
+        set_text(&mut texts, &mut images, hud.objective, &m.objective_text, palette::LIMA);
+        set_text(&mut texts, &mut images, hud.detail, &m.detail_text, palette::CREME);
+    }
+
+    // Aviso de interação.
+    show(&mut nodes, hud.prompt_box, playing && m.prompt.is_some());
+    if let Some((text, progress)) = &m.prompt {
+        let pad = s.valve_prompt_pad;
+        let text = if crate::menu::using_pad() { pad } else { text.as_str() };
+        set_text(&mut texts, &mut images, hud.prompt_text, text, palette::CREME);
+        if let Ok(mut n) = nodes.get_mut(hud.prompt_fill) {
+            n.width = Val::Percent((progress * 100.0).clamp(0.0, 100.0));
+        }
+    }
+
+    // Minimapa: labirinto visitado, núcleos, saída e o jogador.
+    let maze_on = playing && level.extras.maze.is_some();
+    show(&mut nodes, hud.minimap, maze_on);
+    if maze_on
+        && let Some(z) = &level.extras.maze
+        && let Some(mut img) = images.get_mut(&hud.minimap_img)
+    {
+        let (tf, pl) = *player;
+        draw_minimap(&mut img, z, &m, &level.extras, tf.translation, pl.yaw, time.elapsed_secs());
+    }
+
+    let banner_on = playing && banner.timer > 0.0;
+    show(&mut nodes, hud.banner_box, banner_on);
+    if banner_on {
+        set_text(&mut texts, &mut images, hud.banner_main, &banner.main, palette::LIMA);
+        set_text(&mut texts, &mut images, hud.banner_sub, &banner.sub, palette::CREME);
+    }
+
+    // Contagem: só depois que o aviso de onda concluída sai da tela.
+    let cd_on = playing && m.in_break && banner.timer <= 0.0;
+    show(&mut nodes, hud.countdown_box, cd_on);
+    if cd_on {
+        let n = m.break_remaining.ceil().max(1.0) as i32;
+        let pulse = n <= 3 && (time.elapsed_secs() * 4.0).sin() > 0.0;
+        let color = if n <= 3 { if pulse { palette::CREME } else { palette::role::WARNING } } else { palette::LIMA };
+        set_text(&mut texts, &mut images, hud.countdown_num, &n.to_string(), color);
+    }
+
+    if let Ok((mut img, mut vis)) = marks.get_mut(hud.hitmarker) {
+        let on = playing && marker.timer > 0.0;
+        vis.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
+        img.color = hex(if marker.kill { palette::MAGENTA } else { palette::CREME });
     }
 }

@@ -31,6 +31,10 @@ pub struct WorldParams {
     pub fog_color: Vec4,
     pub fog: Vec4,
     pub counts: Vec4,
+    /// Lanterna: xyz posição, w alcance; xyz direção, w cos do cone; rgb cor, w cos do miolo.
+    pub spot_pos: Vec4,
+    pub spot_dir: Vec4,
+    pub spot_color: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -143,9 +147,77 @@ pub fn make(light: &SceneLighting, kind: Kind, color: u32, emissive: Option<(u32
             fog_color: light.fog_color.extend(1.0),
             fog: Vec4::new(light.fog_near, light.fog_far, config::render::FOG_STEPS, config::camera::FAR),
             counts: Vec4::new(light.points.len().min(8) as f32, light.points.len().min(8) as f32, 0.0, 0.0),
+            spot_pos: Vec4::ZERO,
+            spot_dir: Vec4::ZERO,
+            spot_color: Vec4::ZERO,
         },
         map,
     }
+}
+
+/// Troca a luz e a neblina de todos os materiais do cenário (troca de fase),
+/// mantendo cor, brilho e textura de cada um. A arma tem luz própria e fica igual.
+pub fn relight(mats: &mut Assets<WorldMaterial>, light: &SceneLighting) {
+    let fresh = make(light, Kind::Toon, 0xffffff, None, None).params;
+    for (_, m) in mats.iter_mut() {
+        let p = &mut m.params;
+        if p.flags.w > 0.5 {
+            continue;
+        }
+        p.hemi_sky = fresh.hemi_sky;
+        p.hemi_ground = fresh.hemi_ground;
+        p.ambient = fresh.ambient;
+        p.key_dir = fresh.key_dir;
+        p.key_color = fresh.key_color;
+        p.point_pos = fresh.point_pos;
+        p.point_color = fresh.point_color;
+        p.fog_color = fresh.fog_color;
+        p.fog = fresh.fog;
+        p.counts = fresh.counts;
+        p.spot_color = Vec4::ZERO;
+    }
+}
+
+/// Lanterna presa à câmera (Arquivo). `None` apaga.
+#[derive(Resource, Default)]
+pub struct Flashlight {
+    pub on: bool,
+    sent: bool,
+}
+
+impl Flashlight {
+    pub fn new(on: bool) -> Self {
+        Self { on, sent: false }
+    }
+}
+
+/// Copia a lanterna para os materiais iluminados a cada quadro em que está acesa.
+pub fn sync_flashlight(
+    mut fl: ResMut<Flashlight>,
+    mut mats: ResMut<Assets<WorldMaterial>>,
+    cam: Query<&GlobalTransform, With<crate::pixel::MainCamera>>,
+) {
+    if !fl.on && !fl.sent {
+        return;
+    }
+    let Ok(g) = cam.single() else { return };
+    // SpotLight(0xffe6d0, 60, 26, 0.5, 0.45, 1.4), um pouco à direita e abaixo dos olhos.
+    let pos = g.transform_point(Vec3::new(0.15, -0.1, 0.0));
+    let target = g.transform_point(Vec3::new(0.0, -0.1, -1.0));
+    let dir = (target - g.transform_point(Vec3::new(0.0, -0.1, 0.0))).normalize_or_zero();
+    let (angle, penumbra) = (0.5f32, 0.45f32);
+    let color = if fl.on { lin(0xffe6d0) * 60.0 } else { Vec3::ZERO };
+    for (_, m) in mats.iter_mut() {
+        let p = &mut m.params;
+        if p.flags.x < 0.5 || p.flags.w > 0.5 {
+            continue;
+        }
+        p.spot_pos = pos.extend(26.0);
+        p.spot_dir = dir.extend(angle.cos());
+        p.spot_color = color.extend((angle * (1.0 - penumbra)).cos());
+        p.counts.z = 1.4;
+    }
+    fl.sent = fl.on;
 }
 
 /// Luzes que acendem e apagam (clarão do cano, explosões). Entram depois das

@@ -154,6 +154,7 @@ impl Weapon {
         self.reload_time = 0.0;
         self.reload_progress = 0.0;
         self.charge = 0.0;
+        crate::audio::play(crate::audio::Sfx::ReloadStart);
         true
     }
 
@@ -165,6 +166,7 @@ impl Weapon {
     }
 
     fn end_reload(&mut self) {
+        crate::audio::play(crate::audio::Sfx::ReloadEnd);
         self.reloading = false;
         self.reload_progress = 0.0;
         self.reload_time = 0.0;
@@ -354,6 +356,8 @@ pub struct Arsenal {
     rng: Rng,
     /// Gatilho preso pelos testes automáticos (`shot.rs`).
     pub test_fire: bool,
+    /// Ignora o gatilho até soltar (o clique que fechou um menu não atira).
+    pub hold_fire: bool,
     /// Tiros que saíram neste quadro (o combate consome).
     pub shots: Vec<(WeaponKind, FireRequest)>,
 }
@@ -372,6 +376,7 @@ impl Default for Arsenal {
             reload_queued: false,
             rng: Rng::new(0x5eed),
             test_fire: false,
+            hold_fire: true,
             shots: vec![],
         }
     }
@@ -403,6 +408,7 @@ impl Arsenal {
         }
         self.pending = Some(i);
         self.weapons[self.index].cancel_reload();
+        crate::audio::play(crate::audio::Sfx::Switch);
     }
 
     pub fn cycle(&mut self, dir: i32) {
@@ -436,6 +442,21 @@ impl Arsenal {
         self.weapons[0].draw = 1.0;
         self.firing = false;
         self.was_firing = false;
+    }
+
+    /// Volta ao jogo salvo: arma na mão e munição de cada uma.
+    pub fn restore(&mut self, weapon: usize, ammo: &[crate::progress::WeaponSave]) {
+        self.reset();
+        for (w, a) in self.weapons.iter_mut().zip(ammo) {
+            let st = w.stats();
+            w.ammo = a.ammo.min(st.mag_size);
+            w.reserve = a.reserve.clamp(0.0, st.reserve_max);
+        }
+        let i = weapon.min(self.weapons.len() - 1);
+        self.weapons[0].draw = 0.0;
+        self.weapons[i].draw = 1.0;
+        self.index = i;
+        self.previous = i;
     }
 
     fn update(&mut self, dt: f32) {
@@ -485,7 +506,7 @@ pub fn arsenal_update(
     gamepads: Query<&Gamepad>,
     mut arsenal: ResMut<Arsenal>,
 ) {
-    let dt = time.delta_secs().min(crate::config::player::MAX_DELTA);
+    let dt = time.delta_secs().min(crate::config::player::MAX_DELTA) * crate::pace::pace().weapon_time;
     let pad = gamepads.iter().next();
     let mut firing = lock.0 && mouse.pressed(MouseButton::Left);
     if lock.0 {
@@ -520,6 +541,14 @@ pub fn arsenal_update(
             arsenal.swap_last();
         }
     }
-    arsenal.firing = firing || arsenal.test_fire;
+    if !firing {
+        arsenal.hold_fire = false;
+    }
+    arsenal.firing = (firing && !arsenal.hold_fire) || arsenal.test_fire;
+    let before = arsenal.current().charge;
     arsenal.update(dt);
+    // Lança-arco: bipe quando a carga chega a 100%.
+    if arsenal.current().charge >= 1.0 && before < 1.0 {
+        crate::audio::play(crate::audio::Sfx::ArcReady);
+    }
 }

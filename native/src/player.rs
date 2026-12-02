@@ -15,11 +15,18 @@ pub struct Player {
     pub yaw: f32,
     pub pitch: f32,
     pub on_ground: bool,
+    /// Embalo do pulo encadeado (ritmo Rápido).
+    pub hop_boost: f32,
+    ground_time: f32,
+    /// Pulou neste quadro (som).
+    pub jumped: bool,
+    /// Metros andados desde o último passo (som de passo a cada 2,3 m).
+    step_distance: f32,
 }
 
 impl Player {
     pub fn new(yaw: f32) -> Self {
-        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true }
+        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true, hop_boost: 1.0, ground_time: 0.0, jumped: false, step_distance: 0.0 }
     }
 }
 
@@ -27,20 +34,16 @@ impl Player {
 #[derive(Resource, Default)]
 pub struct MouseLock(pub bool);
 
+/// O cursor fica preso só com a partida rolando na tela (menus, pausa e
+/// resultado soltam).
 pub fn cursor_lock(
     mut lock: ResMut<MouseLock>,
-    mouse: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
+    flow: Res<crate::flow::Flow>,
+    m: Res<crate::game::MatchState>,
 ) {
-    let want = if keys.just_pressed(KeyCode::Escape) || !window.focused {
-        false
-    } else if mouse.just_pressed(MouseButton::Left) {
-        true
-    } else {
-        lock.0
-    };
+    let want = window.focused && flow.screen == crate::flow::Screen::Playing && m.phase == crate::game::Phase::Playing;
     if want != lock.0 || (want && cursor.grab_mode == CursorGrabMode::None) {
         lock.0 = want;
         if want {
@@ -51,6 +54,17 @@ pub fn cursor_lock(
             cursor.visible = true;
         }
     }
+}
+
+/// Nos menus a câmera gira devagar pela arena.
+pub fn menu_camera(time: Res<Time>, flow: Res<crate::flow::Flow>, mut q: Single<(&mut Player, &mut Transform)>) {
+    if !matches!(flow.screen, crate::flow::Screen::Menu) {
+        return;
+    }
+    let (pl, tf) = &mut *q;
+    pl.yaw += time.delta_secs() * 0.06;
+    pl.pitch = -0.05;
+    tf.rotation = Quat::from_euler(EulerRot::YXZ, pl.yaw, pl.pitch, 0.0);
 }
 
 fn stick(v: f32) -> f32 {
@@ -78,16 +92,19 @@ pub fn player_update(
     let pad = gamepads.iter().next();
 
     // --- olhar
+    let st = crate::settings::get();
+    let invert = if st.invert_y { -1.0 } else { 1.0 };
     if lock.0 {
         let d = motion.delta;
-        pl.yaw -= d.x * P::MOUSE_SENSITIVITY;
-        pl.pitch -= d.y * P::MOUSE_SENSITIVITY;
+        let k = P::MOUSE_SENSITIVITY * st.sensitivity;
+        pl.yaw -= d.x * k;
+        pl.pitch -= d.y * k * invert;
     }
     if let Some(g) = pad {
         let rx = stick(g.get(GamepadAxis::RightStickX).unwrap_or(0.0));
         let ry = stick(g.get(GamepadAxis::RightStickY).unwrap_or(0.0));
         pl.yaw -= rx * P::STICK_LOOK_SPEED * dt;
-        pl.pitch += ry * P::STICK_LOOK_SPEED * 0.7 * dt;
+        pl.pitch += ry * P::STICK_LOOK_SPEED * 0.7 * dt * invert;
     }
     pl.pitch = pl.pitch.clamp(-P::MAX_PITCH, P::MAX_PITCH);
     tf.rotation = Quat::from_euler(EulerRot::YXZ, pl.yaw, pl.pitch, 0.0);
@@ -99,7 +116,8 @@ pub fn player_update(
     let mut f = key(KeyCode::KeyW, KeyCode::ArrowUp) - key(KeyCode::KeyS, KeyCode::ArrowDown);
     let mut r = key(KeyCode::KeyD, KeyCode::ArrowRight) - key(KeyCode::KeyA, KeyCode::ArrowLeft);
     let mut sprint = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-    let mut jump = keys.just_pressed(KeyCode::Space);
+    let pace = crate::pace::pace();
+    let mut jump = keys.just_pressed(KeyCode::Space) || (pace.auto_hop && keys.pressed(KeyCode::Space));
     if let Some(g) = pad {
         let lx = stick(g.get(GamepadAxis::LeftStickX).unwrap_or(0.0));
         let ly = stick(g.get(GamepadAxis::LeftStickY).unwrap_or(0.0));
@@ -108,17 +126,25 @@ pub fn player_update(
             r = lx;
         }
         sprint |= g.pressed(GamepadButton::LeftThumb) || g.pressed(GamepadButton::LeftTrigger);
-        jump |= g.just_pressed(GamepadButton::South);
+        jump |= g.just_pressed(GamepadButton::South) || (pace.auto_hop && g.pressed(GamepadButton::South));
     }
     let mut wish = forward * f + right * r;
     if wish.length_squared() > 1.0 {
         wish = wish.normalize();
     }
     let sprinting = sprint && f > 0.0;
-    wish *= if sprinting { P::SPRINT_SPEED } else { P::WALK_SPEED };
+    wish *= if sprinting { pace.sprint_speed } else { pace.walk_speed } * pl.hop_boost;
+
+    // Embalo do pulo encadeado: some se ficar parado no chão.
+    if pl.on_ground {
+        pl.ground_time += dt;
+        if pl.ground_time > 0.2 {
+            pl.hop_boost = (pl.hop_boost - dt * 2.5).max(1.0);
+        }
+    }
 
     let has_wish = wish.length_squared() > 0.0;
-    let accel = if pl.on_ground { P::ACCELERATION } else { P::AIR_ACCELERATION };
+    let accel = if pl.on_ground { pace.acceleration } else { pace.air_acceleration };
     if pl.on_ground || has_wish {
         let max_dv = accel * dt;
         let dvx = wish.x - pl.velocity.x;
@@ -130,13 +156,23 @@ pub fn player_update(
     }
 
     // --- pulo e gravidade
+    pl.jumped = false;
     if pl.on_ground && jump {
-        pl.velocity.y = P::JUMP_SPEED;
+        // Pulo logo ao pousar, já em movimento: ganha embalo (até hop_max).
+        if pace.hop_gain > 0.0 && pl.ground_time < 0.12 && has_wish {
+            pl.hop_boost = (pl.hop_boost + pace.hop_gain).min(pace.hop_max);
+        }
+        pl.velocity.y = pace.jump_speed;
         pl.on_ground = false;
+        pl.ground_time = 0.0;
+        pl.jumped = true;
+        crate::audio::play(crate::audio::Sfx::Jump);
     }
-    pl.velocity.y -= P::GRAVITY * dt;
+    pl.velocity.y -= pace.gravity * dt;
 
     // --- integra e resolve colisões, um eixo por vez
+    let was_ground = pl.on_ground;
+    let fall_speed = pl.velocity.y;
     let mut pos = tf.translation;
     pos.x += pl.velocity.x * dt;
     resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
@@ -145,6 +181,22 @@ pub fn player_update(
     pos.y += pl.velocity.y * dt;
     resolve_vertical(&mut pos, &mut pl, &level.colliders);
     tf.translation = pos;
+
+    // Pouso de uma queda de verdade e passos a cada 2,3 m no chão.
+    use crate::audio::{Sfx, play_with};
+    if !was_ground && pl.on_ground && fall_speed < -5.0 {
+        play_with(Sfx::Land, None, (-fall_speed / 12.0).min(1.2), 1.0);
+    }
+    let h_speed = pl.velocity.x.hypot(pl.velocity.z);
+    if pl.on_ground && h_speed > 1.5 {
+        pl.step_distance += h_speed * dt;
+        if pl.step_distance >= 2.3 {
+            pl.step_distance -= 2.3;
+            play_with(Sfx::Step, None, if sprinting { 1.2 } else { 0.9 }, 1.0);
+        }
+    } else if pl.on_ground {
+        pl.step_distance = 2.3 * 0.6;
+    }
 }
 
 fn resolve_horizontal(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb], bound: f32) {
@@ -244,6 +296,9 @@ fn resolve_vertical(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb]) {
         pl.velocity.y = 0.0;
         pl.on_ground = true;
     } else {
+        if !pl.on_ground {
+            pl.ground_time = 0.0;
+        }
         pl.on_ground = false;
     }
 }

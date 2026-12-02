@@ -6,6 +6,71 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- 3 perfis, cada um com as fases vencidas e um jogo em andamento. Tela de perfis para trocar ou apagar (com confirmação).
+- O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido: vida, posição, arma, munição, estatísticas, onda e objetivo (colmeias, válvulas, núcleos e a vida do Coração).
+- Continuar no menu principal, com a fase, a onda e a dificuldade do jogo salvo.
+- Salvar e sair na pausa. Na derrota, Voltar ao ponto salvo.
+- Tela de ajustes (no menu e na pausa): idioma, volume geral, efeitos e música, sensibilidade do mouse, inverter eixo Y, campo de visão, tamanho dos pixels, tamanho da mira, medidor de FPS (F3) e tela cheia. Setas, direcional ou clique mudam o valor; tudo vale na hora e fica salvo.
+
+## [0.6.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- As outras 4 fases da versão web, com o mesmo mapa e a mesma semente: Estufa, Fundição, Arquivo e Núcleo.
+- Estufa: destrua as 3 colmeias, que soltam bandos de vespas enquanto estão de pé.
+- Fundição: abra as 3 válvulas segurando E (ou X no controle) perto delas. Levar dano zera o progresso. Canais de lava machucam.
+- Arquivo: labirinto escuro de racks, só com a lanterna. Pegue os 3 núcleos e volte à saída. Minimapa no canto mostra o que você já visitou.
+- Núcleo: luta contra o Coração. A cada terço da vida dele o anel externo do chão pisca e cai no vazio.
+- Novos inimigos: Colmeia e Coração (chefe, com casca que abre e fecha, anéis de tiros e rajadas).
+- Cada fase com sua paleta, neblina, luzes e música.
+- Caminhos escondidos das fases (sala secreta na Fundição, paredes falsas no Arquivo, viga no Núcleo) com estações de vida.
+- Objetivo da fase e progresso no HUD e na tela de resultado.
+
+## [0.5.0] - 2026-12-01
+
+Inclui também tudo o que estava previsto para a 0.4.0 (logo, splash, menus, abertura e pausa).
+
+### Adicionado
+
+#### Versão nativa
+
+- Som: os 27 efeitos da versão web, gerados na hora por um sintetizador no estilo dos chips de 8 bits (armas, recarga, troca de arma, acertos, abates, inimigos, explosões, passos, pulo, pouso, dano, cura, ondas, contagem, vitória, derrota e menus).
+- Sons no mundo caem com a distância e vêm do lado certo.
+- Música de cada fase, composta a partir de uma semente fixa como na web: calma no menu e entre ondas, bateria nas ondas e melodia na última onda. Abaixa na pausa.
+- Logo da Sassamaru Tiny Games ao abrir o jogo, seguido da splash do Night Shift (Plantão), com os mesmos desenhos da versão web.
+- Menu principal: Nova partida, Controles e Sair do jogo, com a câmera girando devagar pela arena ao fundo.
+- Nova partida em 4 passos, como na web: fase, dificuldade, ritmo e resumo antes de jogar. Fases ainda não liberadas aparecem bloqueadas.
+- Dificuldades Fácil, Normal, Difícil e Pesadelo (liberado ao vencer todas as fases no Difícil), que mudam vida e quantidade de inimigos, dano recebido, cura entre ondas e tempo de pausa.
+- Ritmos Padrão e Rápido. No Rápido tudo fica mais veloz e segurar Espaço encadeia pulos ganhando embalo.
+- CG de abertura antes da Vigília, com as 6 cenas e as legendas da web. Segure qualquer botão por 5 segundos para pular.
+- Pausa com Esc (ou Start no controle, ou ao sair da janela): Retomar, Reiniciar fase, Controles e Voltar ao menu.
+- Tela de resultado com Jogar novamente e Voltar ao menu.
+- Tela de controles.
+- Menus funcionam com mouse, teclado (setas, WASD, Enter, Esc) e controle (direcional, analógico, A e B).
+- A vitória fica registrada por fase e dificuldade (base dos perfis da versão 0.7).
+
+## [0.3.0] - 2026-12-01
+
+### Adicionado
+
+#### Versão nativa
+
+- Os 7 inimigos da Vigília, com os mesmos modelos, animações e comportamento da versão web: drone, rastejador, vespa (em bando), sentinela, guardião, espectro e prisma.
+- Tiros inimigos, explosão do rastejador (que também fere outros inimigos), escudo do guardião e prisma que devolve o tiro quando está fechado.
+- Pontos fracos e partes blindadas, barra de vida sobre o inimigo e faíscas de acordo com o tipo de acerto.
+- As 5 ondas da Vigília, com pausa de 8 segundos entre elas, cura de 25 e reposição de munição.
+- Estações de vida: curam 40 e voltam depois de 30 segundos.
+- HUD da partida: onda atual, inimigos restantes, avisos de onda, contagem para a próxima onda e marca de acerto.
+- Tela de resultado com fase, dificuldade, ondas, abates, precisão, dano recebido e tempo, e o botão "Jogar novamente" (também com Enter ou com o botão A do controle).
+
 ## [0.2.0] - 2026-12-01
 
 ### Adicionado
