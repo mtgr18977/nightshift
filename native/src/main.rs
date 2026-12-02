@@ -129,7 +129,7 @@ fn setup(
     let (level, light) = levels::build(first, &mut commands, &mut meshes, &mut mats, &mut images, root);
     materials::relight(&mut mats, &light);
     let d = levels::def(first);
-    commands.insert_resource(pixel::Look { palette: d.palette, fog: d.fog.0, pixel_height: settings::get().pixel_height() });
+    commands.insert_resource(pixel::Look { palette: d.palette, fog: d.fog.0, pixel_height: settings::get().pixel_height(), full_hd: settings::get().full_hd });
     commands.insert_resource(materials::Flashlight::new(d.flashlight));
     commands.insert_resource(levels::LoadedLevel(Some(first)));
     let player = commands

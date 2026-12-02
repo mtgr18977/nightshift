@@ -73,11 +73,13 @@ pub struct Look {
     pub palette: [u32; 16],
     pub fog: u32,
     pub pixel_height: f32,
+    /// Full HD: não reduz à paleta, só puxa as cores para ela.
+    pub full_hd: bool,
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Self { palette: palette::LIST, fog: role::FOG, pixel_height: R::PIXEL_HEIGHT }
+        Self { palette: palette::LIST, fog: role::FOG, pixel_height: R::PIXEL_HEIGHT, full_hd: false }
     }
 }
 
@@ -100,7 +102,7 @@ fn params(scale: u32, size: UVec2, look: &Look) -> FinalParams {
         low: Vec4::new(size.x as f32, size.y as f32, scale as f32, C::FAR),
         look: Vec4::new(R::DITHER, if R::OUTLINE { 1.0 } else { 0.0 }, R::EXPOSURE, R::SATURATION),
         // A mira agora é da HUD (como na web); a do shader fica desligada.
-        extra: Vec4::new(if R::CREASE_OUTLINE { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0),
+        extra: Vec4::new(if R::CREASE_OUTLINE { 1.0 } else { 0.0 }, 0.0, if look.full_hd { 1.0 } else { 0.0 }, 0.0),
         palette: pal,
         crosshair: Vec4::new(cross[0], cross[1], cross[2], 1.0),
     }

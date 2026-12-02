@@ -6,6 +6,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.8.0] - 2026-12-02
+
+### Adicionado
+
+- Ajuste "Resolução" na tela de ajustes (web e versão nativa), com duas opções:
+  - **Retrô** (padrão): a imagem de sempre, em pixel art de cerca de 200 linhas.
+  - **Full HD**: a cena é desenhada em 1080 linhas, as texturas são geradas 4 vezes maiores, com relevo fino nas juntas e grão, e filtradas sem serrilhado. As cores não são mais reduzidas às 16 da fase, só puxadas para elas, e a neblina fica contínua.
+- A troca vale na hora, sem reiniciar. Com Full HD, a opção "Pixels" some (só vale no Retrô).
+
 ## [0.7.0] - 2026-12-01
 
 ### Adicionado

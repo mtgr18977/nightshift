@@ -9,7 +9,7 @@ struct FinalParams {
     low: vec4<f32>,
     // x: dither, y: contorno, z: exposição, w: saturação
     look: vec4<f32>,
-    // x: quinas, y: mira, zw: livre
+    // x: quinas, y: mira, z: Full HD (não reduz à paleta), w: livre
     extra: vec4<f32>,
     palette: array<vec4<f32>, 16>,
     // rgb: cor da mira (sRGB)
@@ -107,6 +107,8 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         let dist = dot(d, d) + dl * dl * 1.5;
         if (dist < best_d) { best_d = dist; best = c; }
     }
+    // Full HD: só puxa a cor para a paleta (a fase mantém o tom, a textura os detalhes).
+    if (p.extra.z > 0.5) { best = mix(col, best, 0.45); }
     if (edge) { best = p.palette[0].rgb; }
 
     // Mira: cruz de 1 pixel de arte com um vão no meio.

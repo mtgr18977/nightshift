@@ -5,8 +5,131 @@ import { CONFIG } from '../config';
 
 /**
  * Texturas geradas em canvas, em tempo de execução. Nenhuma imagem externa.
- * Estilo pixel art: canvas pequeno, cores da paleta, filtro Nearest.
+ *
+ * Retrô: canvas pequeno, cores da paleta, filtro Nearest.
+ * Full HD: o mesmo desenho num canvas `HD_DETAIL` vezes maior, com relevo de
+ * 1 pixel nas bordas, grão fino e filtro suave (ver `setTextureDetail`).
  */
+
+/** Quantas vezes o canvas cresce no Full HD. */
+const HD_DETAIL = 4;
+let hd = false;
+
+type Kind = 'tile' | 'bevel' | 'tileNoMip';
+interface Live {
+  tex: THREE.CanvasTexture;
+  size: number;
+  kind: Kind;
+  draw: (ctx: CanvasRenderingContext2D) => void;
+}
+/** Texturas vivas, para redesenhar quando a resolução muda. */
+const live = new Set<Live>();
+let anisotropy = 1;
+/** Durante o redesenho o dispose só libera a cópia da placa; a textura continua viva. */
+let repainting = false;
+
+/** Anisotropia máxima da placa (o Game informa ao criar o renderer). */
+export function setMaxAnisotropy(n: number): void {
+  anisotropy = Math.max(1, Math.min(8, n));
+}
+
+/** Liga ou desliga o Full HD e redesenha todas as texturas que existem. */
+export function setTextureDetail(fullHd: boolean): void {
+  if (fullHd === hd) return;
+  hd = fullHd;
+  repainting = true;
+  try {
+    for (const l of live) paint(l);
+  } finally {
+    repainting = false;
+  }
+}
+
+/**
+ * Cria uma textura procedural de `size`×`size` pixels de arte. `draw` desenha
+ * em coordenadas de arte (fillRect com inteiros); no Full HD o contexto vem
+ * escalado e o resultado ganha acabamento.
+ */
+export function proceduralTexture(size: number, kind: Kind, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  if (kind !== 'bevel') tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  const l: Live = { tex, size, kind, draw };
+  live.add(l);
+  tex.addEventListener('dispose', () => {
+    if (!repainting) live.delete(l);
+  });
+  paint(l);
+  return tex;
+}
+
+function paint(l: Live): void {
+  const k = hd ? HD_DETAIL : 1;
+  const canvas = l.tex.image as HTMLCanvasElement;
+  canvas.width = canvas.height = l.size * k;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D indisponível');
+  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  l.draw(ctx);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (hd) finishHd(ctx, l.size * k, l.kind !== 'bevel', l.kind === 'bevel' ? 0.025 : 0.07);
+
+  const t = l.tex;
+  if (hd) {
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = anisotropy;
+  } else {
+    t.magFilter = THREE.NearestFilter;
+    const mip = l.kind === 'tile' && CONFIG.render.textureMipmaps;
+    t.minFilter = mip ? THREE.NearestMipmapNearestFilter : THREE.NearestFilter;
+    t.generateMipmaps = mip;
+    t.anisotropy = 1;
+  }
+  // Tamanho novo: o WebGL precisa de uma textura nova na placa.
+  if (repainting) t.dispose();
+  t.needsUpdate = true;
+}
+
+/**
+ * Acabamento do Full HD, pixel a pixel no canvas grande:
+ * - relevo: onde a cor muda, 1 pixel mais claro do lado da luz (cima/esquerda)
+ *   e 1 mais escuro do outro, como um bisel fino nas juntas e rebites;
+ * - grão: variação pequena e fixa de brilho, para a chapa não ficar lisa.
+ */
+function finishHd(ctx: CanvasRenderingContext2D, n: number, wrap: boolean, grain: number): void {
+  const img = ctx.getImageData(0, 0, n, n);
+  const src = new Uint8ClampedArray(img.data);
+  const d = img.data;
+  const lum = (x: number, y: number) => {
+    if (wrap) {
+      x = (x + n) % n;
+      y = (y + n) % n;
+    } else {
+      x = Math.min(n - 1, Math.max(0, x));
+      y = Math.min(n - 1, Math.max(0, y));
+    }
+    const i = (y * n + x) * 4;
+    return src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114;
+  };
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      // > 0: borda virada para a luz (cima/esquerda escura); < 0: virada para a sombra.
+      const relief = Math.max(-80, Math.min(80, lum(x + 1, y + 1) - lum(x - 1, y - 1)));
+      const k = 1 + relief / 200 + (rnd() - 0.5) * grain;
+      const i = (y * n + x) * 4;
+      d[i] = src[i] * k;
+      d[i + 1] = src[i + 1] * k;
+      d[i + 2] = src[i + 2] * k;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
 
 function hex(c: number): string {
   return '#' + c.toString(16).padStart(6, '0');
@@ -34,32 +157,25 @@ export function hueShift(base: THREE.Color, k: number): THREE.Color {
  * pixel art sem precisar de mais polígonos.
  */
 export function makeBevelTexture(base: number, seed = 1, size = 10): THREE.CanvasTexture {
-  const rng = createRng(seed);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D indisponível');
   const c = new THREE.Color(base);
-  const fill = (k: number, x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = '#' + hueShift(c, k).getHexString();
-    ctx.fillRect(x, y, w, h);
-  };
-  fill(1, 0, 0, size, size);
-  fill(1.7, 0, 0, size, 1);
-  fill(1.4, 0, 0, 1, size);
-  fill(0.45, 0, size - 1, size, 1);
-  fill(0.6, size - 1, 0, 1, size);
-  for (let i = 0; i < 2; i++) {
-    const x = 2 + Math.floor(rng() * (size - 5));
-    const y = 2 + Math.floor(rng() * (size - 4));
-    fill(0.78, x, y, 2, 1);
-    fill(1.2, x, y + 1, 2, 1);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = tex.minFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  return tex;
+  return proceduralTexture(size, 'bevel', (ctx) => {
+    const rng = createRng(seed);
+    const fill = (k: number, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = '#' + hueShift(c, k).getHexString();
+      ctx.fillRect(x, y, w, h);
+    };
+    fill(1, 0, 0, size, size);
+    fill(1.7, 0, 0, size, 1);
+    fill(1.4, 0, 0, 1, size);
+    fill(0.45, 0, size - 1, size, 1);
+    fill(0.6, size - 1, 0, 1, size);
+    for (let i = 0; i < 2; i++) {
+      const x = 2 + Math.floor(rng() * (size - 5));
+      const y = 2 + Math.floor(rng() * (size - 4));
+      fill(0.78, x, y, 2, 1);
+      fill(1.2, x, y + 1, 2, 1);
+    }
+  });
 }
 
 export interface PanelTextureOptions {
@@ -88,12 +204,11 @@ export interface PanelTextureOptions {
  * para cada texel virar um quadradinho nítido.
  */
 export function makePanelTexture(opts: PanelTextureOptions, size = 32): THREE.CanvasTexture {
+  return proceduralTexture(size, 'tile', (ctx) => drawPanel(ctx, opts, size));
+}
+
+function drawPanel(ctx: CanvasRenderingContext2D, opts: PanelTextureOptions, size: number): void {
   const rng = createRng(opts.seed);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D indisponível');
-  ctx.imageSmoothingEnabled = false;
 
   const base = new THREE.Color(opts.base);
   const shade = (k: number) => '#' + hueShift(base, k).getHexString();
@@ -111,7 +226,7 @@ export function makePanelTexture(opts: PanelTextureOptions, size = 32): THREE.Ca
   if (pattern !== 'panel') {
     drawPattern(pattern, ctx, size, opts, rng, shade);
     if (opts.hazardStripe) drawHazard(ctx, size);
-    return finishTexture(canvas);
+    return;
   }
 
   // Leve variação de tom por painel (em degraus, não em degradê).
@@ -161,8 +276,6 @@ export function makePanelTexture(opts: PanelTextureOptions, size = 32): THREE.Ca
   }
 
   if (opts.hazardStripe) drawHazard(ctx, size);
-
-  return finishTexture(canvas);
 }
 
 /** Faixa de aviso: diagonais de 2 px em coral e noite, na borda de baixo. */
@@ -249,15 +362,4 @@ function drawPattern(
     }
     grime(0.65, Math.floor(size * size * 0.02 * opts.grime));
   }
-}
-
-function finishTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.NearestFilter;
-  const mip = CONFIG.render.textureMipmaps;
-  tex.minFilter = mip ? THREE.NearestMipmapNearestFilter : THREE.NearestFilter;
-  tex.generateMipmaps = mip;
-  return tex;
 }

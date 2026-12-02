@@ -206,6 +206,8 @@ export const EN: Strings = {
     image: 'DISPLAY',
     fov: 'Field of view',
     fovHint: "Added to the pace's field of view (Standard 75°, Fast 90°).",
+    resolution: 'Resolution',
+    resolutionOptions: { retro: 'Retro', fullhd: 'Full HD' },
     pixels: 'Pixels',
     pixelOptions: { 150: 'Chunky', 200: 'Standard', 270: 'Fine' },
     crosshair: 'Crosshair',

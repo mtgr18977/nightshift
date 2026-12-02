@@ -16,7 +16,7 @@ use crate::mapkit::{Kit, M};
 use crate::materials::{self, Kind, SceneLighting, WorldMaterial};
 use crate::meshes;
 use crate::palette as pal;
-use crate::textures::{PanelOptions, Pattern, rack_texture};
+use crate::textures::{PanelOptions, Pattern, Recipe, add};
 
 const COLS: usize = 9;
 const ROWS: usize = 9;
@@ -160,7 +160,7 @@ fn build_walls(k: &mut Kit, x: &mut MapExtras, walls: &[[bool; 4]]) {
     let leds = [AR::TURQUESA, AR::MENTA, AR::ROSA, AR::LAVANDA];
     let racks: Vec<(Handle<Image>, M)> = (0..3)
         .map(|i| {
-            let img = k.images.add(rack_texture(97 + i * 13, AR::GRAFITE, leds));
+            let img = add(k.images, Recipe::Rack(97 + i * 13, AR::GRAFITE, leds));
             let m = k.textured(img.clone(), 1.0, 1.0);
             (img, m)
         })

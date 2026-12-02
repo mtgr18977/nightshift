@@ -2,6 +2,7 @@ import {
   CROSSHAIR_OPTIONS,
   LIMITS,
   PIXEL_OPTIONS,
+  RESOLUTION_OPTIONS,
   SETTINGS,
   onSettingsChange,
   resetSettings,
@@ -62,7 +63,11 @@ export class SettingsScreen {
       this.slider(() => L().fov, LIMITS.fovOffset, (s) => s.fovOffset, (v) => ({ fovOffset: v }), (v) => (v > 0 ? `+${v}` : String(v))),
     );
     panel.appendChild(this.hint(() => L().fovHint));
-    panel.appendChild(this.choices(() => L().pixels, PIXEL_OPTIONS.map((v) => ({ value: v, label: () => L().pixelOptions[v] })), (s) => s.pixelHeight, (v) => ({ pixelHeight: v })));
+    panel.appendChild(this.choices(() => L().resolution, RESOLUTION_OPTIONS.map((v) => ({ value: v, label: () => L().resolutionOptions[v] })), (s) => s.resolution, (v) => ({ resolution: v })));
+    const pixelsRow = this.choices(() => L().pixels, PIXEL_OPTIONS.map((v) => ({ value: v, label: () => L().pixelOptions[v] })), (s) => s.pixelHeight, (v) => ({ pixelHeight: v }));
+    // O tamanho dos pixels só vale no Retrô.
+    this.refreshers.push((s) => (pixelsRow.style.display = s.resolution === 'fullhd' ? 'none' : ''));
+    panel.appendChild(pixelsRow);
     panel.appendChild(this.choices(() => L().crosshair, CROSSHAIR_OPTIONS.map((v) => ({ value: v, label: () => L().crosshairOptions[v] })), (s) => s.crosshair, (v) => ({ crosshair: v })));
     panel.appendChild(this.toggle(() => L().fps, (s) => s.showFps, (v) => ({ showFps: v })));
     panel.appendChild(this.hint(() => L().fpsHint));

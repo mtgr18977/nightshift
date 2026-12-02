@@ -71,7 +71,7 @@ fn rings(k: &mut Kit, x: &mut MapExtras) {
     let colors = [H::VINHO, pal::AMEIXA, H::VINHO];
     let mut inner = 0.0;
     for (i, outer) in R.into_iter().enumerate() {
-        let img = k.images.add(crate::textures::panel_texture(PanelOptions::new(colors[i], pal::NOITE, 4, 0.6, 52 + i as u32)));
+        let img = crate::textures::add(k.images, crate::textures::Recipe::Panel(PanelOptions::new(colors[i], pal::NOITE, 4, 0.6, 52 + i as u32)));
         let m = k.textured(img, 8.0, 8.0);
         let mesh = if inner == 0.0 { meshes::circle(outer, 32) } else { meshes::ring(inner, outer, 32) };
         let mesh = repeat_uv(mesh, 8.0);

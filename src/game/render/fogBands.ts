@@ -7,9 +7,30 @@ import { CONFIG } from '../config';
  * em xadrez (2×2), presa à grade de pixels de arte. Chamar antes de compilar
  * qualquer material.
  */
-export function installFogBands(): void {
+const SMOOTH_FOG = THREE.ShaderChunk.fog_fragment;
+let mode = 'b';
+let keyed = false;
+
+/**
+ * `banded = false` volta à neblina contínua do three (Full HD).
+ * O modo entra na chave de cache dos programas, então os materiais pegam o
+ * shader novo quando recompilam (o Game troca o objeto `scene.fog`, o que
+ * força a recompilação de todos os materiais com neblina).
+ */
+export function installFogBands(banded = true): void {
+  mode = banded ? 'b' : 's';
+  if (!keyed) {
+    keyed = true;
+    const base = THREE.Material.prototype.customProgramCacheKey;
+    THREE.Material.prototype.customProgramCacheKey = function (this: THREE.Material) {
+      return base.call(this) + '|fog-' + mode;
+    };
+  }
   const steps = CONFIG.render.fogSteps;
-  if (steps <= 0) return;
+  if (steps <= 0 || !banded) {
+    THREE.ShaderChunk.fog_fragment = SMOOTH_FOG;
+    return;
+  }
   THREE.ShaderChunk.fog_fragment = /* glsl */ `
 #ifdef USE_FOG
   #ifdef FOG_EXP2

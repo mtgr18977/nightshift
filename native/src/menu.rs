@@ -71,6 +71,7 @@ enum Key {
     Sensitivity,
     InvertY,
     Fov,
+    Resolution,
     Pixels,
     Crosshair,
     Fps,
@@ -157,8 +158,20 @@ fn usable_checkpoint(progress: &Progress) -> Option<&Checkpoint> {
     progress.checkpoint().filter(|c| LEVEL_IDS.iter().position(|x| *x == c.level).is_some_and(|i| level_open(progress, i)))
 }
 
-const KEYS: [Key; 11] =
-    [Key::Lang, Key::Master, Key::Sfx, Key::Music, Key::Sensitivity, Key::InvertY, Key::Fov, Key::Pixels, Key::Crosshair, Key::Fps, Key::Fullscreen];
+const KEYS: [Key; 12] = [
+    Key::Lang,
+    Key::Master,
+    Key::Sfx,
+    Key::Music,
+    Key::Sensitivity,
+    Key::InvertY,
+    Key::Fov,
+    Key::Resolution,
+    Key::Pixels,
+    Key::Crosshair,
+    Key::Fps,
+    Key::Fullscreen,
+];
 
 fn key_label(k: Key) -> &'static str {
     let s = t();
@@ -170,6 +183,7 @@ fn key_label(k: Key) -> &'static str {
         Key::Sensitivity => s.sensitivity,
         Key::InvertY => s.invert_y,
         Key::Fov => s.fov,
+        Key::Resolution => s.resolution,
         Key::Pixels => s.pixels,
         Key::Crosshair => s.crosshair,
         Key::Fps => s.fps,
@@ -196,6 +210,7 @@ fn key_value(st: &Settings, k: Key) -> String {
             let v = st.fov_offset.round() as i32;
             if v == 0 { format!("{}°", base.round() as i32) } else { format!("{}° ({v:+})", (base + st.fov_offset).round() as i32) }
         }
+        Key::Resolution => s.resolution_options[st.full_hd as usize].to_string(),
         Key::Pixels => s.pixel_options[st.pixels.min(2)].to_string(),
         Key::Crosshair => s.crosshair_options[st.crosshair.min(2)].to_string(),
         Key::Fps => yes(st.show_fps),
@@ -223,6 +238,7 @@ fn adjust(st: &mut Settings, k: Key, dir: i32, wrap: bool) {
         Key::Sensitivity => slide(&mut st.sensitivity, settings::SENSITIVITY),
         Key::InvertY => st.invert_y = !st.invert_y,
         Key::Fov => slide(&mut st.fov_offset, settings::FOV_OFFSET),
+        Key::Resolution => st.full_hd = !st.full_hd,
         Key::Pixels => pick(&mut st.pixels, 3),
         Key::Crosshair => pick(&mut st.crosshair, 3),
         Key::Fps => st.show_fps = !st.show_fps,
@@ -485,6 +501,10 @@ fn build(
             let st = settings::get();
             let list = b.column(4.0);
             for k in KEYS {
+                // O tamanho dos pixels só vale no Retrô.
+                if k == Key::Pixels && st.full_hd {
+                    continue;
+                }
                 let head = match k {
                     Key::Master => Some(s.sound),
                     Key::Sensitivity => Some(s.mouse),

@@ -10,7 +10,7 @@ use crate::meshes::{self, FaceUv, UV_ONE};
 use crate::palette::{self, role as C};
 use crate::rng::Rng;
 use crate::station::HealthStation;
-use crate::textures::{PanelOptions, Pattern, panel_texture};
+use crate::textures::{PanelOptions, Pattern, Recipe, add};
 use crate::levels::MapExtras;
 
 /// Caixa de colisão alinhada aos eixos.
@@ -67,7 +67,7 @@ impl Builder<'_, '_, '_> {
         self.mats.add(materials::make(&self.light, kind, color, None, None))
     }
     fn tex_mat(&mut self, opts: PanelOptions) -> Handle<WorldMaterial> {
-        let img = self.images.add(panel_texture(opts));
+        let img = add(self.images, Recipe::Panel(opts));
         self.mats.add(materials::make(&self.light, Kind::Toon, 0xffffff, None, Some(img)))
     }
 
@@ -118,7 +118,7 @@ impl Builder<'_, '_, '_> {
 
     fn floor(&mut self) {
         let size = A::SIZE;
-        let img = self.images.add(panel_texture(PanelOptions::new(palette::BERINJELA, palette::NOITE, 4, 0.7, 11).rivets()));
+        let img = add(self.images, Recipe::Panel(PanelOptions::new(palette::BERINJELA, palette::NOITE, 4, 0.7, 11).rivets()));
         let mat = self.mats.add(materials::make(&self.light, Kind::Toon, 0xffffff, None, Some(img)));
         let mesh = self.meshes.add(meshes::floor_plane(size, size, Vec2::splat(size / 4.0)));
         self.commands.spawn((ChildOf(self.root), Mesh3d(mesh), MeshMaterial3d(mat), Transform::default()));
@@ -262,7 +262,7 @@ impl Builder<'_, '_, '_> {
         let len = 2.0 * (HATCH_X + 1.5);
         let ceil = 2.7;
 
-        let floor_img = self.images.add(panel_texture(
+        let floor_img = add(self.images, Recipe::Panel(
             PanelOptions::new(palette::AMEIXA, palette::NOITE, 2, 0.8, 61).pattern(Pattern::Grate),
         ));
         let floor_mat = self.mats.add(materials::make(&self.light, Kind::Toon, 0xffffff, None, Some(floor_img)));

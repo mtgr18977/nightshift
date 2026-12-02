@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../render/palette';
 import { MapBase } from './MapBase';
+import { proceduralTexture } from './textures';
 import type { MazeInfo } from './LevelMap';
 
 /** Cores do Arquivo: violetas e cinzas frios, LEDs turquesa/menta/rosa. */
@@ -185,28 +186,22 @@ export class Archive extends MapBase {
   private ledTexture(seed: number): THREE.Texture {
     // Frente de rack: fundo grafite, linhas de baias e LEDs de 1 px.
     const size = 32;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const ctx = canvas.getContext('2d')!;
-    const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
-    ctx.fillStyle = hex(ARCHIVE.grafite);
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = hex(PALETTE.noite);
-    for (let y = 0; y < size; y += 4) ctx.fillRect(0, y, size, 1);
-    ctx.fillRect(0, 0, 1, size);
-    ctx.fillRect(16, 0, 1, size);
-    let s = seed;
-    const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-    const leds = [ARCHIVE.turquesa, ARCHIVE.menta, ARCHIVE.rosa, ARCHIVE.lavanda];
-    for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = hex(leds[Math.floor(rnd() * leds.length)]);
-      ctx.fillRect(2 + Math.floor(rnd() * 28), 2 + Math.floor(rnd() * 7) * 4, 1, 1);
-    }
-    const t = new THREE.CanvasTexture(canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.magFilter = t.minFilter = THREE.NearestFilter;
-    t.generateMipmaps = false;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    const t = proceduralTexture(size, 'tileNoMip', (ctx) => {
+      const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+      ctx.fillStyle = hex(ARCHIVE.grafite);
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = hex(PALETTE.noite);
+      for (let y = 0; y < size; y += 4) ctx.fillRect(0, y, size, 1);
+      ctx.fillRect(0, 0, 1, size);
+      ctx.fillRect(16, 0, 1, size);
+      let s = seed;
+      const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+      const leds = [ARCHIVE.turquesa, ARCHIVE.menta, ARCHIVE.rosa, ARCHIVE.lavanda];
+      for (let i = 0; i < 40; i++) {
+        ctx.fillStyle = hex(leds[Math.floor(rnd() * leds.length)]);
+        ctx.fillRect(2 + Math.floor(rnd() * 28), 2 + Math.floor(rnd() * 7) * 4, 1, 1);
+      }
+    });
     this.trackTexture(t);
     return t;
   }
