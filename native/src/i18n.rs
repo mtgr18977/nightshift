@@ -37,7 +37,7 @@ pub struct Strings {
     pub left: &'static str,
 
     /// Fases: (nome, descrição), na ordem vigilia, estufa, fundicao, arquivo, nucleo.
-    pub levels: [(&'static str, &'static str); 5],
+    pub levels: [(&'static str, &'static str); 6],
     /// Capítulos, na ordem turno, verde, ferro, memoria, coracao.
     pub chapters: [&'static str; 5],
     pub difficulties: [(&'static str, &'static str); 4],
@@ -156,7 +156,7 @@ pub struct Strings {
 }
 
 /// Ids das fases e capítulos na ordem de `Strings::levels` e `Strings::chapters`.
-const LEVEL_TEXT_IDS: [&str; 5] = ["vigilia", "estufa", "fundicao", "arquivo", "nucleo"];
+const LEVEL_TEXT_IDS: [&str; 6] = ["vigilia", "refeitorio", "estufa", "fundicao", "arquivo", "nucleo"];
 const CHAPTER_TEXT_IDS: [&str; 5] = ["turno", "verde", "ferro", "memoria", "coracao"];
 
 /// Nome e descrição da arena `id` no idioma atual.
@@ -213,6 +213,7 @@ const PT: Strings = Strings {
 
     levels: [
         ("Vigília", "Sobreviva a 5 ondas de máquinas corrompidas na arena da estação."),
+        ("Refeitório", "Sobreviva a 3 ondas entre as mesas e o balcão do refeitório."),
         ("Estufa", "Pragas tomaram o jardim. Destrua as 3 colmeias antes que as vespas tomem tudo."),
         ("Fundição", "O forno vai explodir. Abra as 3 válvulas de resfriamento: no chão, numa plataforma e no alto da torre."),
         ("Arquivo", "Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída."),
@@ -387,6 +388,7 @@ const EN: Strings = Strings {
 
     levels: [
         ("Vigil", "Survive 5 waves of corrupted machines in the station arena."),
+        ("Mess Hall", "Survive 3 waves among the tables and counters of the mess hall."),
         ("Greenhouse", "Pests have overrun the garden. Destroy the 3 hives before the wasps take over."),
         ("Foundry", "The furnace is about to blow. Open the 3 cooling valves: one on the floor, one on a platform and one at the top of the tower."),
         ("Archive", "A maze of servers in the dark. Grab the 3 data cores and make it back to the exit."),

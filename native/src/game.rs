@@ -43,13 +43,13 @@ struct SpawnUnit {
 }
 
 /// Fila de grupos de uma onda, intercalando os tipos.
-/// A dificuldade muda só a quantidade de drones, rastejadores e vespas.
+/// A dificuldade muda só a quantidade de drones, rastejadores, faxineiros e vespas.
 fn build_queue(def: &WaveDef, count_mult: f32) -> Vec<SpawnUnit> {
     let lists: Vec<Vec<SpawnUnit>> = def
         .enemies
         .iter()
         .map(|&(kind, n)| {
-            let n = if matches!(kind, Drone | Crawler | Wasp) { ((n as f32 * count_mult).round() as u32).max(1) } else { n };
+            let n = if matches!(kind, Drone | Crawler | Sweeper | Wasp) { ((n as f32 * count_mult).round() as u32).max(1) } else { n };
             (kind, n)
         })
         .filter(|(_, n)| *n > 0)
@@ -1197,7 +1197,7 @@ pub fn test_hooks(
     }
     if showcase {
         m.waves = Waves::default();
-        let kinds = [Drone, Crawler, Wasp, Sentinel, Guardian, Specter, Prism];
+        let kinds = [Drone, Crawler, Sweeper, Wasp, Sentinel, Guardian, Specter, Prism];
         for (i, k) in kinds.into_iter().enumerate() {
             let x = -7.5 + i as f32 * 2.5;
             let n = if k == Wasp { 3 } else { 1 };

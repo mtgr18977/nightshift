@@ -15,7 +15,7 @@ export function buildQueue(def: WaveDef, countMult = 1): SpawnUnit[] {
   const lists: SpawnUnit[][] = [];
   for (const [kind, base] of Object.entries(def.enemies) as [EnemyKind, number][]) {
     // A dificuldade muda a quantidade dos inimigos comuns; Sentinela e Guardião ficam como estão.
-    const scalable = kind === 'drone' || kind === 'crawler' || kind === 'wasp';
+    const scalable = kind === 'drone' || kind === 'crawler' || kind === 'sweeper' || kind === 'wasp';
     const n = scalable && base > 0 ? Math.max(1, Math.round(base * countMult)) : base;
     const list: SpawnUnit[] = [];
     const band = kind === 'wasp' ? WASP_BAND : 1;

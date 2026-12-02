@@ -1,0 +1,12 @@
+{
+  "id": "refeitorio",
+  "map": "refeitorio",
+  "fog": { "color": "#1b1029", "near": 20, "far": 80 },
+  "loopWaves": false,
+  "objective": { "kind": "waves" },
+  "waves": [
+    { "enemies": [["drone", 3], ["crawler", 2], ["sweeper", 2]], "hp": 1.0, "maxAlive": 4, "interval": 1.6 },
+    { "enemies": [["drone", 3], ["crawler", 3], ["sweeper", 3], ["wasp", 5]], "hp": 1.1, "maxAlive": 5, "interval": 1.4 },
+    { "enemies": [["drone", 4], ["crawler", 3], ["sweeper", 3], ["wasp", 5], ["sentinel", 1]], "hp": 1.2, "maxAlive": 6, "interval": 1.2 }
+  ]
+}

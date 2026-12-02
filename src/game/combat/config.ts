@@ -104,6 +104,31 @@ export const CRAWLER = {
 } as const;
 
 /** Vespa: anda em bando de 5, orbita o jogador e mergulha. */
+/** Faxineiro: robô de limpeza baixo que mira, corre em linha reta e deixa poças que deixam o jogador lento. */
+export const SWEEPER = {
+  maxHp: 70,
+  radius: 0.5,
+  /** Altura do centro do corpo (m). */
+  height: 0.3,
+  /** Pausa para mirar antes de cada corrida (s). */
+  aimTime: 0.7,
+  /** Pausa depois de bater em algo (s). */
+  recoverTime: 0.5,
+  runSpeed: 8,
+  accel: 6,
+  /** Distância máxima de uma corrida (m). */
+  runMax: 14,
+  contactDamage: 15,
+  /** Uma poça a cada tantos metros corridos. */
+  puddleEvery: 0.8,
+  puddleRadius: 0.9,
+  /** Duração de cada poça (s). */
+  puddleLife: 7,
+  /** Velocidade do jogador pisando na poça (fração). */
+  puddleSlow: 0.55,
+  separation: 1.3,
+} as const;
+
 export const WASP = {
   maxHp: 25,
   radius: 0.25,

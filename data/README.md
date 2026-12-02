@@ -9,7 +9,8 @@ estes mesmos arquivos. Mudou aqui, muda nos dois.
   - `map`: qual mapa monta (o desenho do mapa continua no código).
   - `fog`: cor e distâncias da neblina (m).
   - `waves`: ondas, na ordem. `enemies` é uma lista de `[tipo, quantidade]`;
-    vespas contam por indivíduo. `hp` multiplica a vida, `maxAlive` é o teto de
+    tipos: `drone`, `crawler`, `sweeper`, `wasp`, `sentinel`, `guardian`,
+    `specter`, `prism`. Vespas contam por indivíduo. `hp` multiplica a vida, `maxAlive` é o teto de
     grupos vivos, `interval` são os segundos entre um spawn e outro.
   - `loopWaves`: as ondas recomeçam da última até o objetivo ser cumprido.
   - `objective.kind`: `waves`, `hives`, `valves`, `cores` ou `boss`.
