@@ -4,6 +4,22 @@ import { toon, type ToonParams } from '../render/materials';
 import { PALETTE } from '../render/palette';
 import { CONFIG } from '../config';
 import { makeBevelTexture } from '../world/textures';
+import { SETTINGS } from '../settings/settings';
+
+/** Cor da caneca: o corpo das armas vira coral e creme (o brilho não muda). */
+const MUG_SKIN: Record<number, number> = {
+  [PALETTE.lilas]: PALETTE.creme,
+  [PALETTE.lavanda]: PALETTE.creme,
+  [PALETTE.pessego]: PALETTE.creme,
+  [PALETTE.ameixa]: PALETTE.coral,
+  [PALETTE.vinho]: PALETTE.coral,
+  [PALETTE.violeta]: PALETTE.coral,
+  [PALETTE.berinjela]: PALETTE.vinho,
+};
+
+function skinColor(hex: number): number {
+  return SETTINGS.weaponSkin === 'caneca' ? (MUG_SKIN[hex] ?? hex) : hex;
+}
 
 /** Estado do gatilho neste quadro. */
 export interface Trigger {
@@ -88,6 +104,8 @@ export abstract class Weapon {
 
   private mats: THREE.Material[] = [];
   private textures: THREE.Texture[] = [];
+  /** Peças pintadas que trocam de cor com a opção "Cor das armas". */
+  private skinned: { m: THREE.MeshToonMaterial; base: number; seed: number; bevel: boolean }[] = [];
   private geos: THREE.BufferGeometry[] = [];
   private lastCamPos = new THREE.Vector3();
   private bob = 0;
@@ -284,15 +302,40 @@ export abstract class Weapon {
   }
 
   protected mat(params: ToonParams): THREE.MeshToonMaterial {
+    const plain = !params.map && !params.emissive && params.color !== undefined;
+    const base = plain ? new THREE.Color(params.color).getHex() : 0;
+    const seed = this.mats.length + 3;
+    const bevel = plain && CONFIG.render.weaponBevel;
+    if (plain) params = { ...params, color: skinColor(base) };
     // Peças sem brilho próprio ganham a textura de bisel (relevo de 1 pixel).
-    if (CONFIG.render.weaponBevel && !params.map && !params.emissive && params.color !== undefined) {
-      const t = makeBevelTexture(new THREE.Color(params.color).getHex(), this.mats.length + 3);
+    if (bevel) {
+      const t = makeBevelTexture(skinColor(base), seed);
       this.textures.push(t);
       params = { ...params, map: t };
     }
     const m = toon(params);
     this.mats.push(m);
+    if (plain) this.skinned.push({ m, base, seed, bevel });
     return m;
+  }
+
+  /** Repinta o corpo da arma com a cor escolhida nos ajustes. */
+  applySkin(): void {
+    for (const p of this.skinned) {
+      const c = skinColor(p.base);
+      p.m.color.setHex(c);
+      if (p.bevel) {
+        const old = p.m.map;
+        const t = makeBevelTexture(c, p.seed);
+        this.textures.push(t);
+        p.m.map = t;
+        if (old) {
+          old.dispose();
+          this.textures = this.textures.filter((x) => x !== old);
+        }
+        p.m.needsUpdate = true;
+      }
+    }
   }
 
   protected basic(params: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {

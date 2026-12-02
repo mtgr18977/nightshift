@@ -6,6 +6,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.15.0] - 2026-12-02
+
+### Adicionado
+
+- Ao entrar numa arena, o nome dela aparece no canto da tela por 3 segundos (por exemplo, "1-2 · Refeitório").
+- Uma caneca escondida em cada arena do capítulo 1. Achar as 5 libera uma cor alternativa para as armas (creme e coral), que se escolhe em Ajustes > Cor das armas.
+- Resumo do capítulo: quem joga as 5 arenas em sequência vê, ao vencer a última, o tempo somado, o recorde, inimigos, precisão e canecas do capítulo inteiro.
+- CG de encerramento do capítulo 1: a descida no elevador de carga até o setor de cultivo, terminando no título do capítulo 2. Segurar um botão por 5 segundos pula a cena, como na abertura.
+
 ## [0.14.0] - 2026-12-02
 
 ### Adicionado

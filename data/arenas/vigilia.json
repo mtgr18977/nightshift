@@ -2,6 +2,7 @@
   "id": "vigilia",
   "map": "vigilia",
   "fog": { "color": "#1b1029", "near": 24, "far": 95 },
+  "mug": [-9, 0, -22.6],
   "loopWaves": false,
   "objective": { "kind": "waves" },
   "waves": [

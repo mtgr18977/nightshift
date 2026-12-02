@@ -66,6 +66,36 @@ struct Data {
     pace: Option<String>,
     checkpoint: Option<Checkpoint>,
     touched_at: Option<u64>,
+    /// Arenas cuja caneca já foi achada.
+    #[serde(default)]
+    mugs: Vec<String>,
+    /// Capítulo jogado arena após arena (para o resumo no fim).
+    #[serde(default)]
+    run: Option<ChapterRun>,
+    /// Melhor tempo de cada capítulo, por dificuldade (s).
+    #[serde(default)]
+    chapter_best: BTreeMap<String, BTreeMap<String, f32>>,
+}
+
+/// Soma de um capítulo jogado em sequência, desde a primeira arena.
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+pub struct ChapterRun {
+    pub chapter: String,
+    pub difficulty: String,
+    /// Próxima arena esperada (0..).
+    pub next: usize,
+    pub time: f32,
+    pub kills: u32,
+    pub shots_fired: u32,
+    pub shots_hit: u32,
+    pub damage_taken: f32,
+}
+
+/// Capítulo completo: a soma, o recorde e se este é um recorde novo.
+pub struct ChapterDone {
+    pub run: ChapterRun,
+    pub best: f32,
+    pub record: bool,
 }
 
 /// Resumo de um perfil para a tela de perfis.
@@ -197,6 +227,59 @@ impl Progress {
         self.data.checkpoint = None;
         self.save();
         !before && self.nightmare_unlocked()
+    }
+
+    pub fn has_mug(&self, id: &str) -> bool {
+        self.data.mugs.iter().any(|m| m == id)
+    }
+    /// Guarda a caneca achada. Devolve quantas das `ids` já foram achadas.
+    pub fn add_mug(&mut self, id: &str, ids: &[&str]) -> usize {
+        if !self.has_mug(id) {
+            self.data.mugs.push(id.to_string());
+        }
+        self.save();
+        self.mug_count(ids)
+    }
+    pub fn mug_count(&self, ids: &[&str]) -> usize {
+        ids.iter().filter(|id| self.has_mug(id)).count()
+    }
+
+    /// Arena `arena` (0..) do capítulo vencida: soma ao capítulo se veio em
+    /// sequência desde a primeira. Na última, devolve o capítulo completo (e
+    /// guarda o recorde); antes disso, None. `t` = (tempo, abates, tiros, acertos, dano).
+    pub fn record_arena(&mut self, chapter: &str, arena: usize, last: usize, difficulty: &str, t: (f32, u32, u32, u32, f32)) -> Option<ChapterDone> {
+        let mut run = if arena == 0 {
+            Some(ChapterRun { chapter: chapter.to_string(), difficulty: difficulty.to_string(), ..default() })
+        } else {
+            self.data.run.take().filter(|r| r.chapter == chapter && r.difficulty == difficulty && r.next == arena)
+        };
+        let Some(r) = run.as_mut() else {
+            self.data.run = None;
+            self.save();
+            return None;
+        };
+        r.next = arena + 1;
+        r.time += t.0;
+        r.kills += t.1;
+        r.shots_fired += t.2;
+        r.shots_hit += t.3;
+        r.damage_taken += t.4;
+        if arena < last {
+            self.data.run = run;
+            self.save();
+            return None;
+        }
+        let r = run.unwrap_or_default();
+        self.data.run = None;
+        let by = self.data.chapter_best.entry(chapter.to_string()).or_default();
+        let before = by.get(difficulty).copied();
+        let record = before.is_none_or(|b| r.time < b);
+        if record {
+            by.insert(difficulty.to_string(), r.time);
+        }
+        let best = by.get(difficulty).copied().unwrap_or(r.time);
+        self.save();
+        Some(ChapterDone { run: r, best, record })
     }
 
     pub fn last_level(&self) -> Option<&str> {

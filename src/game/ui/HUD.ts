@@ -174,6 +174,8 @@ export class HUD {
   private readonly minimapCtx: CanvasRenderingContext2D | null;
   private minimapTime = 0;
   private bannerTimer = 0;
+  private titleCard!: HTMLDivElement;
+  private titleTimer = 0;
   private hitTimer = 0;
   private damageLevel = 0;
   private last: Partial<HUDData> = {};
@@ -239,6 +241,8 @@ export class HUD {
 
     this.banner = el('div', 'banner');
     this.hud.appendChild(this.banner);
+    this.titleCard = el('div', 'title-card');
+    this.hud.appendChild(this.titleCard);
     this.countdown = el('div', 'countdown');
     this.countdown.appendChild(this.ptext('span', 'countdown-label', (s) => s.hud.nextWaveIn, 2));
     this.countdownNum = el('span', 'countdown-num');
@@ -337,6 +341,12 @@ export class HUD {
   }
 
   /** Foco no botão principal do menu (depois da splash). */
+  /** Foco no primeiro botão visível da tela de resultado. */
+  focusResult(): void {
+    const b = [...this.result.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.style.display !== 'none');
+    b?.focus();
+  }
+
   focusMenu(): void {
     this.mainMenu.focusPrimary();
   }
@@ -492,6 +502,10 @@ export class HUD {
     this.drawMinimap(d.minimap ?? null);
     this.last = { ...d };
 
+    if (this.titleTimer > 0) {
+      this.titleTimer -= dt;
+      if (this.titleTimer <= 0) this.titleCard.classList.remove('visible');
+    }
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.banner.classList.remove('visible');
@@ -524,6 +538,13 @@ export class HUD {
     if (sub) this.banner.appendChild(pixelEl('span', 'banner-sub', sub, 2));
     this.banner.classList.add('visible');
     this.bannerTimer = seconds;
+  }
+
+  /** Cartão de título da arena no canto ("1-2 · Refeitório"). */
+  showTitleCard(text: string, seconds: number): void {
+    this.titleCard.replaceChildren(pixelEl('span', 'title-card-text', text, 3));
+    this.titleCard.classList.add('visible');
+    this.titleTimer = seconds;
   }
 
   /** Hit marker na mira. `kill` deixa o marcador vermelho. */

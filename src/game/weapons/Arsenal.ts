@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SWITCH_TIME } from '../combat/config';
 import { PACE } from '../pace';
+import { SETTINGS, onSettingsChange } from '../settings/settings';
 import { EnergyRifle } from './EnergyRifle';
 import { Scatter } from './Scatter';
 import { ArcLance } from './ArcLance';
@@ -31,7 +32,14 @@ export class Arsenal {
     }
     this.current.view.visible = true;
     this.current.draw = 1;
+    let skin = SETTINGS.weaponSkin;
+    this.offSettings = onSettingsChange((st) => {
+      if (st.weaponSkin === skin) return;
+      skin = st.weaponSkin;
+      for (const w of this.weapons) w.applySkin();
+    });
   }
+  private readonly offSettings: () => void;
 
   get current(): Weapon {
     return this.weapons[this.index];
@@ -125,6 +133,7 @@ export class Arsenal {
   }
 
   dispose(): void {
+    this.offSettings();
     for (const w of this.weapons) w.dispose();
   }
 }

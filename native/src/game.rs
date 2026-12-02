@@ -297,6 +297,14 @@ pub struct MatchState {
     last_taken: f32,
     hazard_acc: f32,
     hazard_time: f32,
+    /// Caneca escondida da arena: a malha e o pé dela.
+    mug: Option<(Entity, Vec3)>,
+    /// Cartão de título da arena ("1-2 · Refeitório") e quanto tempo fica.
+    pub title_card: (String, f32),
+    /// Fim de capítulo jogado em sequência: as linhas do resumo.
+    pub chapter_rows: Option<Vec<(&'static str, String)>>,
+    /// Capítulo cujo encerramento toca por cima da tela de resultado.
+    pub outro: Option<usize>,
 }
 
 impl Default for MatchState {
@@ -330,6 +338,10 @@ impl Default for MatchState {
             last_taken: 0.0,
             hazard_acc: 0.0,
             hazard_time: 0.0,
+            mug: None,
+            title_card: (String::new(), 0.0),
+            chapter_rows: None,
+            outro: None,
         }
     }
 }
@@ -432,6 +444,10 @@ fn start_match(
     m.total_waves = def.waves.len() as u32;
     m.visited = level.extras.maze.as_ref().map(|z| vec![false; z.cols * z.rows]).unwrap_or_default();
     m.last_taken = 0.0;
+    m.mug = None;
+    m.chapter_rows = None;
+    m.outro = None;
+    m.title_card = (format!("{} · {}", def.code(), crate::i18n::level_text(&def.id).0), 3.0);
     m.hazard_acc = 0.0;
     m.hazard_time = 0.0;
     m.want_checkpoint = false;
@@ -730,7 +746,15 @@ pub fn match_update(
     mut meshes: ResMut<Assets<Mesh>>,
     mut mats: ResMut<Assets<WorldMaterial>>,
     player: Single<&Transform, With<Player>>,
-    (cfg, mut progress, keys, pads, mut scene): (Res<MatchConfig>, ResMut<crate::progress::Progress>, Res<ButtonInput<KeyCode>>, Query<&Gamepad>, ResMut<SceneLighting>),
+    (cfg, mut progress, keys, pads, mut scene, roots, mut tfs): (
+        Res<MatchConfig>,
+        ResMut<crate::progress::Progress>,
+        Res<ButtonInput<KeyCode>>,
+        Query<&Gamepad>,
+        ResMut<SceneLighting>,
+        Query<Entity, With<levels::LevelRoot>>,
+        Query<&mut Transform, (Without<Player>, With<MugMark>)>,
+    ),
 ) {
     let dt = time.delta_secs().min(crate::config::player::MAX_DELTA);
     banner.timer = (banner.timer - dt).max(0.0);
@@ -758,6 +782,12 @@ pub fn match_update(
     let mut arrive = false;
     // Objetivo: nasce no primeiro quadro (colmeias, chefe, marcas do mapa).
     if matches!(m.obj, Obj::Pending) {
+        // Caneca escondida, se ainda não foi achada neste perfil.
+        if let (Some(at), Some(root)) = (def.mug, roots.iter().next())
+            && !progress.has_mug(&def.id)
+        {
+            m.mug = Some((spawn_mug(&mut commands, &mut meshes, &mut mats, &scene, root, at), at));
+        }
         let restore = m.restore.take().map(|r| r.0).unwrap_or_default();
         m.obj = match def.objective {
             ObjectiveDef::Waves => Obj::Waves,
@@ -1104,6 +1134,31 @@ pub fn match_update(
         }
     }
 
+    // Caneca: gira em degraus; perto o bastante, é pega.
+    m.title_card.1 = (m.title_card.1 - dt).max(0.0);
+    if let Some((e, at)) = m.mug {
+        if let Ok(mut tf) = tfs.get_mut(e) {
+            tf.rotation = Quat::from_rotation_y((stats.time * 4.0).floor() / 4.0 * 0.8);
+        }
+        let dy = at.y - feet.y;
+        if (feet.x - at.x).hypot(feet.z - at.z) < 1.1 && dy > -0.5 && dy < 2.4 {
+            commands.entity(e).despawn();
+            m.mug = None;
+            let ch = &levels::chapters()[def.chapter];
+            let ids: Vec<&str> = ch.levels.iter().map(|&i| levels::def(i)).filter(|l| l.mug.is_some()).map(|l| l.id.as_str()).collect();
+            let n = progress.add_mug(&def.id, &ids);
+            let mut st = crate::settings::get();
+            let all = n == ids.len() && !st.weapon_skin_unlocked;
+            if all {
+                st.weapon_skin_unlocked = true;
+                crate::settings::set(st);
+            }
+            let sub = if all { s.mugs_all.to_string() } else { fill(s.mug_count, n, ids.len()) };
+            banner.show(s.mug.to_string(), sub, 2.5);
+            crate::audio::play(Sfx::Heal);
+        }
+    }
+
     // Chão que machuca (metal líquido, vazio): só com os pés no chão.
     if feet.y <= 0.2 {
         let dps = level.extras.hazard_dps(feet.x, feet.z);
@@ -1172,6 +1227,34 @@ pub fn match_update(
         m.prompt = None;
         crate::audio::play(Sfx::Victory);
         banner.timer = 0.0;
+        // Capítulo jogado arena após arena: na última, o resumo do capítulo inteiro.
+        let ch = &levels::chapters()[def.chapter];
+        let diff = crate::progress::DIFF_IDS[cfg.difficulty as usize];
+        let done = progress.record_arena(&ch.id, def.arena, ch.levels.len() - 1, diff, (stats.time, stats.kills, stats.shots_fired, stats.shots_hit, health.taken));
+        if let Some(done) = done {
+            let r = &done.run;
+            let clock = |t: f32| format!("{}:{:02}", t as u32 / 60, t as u32 % 60);
+            let acc = if r.shots_fired > 0 { (r.shots_hit as f32 / r.shots_fired as f32 * 100.0).round() as u32 } else { 0 };
+            let ids: Vec<&str> = ch.levels.iter().map(|&i| levels::def(i)).filter(|l| l.mug.is_some()).map(|l| l.id.as_str()).collect();
+            let mut rows = vec![
+                (s.chapter_row, format!("{} {}", def.chapter + 1, s.chapters[def.chapter.min(s.chapters.len() - 1)])),
+                (s.difficulty, {
+                    let dn = s.difficulties[cfg.difficulty as usize].0;
+                    if cfg.pace == PaceId::Padrao { dn.to_string() } else { format!("{dn} + {}", s.paces[cfg.pace as usize].0) }
+                }),
+                (s.chapter_time, clock(r.time)),
+                (s.best, if done.record { fill(s.new_best, clock(done.best), "") } else { clock(done.best) }),
+                (s.kills, r.kills.to_string()),
+                (s.accuracy, format!("{}% ({}/{})", acc, r.shots_hit, r.shots_fired)),
+            ];
+            if !ids.is_empty() {
+                rows.push((s.mugs, format!("{} / {}", progress.mug_count(&ids), ids.len())));
+            }
+            m.chapter_rows = Some(rows);
+        }
+        if def.arena == ch.levels.len() - 1 && def.chapter == 0 {
+            m.outro = Some(def.chapter);
+        }
         if !test_start() {
             m.nightmare_just_unlocked = progress.record_clear(crate::progress::LEVEL_IDS[cfg.level], crate::progress::DIFF_IDS[cfg.difficulty as usize]);
         }
@@ -1182,6 +1265,29 @@ pub fn match_update(
         banner.timer = 0.0;
     }
     describe(m, &stats);
+}
+
+/// Marca da caneca escondida (para girar).
+#[derive(Component)]
+pub struct MugMark;
+
+/// Caneca coral do posto de guarda da abertura, presa ao mapa.
+fn spawn_mug(commands: &mut Commands, meshes: &mut Assets<Mesh>, mats: &mut Assets<WorldMaterial>, scene: &SceneLighting, root: Entity, at: Vec3) -> Entity {
+    use crate::materials::{self, Kind};
+    let coral = mats.add(materials::make(scene, Kind::Toon, crate::palette::CORAL, Some((crate::palette::CORAL, 0.25)), None));
+    let dark = mats.add(materials::make(scene, Kind::Toon, crate::palette::VINHO, None, None));
+    let e = commands.spawn((MugMark, Transform::from_translation(at), Visibility::default())).id();
+    commands.entity(root).add_child(e);
+    let parts = [
+        (meshes.add(crate::meshes::cylinder(0.13, 0.12, 0.28, 10)), coral.clone(), Transform::from_xyz(0.0, 0.14, 0.0)),
+        (meshes.add(crate::meshes::cylinder(0.11, 0.11, 0.02, 10)), dark, Transform::from_xyz(0.0, 0.28, 0.0)),
+        (meshes.add(crate::meshes::torus(0.075, 0.025, 4, 10)), coral, Transform::from_xyz(0.15, 0.14, 0.0)),
+    ];
+    for (mesh, mat, tf) in parts {
+        let c = commands.spawn((Mesh3d(mesh), MeshMaterial3d(mat), tf)).id();
+        commands.entity(e).add_child(c);
+    }
+    e
 }
 
 /// Textos da HUD e da tela de resultado para o objetivo atual.

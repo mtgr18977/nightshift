@@ -40,7 +40,13 @@ export interface Settings {
   sfxVolume: number;
   /** Volume da música, 0 a 1. */
   musicVolume: number;
+  /** Cor das armas: a de sempre ou a da caneca (liberada achando as 5 canecas de um capítulo). */
+  weaponSkin: WeaponSkin;
+  weaponSkinUnlocked: boolean;
 }
+
+export type WeaponSkin = 'padrao' | 'caneca';
+export const WEAPON_SKIN_OPTIONS: readonly WeaponSkin[] = ['padrao', 'caneca'];
 
 /** Idioma inicial: português se o navegador estiver em português, senão inglês. */
 function browserLanguage(): Language {
@@ -67,6 +73,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   masterVolume: 0.8,
   sfxVolume: 1,
   musicVolume: 0.6,
+  weaponSkin: 'padrao',
+  weaponSkinUnlocked: false,
 };
 
 /** Limites dos controles da tela de ajustes. */
@@ -109,6 +117,8 @@ function sanitize(raw: Partial<Settings>): Settings {
   if (PIXEL_OPTIONS.includes(raw.pixelHeight!)) s.pixelHeight = raw.pixelHeight!;
   if (CROSSHAIR_OPTIONS.includes(raw.crosshair!)) s.crosshair = raw.crosshair!;
   if (typeof raw.showFps === 'boolean') s.showFps = raw.showFps;
+  if (typeof raw.weaponSkinUnlocked === 'boolean') s.weaponSkinUnlocked = raw.weaponSkinUnlocked;
+  if (s.weaponSkinUnlocked && WEAPON_SKIN_OPTIONS.includes(raw.weaponSkin!)) s.weaponSkin = raw.weaponSkin!;
   for (const k of ['masterVolume', 'sfxVolume', 'musicVolume'] as const) {
     const v = raw[k];
     if (typeof v === 'number' && Number.isFinite(v)) s[k] = clamp(v, 0, 1);
@@ -142,9 +152,9 @@ export function updateSettings(patch: Partial<Settings>): void {
   for (const cb of listeners) cb(SETTINGS);
 }
 
-/** Volta tudo ao padrão, menos o idioma. */
+/** Volta tudo ao padrão, menos o idioma e o que já foi liberado. */
 export function resetSettings(): void {
-  updateSettings({ ...DEFAULT_SETTINGS, language: SETTINGS.language });
+  updateSettings({ ...DEFAULT_SETTINGS, language: SETTINGS.language, weaponSkinUnlocked: SETTINGS.weaponSkinUnlocked });
 }
 
 function save(): void {

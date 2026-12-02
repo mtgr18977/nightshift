@@ -82,6 +82,7 @@ enum Key {
     Crosshair,
     Fps,
     Fullscreen,
+    WeaponSkin,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -166,7 +167,7 @@ fn usable_checkpoint(progress: &Progress) -> Option<&Checkpoint> {
     progress.checkpoint().filter(|c| LEVEL_IDS.iter().position(|x| *x == c.level).is_some_and(|i| level_open(progress, i)))
 }
 
-const KEYS: [Key; 15] = [
+const KEYS: [Key; 16] = [
     Key::Lang,
     Key::Master,
     Key::Sfx,
@@ -182,6 +183,7 @@ const KEYS: [Key; 15] = [
     Key::Crosshair,
     Key::Fps,
     Key::Fullscreen,
+    Key::WeaponSkin,
 ];
 
 fn key_label(k: Key) -> &'static str {
@@ -201,6 +203,7 @@ fn key_label(k: Key) -> &'static str {
         Key::Crosshair => s.crosshair,
         Key::Fps => s.fps,
         Key::Fullscreen => s.fullscreen,
+        Key::WeaponSkin => s.weapon_skin,
     }
 }
 
@@ -231,6 +234,7 @@ fn key_value(st: &Settings, k: Key) -> String {
         Key::Crosshair => s.crosshair_options[st.crosshair.min(2)].to_string(),
         Key::Fps => yes(st.show_fps),
         Key::Fullscreen => yes(st.fullscreen),
+        Key::WeaponSkin => s.weapon_skin_options[st.weapon_skin.min(1)].to_string(),
     }
 }
 
@@ -279,6 +283,7 @@ fn adjust(st: &mut Settings, k: Key, dir: i32, wrap: bool) {
         Key::Crosshair => pick(&mut st.crosshair, 3),
         Key::Fps => st.show_fps = !st.show_fps,
         Key::Fullscreen => st.fullscreen = !st.fullscreen,
+        Key::WeaponSkin => pick(&mut st.weapon_skin, 2),
     }
 }
 
@@ -558,6 +563,10 @@ fn build(
                 if k == Key::Pixels && st.full_hd {
                     continue;
                 }
+                // Cor das armas: só aparece depois de achar as 5 canecas de um capítulo.
+                if k == Key::WeaponSkin && !st.weapon_skin_unlocked {
+                    continue;
+                }
                 if k == Key::Fov {
                     list = right;
                 }
@@ -739,7 +748,7 @@ fn build(
             kids.push(wrap);
             let acc = if stats.shots_fired > 0 { (stats.shots_hit as f32 / stats.shots_fired as f32 * 100.0).round() as u32 } else { 0 };
             let secs = stats.time.floor() as u32;
-            let rows = [
+            let arena_rows = [
                 (s.level, format!("{} {}", levels::def(cfg.level).code(), level_text(&levels::def(cfg.level).id).0)),
                 (s.difficulty, difficulty_label(cfg)),
                 (m.result_goal.0, m.result_goal.1.clone()),
@@ -748,6 +757,11 @@ fn build(
                 (s.damage_taken, (health.taken.round() as i32).to_string()),
                 (s.time, format!("{}:{:02}", secs / 60, secs % 60)),
             ];
+            // Fim de capítulo jogado em sequência: o resumo do capítulo inteiro.
+            let rows: Vec<(&str, String)> = match (&m.chapter_rows, victory) {
+                (Some(r), true) => r.clone(),
+                _ => arena_rows.to_vec(),
+            };
             for (k, v) in rows {
                 let row = b.commands.spawn(Node { justify_content: JustifyContent::SpaceBetween, column_gap: Val::Px(24.0), width: Val::Percent(100.0), ..default() }).id();
                 let l = b.text(k, 2, palette::LILAS);

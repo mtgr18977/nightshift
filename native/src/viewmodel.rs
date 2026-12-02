@@ -71,6 +71,22 @@ pub struct ViewModelMats {
     arc_fin: Handle<WorldMaterial>,
     mortar_glow: Handle<WorldMaterial>,
     flash: Vec<Handle<EffectMaterial>>,
+    /// Peças que mudam com a cor da arma: material, cor base e semente do bisel.
+    skinned: Vec<(Handle<WorldMaterial>, u32, u32)>,
+    skin: usize,
+}
+
+/// Cor alternativa (as 5 canecas): lilás e pêssego viram creme, o roxo vira coral.
+fn skin_color(color: u32, skin: usize) -> u32 {
+    if skin != 1 {
+        return color;
+    }
+    match color {
+        palette::LILAS | palette::LAVANDA | palette::PESSEGO => palette::CREME,
+        palette::AMEIXA | palette::VINHO | palette::VIOLETA => palette::CORAL,
+        palette::BERINJELA => palette::VINHO,
+        c => c,
+    }
 }
 
 #[derive(Resource, Default)]
@@ -104,6 +120,8 @@ struct Builder<'a, 'w, 's> {
     images: &'a mut Assets<Image>,
     light: SceneLighting,
     all: Vec<Handle<WorldMaterial>>,
+    skinned: Vec<(Handle<WorldMaterial>, u32, u32)>,
+    skin: usize,
 }
 
 impl Builder<'_, '_, '_> {
@@ -118,9 +136,12 @@ impl Builder<'_, '_, '_> {
     /// Peça sem brilho: ganha a textura de bisel.
     fn mat(&mut self, color: u32) -> Handle<WorldMaterial> {
         let seed = self.all.len() as u32 + 3;
-        let tex = add(self.images, Recipe::Bevel(color, seed));
-        let m = materials::make(&self.light, Kind::Toon, color, None, Some(tex));
-        self.finish_mat(m)
+        let c = skin_color(color, self.skin);
+        let tex = add(self.images, Recipe::Bevel(c, seed));
+        let m = materials::make(&self.light, Kind::Toon, c, None, Some(tex));
+        let h = self.finish_mat(m);
+        self.skinned.push((h.clone(), color, seed));
+        h
     }
     fn glow(&mut self, color: u32, emissive: u32, k: f32) -> Handle<WorldMaterial> {
         let m = materials::make(&self.light, Kind::Toon, color, Some((emissive, k)), None);
@@ -201,7 +222,7 @@ pub fn setup_viewmodel(
         .id();
     commands.entity(player).add_child(cam);
 
-    let mut b = Builder { commands, meshes, mats, images, light: view_lighting(), all: vec![] };
+    let mut b = Builder { commands, meshes, mats, images, light: view_lighting(), all: vec![], skinned: vec![], skin: crate::settings::get().weapon_skin };
     let mut flash = vec![];
     let mut handles: Vec<Handle<WorldMaterial>> = vec![];
 
@@ -395,6 +416,8 @@ pub fn setup_viewmodel(
         arc_fin: next(),
         mortar_glow: next(),
         flash,
+        skinned: std::mem::take(&mut b.skinned),
+        skin: b.skin,
     };
     commands.insert_resource(res);
     commands.insert_resource(Sway::default());
@@ -571,6 +594,26 @@ pub fn animate_viewmodel(
         if let Some(mut m) = mats.get_mut(h) {
             m.params.key_dir = key.extend(0.0);
             m.params.extra = up.extend(0.0);
+        }
+    }
+}
+
+/// Troca a cor da arma quando o ajuste muda (refaz o bisel de cada peça).
+pub fn apply_weapon_skin(vm: Option<ResMut<ViewModelMats>>, mut mats: ResMut<Assets<WorldMaterial>>, mut images: ResMut<Assets<Image>>) {
+    let Some(mut vm) = vm else { return };
+    let skin = crate::settings::get().weapon_skin;
+    if skin == vm.skin {
+        return;
+    }
+    vm.skin = skin;
+    for (h, base, seed) in &vm.skinned {
+        let c = skin_color(*base, skin);
+        let tex = add(&mut images, Recipe::Bevel(c, *seed));
+        if let Some(mut m) = mats.get_mut(h) {
+            if let Some(old) = m.map.replace(tex) {
+                images.remove(&old);
+            }
+            m.params.color = lin(c).extend(1.0);
         }
     }
 }

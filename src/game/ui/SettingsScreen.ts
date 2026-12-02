@@ -1,6 +1,7 @@
 import {
   AIM_ASSIST_OPTIONS,
   CROSSHAIR_OPTIONS,
+  WEAPON_SKIN_OPTIONS,
   LIMITS,
   PIXEL_OPTIONS,
   RESOLUTION_OPTIONS,
@@ -79,6 +80,10 @@ export class SettingsScreen {
     panel.appendChild(this.choices(() => L().crosshair, CROSSHAIR_OPTIONS.map((v) => ({ value: v, label: () => L().crosshairOptions[v] })), (s) => s.crosshair, (v) => ({ crosshair: v })));
     panel.appendChild(this.toggle(() => L().fps, (s) => s.showFps, (v) => ({ showFps: v })));
     panel.appendChild(this.hint(() => L().fpsHint));
+    // Cor das armas: só aparece depois de achar as 5 canecas de um capítulo.
+    const skinRow = this.choices(() => L().weaponSkin, WEAPON_SKIN_OPTIONS.map((v) => ({ value: v, label: () => L().weaponSkinOptions[v] })), (s) => s.weaponSkin, (v) => ({ weaponSkin: v }));
+    this.refreshers.push((s) => (skinRow.style.display = s.weaponSkinUnlocked ? '' : 'none'));
+    panel.appendChild(skinRow);
 
     const actions = el('div', 'settings-actions');
     const reset = this.button(() => L().reset, () => resetSettings());

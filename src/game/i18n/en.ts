@@ -20,6 +20,10 @@ export const EN: Strings = {
     ],
   },
 
+  outro: {
+    turno: { lines: ['', 'Growing sector.', "Everyone's food is down here."], title: 'Chapter 2 · Green' },
+  },
+
   splash: {
     press: 'PRESS ANY KEY',
     aria: (title: string) => `${title}. Press any key to start`,
@@ -135,6 +139,9 @@ export const EN: Strings = {
 
   banner: {
     gameLoaded: 'GAME LOADED',
+    mug: 'MUG',
+    mugCount: (n, total) => `${n} / ${total}`,
+    mugsAll: 'New weapon color unlocked in Settings',
     waveIncoming: (n) => `Wave ${n} incoming`,
     reinforcements: 'Reinforcements incoming',
     lastWave: 'Final wave',
@@ -171,6 +178,11 @@ export const EN: Strings = {
     hivesDestroyed: 'Hives destroyed',
     wavesCleared: 'Waves cleared',
     nightmareUnlocked: 'NIGHTMARE UNLOCKED',
+    chapter: 'Chapter',
+    chapterTime: 'Chapter time',
+    best: 'Best',
+    newBest: (time) => `${time} (new)`,
+    mugs: 'Mugs',
   },
 
   objectives: {
@@ -253,6 +265,8 @@ export const EN: Strings = {
     crosshairOptions: { pequena: 'Small', media: 'Medium', grande: 'Large' },
     fps: 'FPS counter',
     fpsHint: 'F3 also toggles the counter.',
+    weaponSkin: 'Weapon color',
+    weaponSkinOptions: { padrao: 'Default', caneca: 'Mug' },
     reset: 'Reset to defaults',
     back: 'Back',
     on: 'On',
