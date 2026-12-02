@@ -6,14 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
-## [0.11.0] - 2026-12-02
+## [0.10.0] - 2026-12-02
 
 ### Adicionado
 
-- Ajuste "Resolução" na tela de ajustes (web e versão nativa), com duas opções:
-  - **Retrô** (padrão): a imagem de sempre, em pixel art de cerca de 200 linhas.
-  - **Full HD**: a cena é desenhada em 1080 linhas, as texturas são geradas 4 vezes maiores, com relevo fino nas juntas e grão, e filtradas sem serrilhado. As cores não são mais reduzidas às 16 da fase, só puxadas para elas, e a neblina fica contínua.
-- A troca vale na hora, sem reiniciar. Com Full HD, a opção "Pixels" some (só vale no Retrô).
+- Arena 1-2, Refeitório: salão de mesas compridas com bancos, uma mesa tombada no meio, balcão de servir na frente da cozinha, máquinas de lanche e uma galeria a 3 m na parede sul. Tem uma câmara fria escondida atrás de um freezer, com estação de vida. 3 ondas.
+- Inimigo novo, o Faxineiro: robô de limpeza baixo que para, mira e corre em linha reta, ferindo quem atropela. Pelo caminho deixa poças que deixam o jogador mais lento por alguns segundos. Aparece a partir do Refeitório.
 
 ## [0.9.0] - 2026-12-02
 

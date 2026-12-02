@@ -30,6 +30,7 @@ export const PT = {
 
   levels: {
     vigilia: { name: 'Vigília', lead: 'Sobreviva a 5 ondas de máquinas corrompidas na arena da estação.' },
+    refeitorio: { name: 'Refeitório', lead: 'Sobreviva a 3 ondas entre as mesas e o balcão do refeitório.' },
     estufa: { name: 'Estufa', lead: 'Pragas tomaram o jardim. Destrua as 3 colmeias antes que as vespas tomem tudo.' },
     fundicao: { name: 'Fundição', lead: 'O forno vai explodir. Abra as 3 válvulas de resfriamento: no chão, numa plataforma e no alto da torre.' },
     arquivo: { name: 'Arquivo', lead: 'Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída.' },

@@ -142,8 +142,9 @@ struct Campaign {
 }
 
 /// Cada arena de `data/arenas/`. Arena nova: um arquivo lá e uma linha aqui.
-const ARENA_FILES: [&str; 5] = [
+const ARENA_FILES: [&str; 6] = [
     include_str!("../../data/arenas/vigilia.json"),
+    include_str!("../../data/arenas/refeitorio.json"),
     include_str!("../../data/arenas/estufa.json"),
     include_str!("../../data/arenas/fundicao.json"),
     include_str!("../../data/arenas/arquivo.json"),
@@ -208,6 +209,7 @@ fn enemy_kind(name: &str) -> EnemyKind {
     match name {
         "drone" => Drone,
         "crawler" => Crawler,
+        "sweeper" => Sweeper,
         "wasp" => Wasp,
         "sentinel" => Sentinel,
         "guardian" => Guardian,
@@ -453,6 +455,7 @@ pub fn build(
     let fog = def(i).fog;
     let map = def(i).map.as_str();
     let mut light = match map {
+        "refeitorio" => crate::maps::mess_hall::lighting(),
         "estufa" => crate::maps::greenhouse::lighting(),
         "fundicao" => crate::maps::foundry::lighting(),
         "arquivo" => crate::maps::archive::lighting(),
@@ -463,6 +466,7 @@ pub fn build(
     light.fog_near = fog.1;
     light.fog_far = fog.2;
     let level = match map {
+        "refeitorio" => crate::maps::mess_hall::build(commands, meshes, mats, images, &mut light, root),
         "estufa" => crate::maps::greenhouse::build(commands, meshes, mats, images, &mut light, root),
         "fundicao" => crate::maps::foundry::build(commands, meshes, mats, images, &mut light, root),
         "arquivo" => crate::maps::archive::build(commands, meshes, mats, images, &mut light, root),

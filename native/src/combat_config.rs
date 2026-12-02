@@ -131,6 +131,25 @@ pub mod crawler {
     pub const SEPARATION: f32 = 1.3;
 }
 
+/// Faxineiro: robô de limpeza baixo que mira, corre em linha reta e deixa
+/// poças que deixam o jogador lento.
+pub mod sweeper {
+    pub const MAX_HP: f32 = 70.0;
+    pub const RADIUS: f32 = 0.5;
+    pub const HEIGHT: f32 = 0.3;
+    pub const AIM_TIME: f32 = 0.7;
+    pub const RECOVER_TIME: f32 = 0.5;
+    pub const RUN_SPEED: f32 = 8.0;
+    pub const ACCEL: f32 = 6.0;
+    pub const RUN_MAX: f32 = 14.0;
+    pub const CONTACT_DAMAGE: f32 = 15.0;
+    pub const PUDDLE_EVERY: f32 = 0.8;
+    pub const PUDDLE_RADIUS: f32 = 0.9;
+    pub const PUDDLE_LIFE: f32 = 7.0;
+    pub const PUDDLE_SLOW: f32 = 0.55;
+    pub const SEPARATION: f32 = 1.3;
+}
+
 /// Vespa: anda em bando de 5, orbita o jogador e mergulha.
 pub mod wasp {
     pub const MAX_HP: f32 = 25.0;

@@ -45,6 +45,8 @@ export class Player {
   damageTakenMult = 1;
   /** Ritmo Rápido: embalo dos pulos encadeados (1 = nenhum). */
   hopBoost = 1;
+  /** Poça do Faxineiro: o Combat baixa isto enquanto o jogador pisa numa. */
+  slowMult = 1;
   /** Tempo (s) no chão desde o último pouso; pular logo depois mantém o embalo. */
   private groundTime = 0;
   private readonly damageListeners = new Set<(amount: number) => void>();
@@ -90,6 +92,7 @@ export class Player {
     this.onGround = true;
     this.timeSinceDamage = Infinity;
     this.hopBoost = 1;
+    this.slowMult = 1;
     this.groundTime = 0;
     this.applyRotation();
   }
@@ -166,7 +169,7 @@ export class Player {
     if (f < 0.25) this.sprintLatched = false;
     // Correr só para frente (evita strafe mais rápido que o normal).
     this.isSprinting = (input.isDown('ShiftLeft') || input.isDown('ShiftRight') || this.sprintLatched || pad.isDown(B.lt)) && f > 0;
-    const speed = (this.isSprinting ? PACE.sprintSpeed : PACE.walkSpeed) * this.hopBoost;
+    const speed = (this.isSprinting ? PACE.sprintSpeed : PACE.walkSpeed) * this.hopBoost * this.slowMult;
     this.tmpWish.multiplyScalar(speed);
 
     // Embalo do pulo encadeado: some se ficar parado no chão.
