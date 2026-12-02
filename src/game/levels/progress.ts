@@ -48,6 +48,34 @@ interface Data {
   checkpoint?: Checkpoint;
   /** Última vez que o perfil foi usado (ms). */
   touchedAt?: number;
+  /** Arenas cuja caneca já foi achada. */
+  mugs?: string[];
+  /** Capítulo jogado arena após arena (para o resumo no fim). */
+  run?: ChapterRun;
+  /** Melhor tempo de cada capítulo, por dificuldade (s). */
+  chapterBest?: Record<string, Partial<Record<DifficultyId, number>>>;
+}
+
+/** Soma de um capítulo jogado em sequência, desde a primeira arena. */
+export interface ChapterRun {
+  chapter: string;
+  difficulty: DifficultyId;
+  /** Próxima arena esperada (0..). */
+  next: number;
+  time: number;
+  kills: number;
+  shotsFired: number;
+  shotsHit: number;
+  damageTaken: number;
+}
+
+/** Números de uma arena vencida, para somar ao capítulo. */
+export interface ArenaTotals {
+  time: number;
+  kills: number;
+  shotsFired: number;
+  shotsHit: number;
+  damageTaken: number;
 }
 
 function read(slot: number): Data | null {
@@ -179,6 +207,56 @@ export class Progress {
     if (!this.data.checkpoint) return;
     delete this.data.checkpoint;
     this.save();
+  }
+
+  hasMug(id: string): boolean {
+    return (this.data.mugs ?? []).includes(id);
+  }
+  /** Guarda a caneca achada. Devolve quantas das `ids` já foram achadas. */
+  addMug(id: string, ids: readonly string[]): number {
+    const list = (this.data.mugs ??= []);
+    if (!list.includes(id)) list.push(id);
+    this.save();
+    return this.mugCount(ids);
+  }
+  mugCount(ids: readonly string[]): number {
+    return ids.filter((id) => this.hasMug(id)).length;
+  }
+
+  /**
+   * Arena `arena` (0..) do capítulo vencida: soma ao capítulo se veio em
+   * sequência desde a primeira. Na última, devolve o capítulo completo (e
+   * guarda o recorde); antes disso, undefined.
+   */
+  recordArena(chapter: string, arena: number, last: number, difficulty: DifficultyId, t: ArenaTotals): { run: ChapterRun; best: number; record: boolean } | undefined {
+    const r = this.data.run;
+    let run: ChapterRun | undefined;
+    if (arena === 0) run = { chapter, difficulty, next: 0, time: 0, kills: 0, shotsFired: 0, shotsHit: 0, damageTaken: 0 };
+    else if (r && r.chapter === chapter && r.difficulty === difficulty && r.next === arena) run = r;
+    if (!run) {
+      delete this.data.run;
+      this.save();
+      return undefined;
+    }
+    run.next = arena + 1;
+    run.time += t.time;
+    run.kills += t.kills;
+    run.shotsFired += t.shotsFired;
+    run.shotsHit += t.shotsHit;
+    run.damageTaken += t.damageTaken;
+    if (arena < last) {
+      this.data.run = run;
+      this.save();
+      return undefined;
+    }
+    delete this.data.run;
+    const bests = (this.data.chapterBest ??= {});
+    const byDiff = (bests[chapter] ??= {});
+    const before = byDiff[difficulty];
+    const record = before === undefined || run.time < before;
+    if (record) byDiff[difficulty] = run.time;
+    this.save();
+    return { run, best: byDiff[difficulty] ?? run.time, record };
   }
 
   /** Depuração pelo console: window.progress.unlockAll() / reset(). */

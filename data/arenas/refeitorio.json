@@ -2,6 +2,7 @@
   "id": "refeitorio",
   "map": "refeitorio",
   "fog": { "color": "#1b1029", "near": 20, "far": 80 },
+  "mug": [-19.4, 0.9, -17.6],
   "loopWaves": false,
   "objective": { "kind": "waves" },
   "waves": [

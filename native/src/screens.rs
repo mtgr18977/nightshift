@@ -494,6 +494,175 @@ pub fn cutscene(g: &mut Canvas, art: &CutsceneArt, t: f32, waiting: bool, hold: 
     g.scanlines();
 }
 
+// ---------------------------------------------------------------------------
+// Encerramento do capítulo 1 (4 cenas, porta de `Cutscene.ts`)
+
+pub const OUTRO_SCENES: [f32; 4] = [5.0, 5.0, 6.0, 4.0];
+pub const OUTRO_TOTAL: f32 = 20.0;
+
+/// Um quadro do encerramento. `title` = cartão do próximo capítulo.
+#[allow(clippy::too_many_arguments)]
+pub fn outro(g: &mut Canvas, art: &CutsceneArt, t: f32, waiting: bool, hold: Option<f32>, press: &str, title: &str) {
+    let mut start = 0.0;
+    let mut i = 0;
+    while i < OUTRO_SCENES.len() - 1 && t >= start + OUTRO_SCENES[i] {
+        start += OUTRO_SCENES[i];
+        i += 1;
+    }
+    let local = t - start;
+    let dur = OUTRO_SCENES[i];
+    let p = (local / dur).min(1.0);
+    match i {
+        0 => shaft(g, local, p),
+        1 => lift_panel(g, local, p),
+        2 => lift_doors(g, art, local, p),
+        _ => next_card(g, art, local, title),
+    }
+    if let Some(rows) = art.lines.get(i).filter(|r| !r.is_empty()) {
+        caption(g, rows, local);
+    }
+    if waiting {
+        if (t * 2.0).floor() as i32 % 2 == 0 {
+            let w = Canvas::text_width(press, 1);
+            let x = rnd((W - w) as f32 / 2.0);
+            let y = H - 24;
+            g.fill(x - 4, y - 2, w + 8, 13, NOITE);
+            g.text(press, 1, x, y, CREME, i32::MAX);
+        }
+    } else {
+        fade(g, local, if i == OUTRO_SCENES.len() - 1 { dur + 10.0 } else { dur });
+        if let Some(k) = hold {
+            let (x, y) = (W - 50, H - 9);
+            g.fill(x - 1, y - 1, 42, 5, NOITE);
+            g.fill(x, y, 40, 3, BERINJELA);
+            g.fill(x, y, rnd(40.0 * k.min(1.0)), 3, LIMA);
+        }
+    }
+    g.scanlines();
+}
+
+/// 1. Elevador descendo pelo poço; as luzes do Mercado somem lá em cima.
+fn shaft(g: &mut Canvas, t: f32, p: f32) {
+    g.fill(0, 0, W, H, NOITE);
+    let open = rnd(60.0 * (1.0 - p) + 6.0);
+    let ox = W / 2 - open;
+    g.fill(ox, 0, open * 2, rnd(14.0 * (1.0 - p)) + 2, BERINJELA);
+    let colors = [MAGENTA, TURQUESA, LARANJA, LIMA, VIOLETA, ROSA];
+    for (k, c) in colors.iter().enumerate() {
+        if ((t * 1.5).floor() as i32 + k as i32) % 5 == 0 {
+            continue;
+        }
+        g.fill(ox + 4 + rnd(k as f32 / 5.0 * (open * 2 - 10) as f32), rnd(4.0 * (1.0 - p)) + 1, 2, 2, *c);
+    }
+    // Parede do fundo: placas com rebites passando para cima, dois cabos e os trilhos.
+    let scroll = (t * 60.0) % 24.0;
+    g.fill(70, 18, W - 140, H, BERINJELA);
+    let mut y = -24.0 + scroll;
+    while y < H as f32 {
+        g.fill(70, rnd(y), W - 140, 1, NOITE);
+        for x in (78..W - 78).step_by(16) {
+            g.fill(x, rnd(y) + 4, 1, 1, AMEIXA);
+        }
+        y += 24.0;
+    }
+    for x in [W / 2 - 40, W / 2 + 38] {
+        g.fill(x, 0, 2, H - 40, NOITE);
+    }
+    for x in [92, W - 96] {
+        g.fill(x, 0, 4, H, AMEIXA);
+        g.fill(x + 1, 0, 1, H, LILAS);
+    }
+    // De tempos em tempos passa a porta de um andar, com a faixa laranja acesa.
+    let door = (t * 60.0) % 150.0 - 60.0;
+    if door < H as f32 {
+        let y = rnd(door);
+        g.fill(110, y, W - 220, 46, NOITE);
+        g.fill(114, y + 4, W - 228, 38, VINHO);
+        g.fill(W / 2, y + 4, 1, 38, NOITE);
+        g.fill(110, y - 3, W - 220, 3, LARANJA);
+    }
+    // Paredes laterais com vigas.
+    for side in [0, 1] {
+        let x = if side == 1 { W - 70 } else { 0 };
+        g.fill(x, 0, 70, H, BERINJELA);
+        let mut y = -30.0 + (t * 60.0) % 30.0;
+        while y < H as f32 {
+            g.fill(x, rnd(y), 70, 4, VINHO);
+            y += 30.0;
+        }
+        g.fill(if side == 1 { x } else { x + 66 }, 0, 4, H, AMEIXA);
+    }
+    // Teto da cabine e a lâmpada laranja balançando.
+    g.fill(70, H - 40, W - 140, 40, AMEIXA);
+    g.fill(70, H - 40, W - 140, 3, LILAS);
+    let sway = rnd((t * 3.0).sin() * 2.0);
+    g.fill(W / 2 - 1 + sway, H - 60, 2, 20, NOITE);
+    g.fill(W / 2 - 4 + sway, H - 42, 8, 4, if (t * 4.0).floor() as i32 % 6 == 0 { PESSEGO } else { LARANJA });
+}
+
+/// 2. Painel do elevador: a luz desce de andar em andar até o cultivo.
+fn lift_panel(g: &mut Canvas, t: f32, p: f32) {
+    g.fill(0, 0, W, H, BERINJELA);
+    for y in (0..H).step_by(12) {
+        g.fill(0, y, W, 1, NOITE);
+    }
+    let x = W / 2 - 30;
+    g.fill(x - 3, 17, 66, 122, NOITE);
+    g.fill(x, 20, 60, 116, AMEIXA);
+    let floors = 6;
+    let at = ((p * 1.25 * floors as f32).floor() as i32).min(floors - 1);
+    for k in 0..floors {
+        let y = 28 + k * 17;
+        let lit = k == at;
+        let last = k == floors - 1;
+        g.fill(x + 8, y, 10, 10, NOITE);
+        g.fill(x + 9, y + 1, 8, 8, if lit { if last { LIMA } else { LARANJA } } else { VINHO });
+        g.fill(x + 24, y + 4, 26, 2, if lit { CREME } else { LILAS });
+    }
+    // Seta para baixo piscando enquanto desce.
+    if at < floors - 1 && (t * 3.0).floor() as i32 % 2 == 0 {
+        for k in 0..4 {
+            g.fill(x + 78 + k, 70 + k, 8 - k * 2, 1, LARANJA);
+        }
+    }
+}
+
+/// 3. A porta abre para o setor de cultivo: folhas e vespas.
+fn lift_doors(g: &mut Canvas, art: &CutsceneArt, t: f32, p: f32) {
+    greenhouse(g, art, t);
+    for k in 0..5 {
+        let kf = k as f32;
+        let a = t * (1.6 + kf * 0.3) + kf * 1.7;
+        let wx = rnd(W as f32 / 2.0 + a.cos() * (40.0 + kf * 14.0));
+        let wy = rnd(60.0 + (a * 1.3).sin() * (14.0 + kf * 3.0));
+        g.fill(wx, wy, 3, 2, VIOLETA);
+        if (t * 20.0 + kf).floor() as i32 % 2 == 0 {
+            g.fill(wx, wy - 1, 3, 1, LAVANDA);
+        }
+    }
+    let k = (p / 0.45).min(1.0);
+    let shut = rnd(W as f32 / 2.0 * (1.0 - k * k * (3.0 - 2.0 * k)));
+    g.fill(0, 0, shut, H, AMEIXA);
+    g.fill(W - shut, 0, shut, H, AMEIXA);
+    if shut > 0 {
+        g.fill(shut - 2, 0, 2, H, NOITE);
+        g.fill(W - shut, 0, 2, H, NOITE);
+    }
+}
+
+/// 4. Cartão do próximo capítulo.
+fn next_card(g: &mut Canvas, art: &CutsceneArt, t: f32, title: &str) {
+    starfield(g, art, t, 0.0);
+    let text = title.to_uppercase();
+    let w = Canvas::text_width(&text, 2);
+    let h = 20;
+    let x = rnd((W - w) as f32 / 2.0);
+    let y = (H - h) / 2;
+    g.fill(x - 8, y - 6, w + 16, h + 12, NOITE);
+    g.fill(x - 8, y + h + 6, w + 16, 2, LIMA);
+    g.text(&text, 2, x, y, CREME, i32::MAX);
+}
+
 fn fade(g: &mut Canvas, local: f32, dur: f32) {
     let edge = local.min(dur - local);
     if edge >= 0.4 {

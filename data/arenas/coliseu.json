@@ -2,6 +2,7 @@
   "id": "coliseu",
   "map": "coliseu",
   "fog": { "color": "#1b1029", "near": 22, "far": 85 },
+  "mug": [12, 3.6, -19.4],
   "loopWaves": false,
   "objective": { "kind": "waves" },
   "waves": [

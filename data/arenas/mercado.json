@@ -2,6 +2,7 @@
   "id": "mercado",
   "map": "mercado",
   "fog": { "color": "#1d0f26", "near": 18, "far": 75 },
+  "mug": [-14, 2.7, -6.5],
   "loopWaves": true,
   "objective": { "kind": "elevator", "hold": 180, "radius": 3 },
   "waves": [

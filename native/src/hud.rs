@@ -44,6 +44,7 @@ const GLYPHS: &[(char, &str)] = &[
     ('%', "##..###.#....#...#...#....#.###..##"), ('(', "...#...#...#....#....#.....#.....#."),
     (')', ".#.....#.....#....#....#...#...#..."), ('×', ".....#...#.#.#...#...#.#.#...#....."),
     ('+', ".......#....#..#####..#....#......."), ('\'', "..#....#...#......................."),
+    ('·', ".................#................."),
     ('°', ".##..#..#..##......................"),
     // Botões do PlayStation e o menos do Switch.
     ('✕', "#...###.##.###...#...###.##.###...#"), ('○', "......###.#...##...##...#.###......"),
@@ -516,6 +517,8 @@ pub struct MatchHud {
     prompt_fill: Entity,
     minimap: Entity,
     minimap_img: Handle<Image>,
+    title_box: Entity,
+    title_text: Entity,
 }
 
 const MINIMAP: u32 = 120;
@@ -627,7 +630,14 @@ pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>
         ))
         .id();
 
-    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker, prompt_box, minimap]);
+    // Cartão de título da arena, no canto de baixo à esquerda (acima da vida).
+    let title_box = commands
+        .spawn(panel(Node { position_type: PositionType::Absolute, left: Val::Px(24.0), bottom: Val::Px(92.0), display: Display::None, ..default() }))
+        .id();
+    let title_text = ptext(&mut commands, &mut images, "", 3, palette::LIMA);
+    commands.entity(title_box).add_child(title_text);
+
+    commands.entity(root).add_children(&[objective_box, banner_box, countdown_box, hitmarker, prompt_box, minimap, title_box]);
     commands.insert_resource(MatchHud {
         objective_box,
         objective,
@@ -643,6 +653,8 @@ pub fn setup_match_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>
         prompt_fill,
         minimap,
         minimap_img,
+        title_box,
+        title_text,
     });
 }
 
@@ -763,6 +775,12 @@ pub fn update_match_hud(
     {
         let (tf, pl) = *player;
         draw_minimap(&mut img, z, &m, &level.extras, tf.translation, pl.yaw, time.elapsed_secs());
+    }
+
+    let title_on = playing && m.title_card.1 > 0.0;
+    show(&mut nodes, hud.title_box, title_on);
+    if title_on {
+        set_text(&mut texts, &mut images, hud.title_text, &m.title_card.0, palette::LIMA);
     }
 
     let banner_on = playing && banner.timer > 0.0;

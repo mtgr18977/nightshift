@@ -54,6 +54,8 @@ export interface LevelDef {
   flashlight?: boolean;
   /** Mostra o mini-mapa do labirinto. */
   minimap?: boolean;
+  /** Caneca escondida (pé da caneca). */
+  mug?: readonly [number, number, number];
 }
 
 /** 6 cores fixas em todas as fases (contorno, sombras, texto, dano). */
@@ -84,6 +86,7 @@ interface ArenaFile {
   objective: ObjectiveDef;
   flashlight?: boolean;
   minimap?: boolean;
+  mug?: [number, number, number];
   waves: { enemies: [string, number][]; hp: number; maxAlive: number; interval: number }[];
 }
 
@@ -117,6 +120,7 @@ function toLevel(f: ArenaFile, number: number, chapter: number, arena: number): 
     objective: f.objective,
     flashlight: f.flashlight,
     minimap: f.minimap,
+    mug: f.mug,
   };
 }
 

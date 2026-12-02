@@ -7,7 +7,7 @@ use bevy::window::PrimaryWindow;
 use crate::canvas::CanvasView;
 use crate::game::{MatchState, Phase, Request, Requests};
 use crate::i18n::t;
-use crate::screens::{self, CUTSCENE_TOTAL, CutsceneArt, HOLD, STUDIO_END, SplashArt};
+use crate::screens::{self, CUTSCENE_TOTAL, CutsceneArt, HOLD, OUTRO_TOTAL, STUDIO_END, SplashArt};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Screen {
@@ -33,6 +33,8 @@ pub struct Flow {
     hold_since: f32,
     waiting: bool,
     armed: bool,
+    /// A cena em curso é o encerramento do capítulo (volta à tela de resultado).
+    outro: bool,
 }
 
 impl Default for Flow {
@@ -58,6 +60,7 @@ impl Default for Flow {
             hold_since: -1.0,
             waiting: false,
             armed: false,
+            outro: false,
         }
     }
 }
@@ -74,6 +77,14 @@ impl Flow {
         if s == Screen::Cutscene {
             self.cut = Some(CutsceneArt::new(&t().intro));
         }
+        self.outro = false;
+    }
+
+    /// Toca o encerramento do capítulo; no fim, volta à tela de resultado.
+    pub fn play_outro(&mut self) {
+        self.go(Screen::Cutscene);
+        self.cut = Some(CutsceneArt::new(&t().outro));
+        self.outro = true;
     }
 
     fn leave(&mut self, to: Screen) {
@@ -111,7 +122,7 @@ pub fn flow_update(
     window: Single<&Window, With<PrimaryWindow>>,
     mut flow: ResMut<Flow>,
     mut view: ResMut<CanvasView>,
-    m: Res<MatchState>,
+    mut m: ResMut<MatchState>,
     mut requests: ResMut<Requests>,
     mut lost: ResMut<crate::pad::PadLost>,
 ) {
@@ -140,6 +151,7 @@ pub fn flow_update(
             if f.cut.is_none() {
                 f.cut = Some(CutsceneArt::new(&s.intro));
             }
+            let total = if f.outro { OUTRO_TOTAL } else { CUTSCENE_TOTAL };
             let held = any_held(&keys, &mouse, &pads);
             if held && f.hold_since < 0.0 {
                 f.hold_since = f.t;
@@ -152,19 +164,27 @@ pub fn flow_update(
             }
             // Fim: a última cena fica parada esperando um toque novo.
             if f.waiting && f.armed && any_pressed(&keys, &mouse, &pads) && !keys.just_pressed(KeyCode::Escape) {
-                requests.0 = Some(Request::Start);
                 view.visible = false;
+                if f.outro {
+                    f.go(Screen::Playing);
+                } else {
+                    requests.0 = Some(Request::Start);
+                }
                 return;
             }
             let hold_k = if f.hold_since >= 0.0 && !f.waiting { Some((f.t - f.hold_since) / HOLD) } else { None };
-            if !f.waiting && (hold_k.is_some_and(|k| k >= 1.0) || f.t >= CUTSCENE_TOTAL - 0.5) {
+            if !f.waiting && (hold_k.is_some_and(|k| k >= 1.0) || f.t >= total - 0.5) {
                 f.waiting = true;
                 f.armed = !held;
-                f.t = f.t.max(CUTSCENE_TOTAL - 0.5);
+                f.t = f.t.max(total - 0.5);
                 f.hold_since = -1.0;
             }
             if let Some(art) = &f.cut {
-                screens::cutscene(&mut view.canvas, art, f.t, f.waiting, hold_k, s.press);
+                if f.outro {
+                    screens::outro(&mut view.canvas, art, f.t, f.waiting, hold_k, s.press, s.outro_title);
+                } else {
+                    screens::cutscene(&mut view.canvas, art, f.t, f.waiting, hold_k, s.press);
+                }
             }
         }
         Screen::Menu => {
@@ -177,6 +197,10 @@ pub fn flow_update(
             let unfocused = !window.focused && !crate::game::test_start();
             if m.phase == Phase::Playing && (keys.just_pressed(KeyCode::Escape) || pad_pause || unfocused) {
                 f.go(Screen::Paused);
+            }
+            // Última arena do capítulo: o encerramento toca por cima da tela de resultado.
+            if m.phase == Phase::Victory && m.ended_for >= 1.5 && m.outro.take().is_some() {
+                f.play_outro();
             }
         }
         Screen::Paused => {

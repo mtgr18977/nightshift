@@ -98,7 +98,7 @@ fn main() {
                 (levels::animate_lifts, player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
                 game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
-                viewmodel::animate_viewmodel,
+                (viewmodel::apply_weapon_skin, viewmodel::animate_viewmodel).chain(),
                 effects::update_effects,
                 materials::sync_dynamic_lights,
                 station::animate_stations,

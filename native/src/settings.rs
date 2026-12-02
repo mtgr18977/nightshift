@@ -35,6 +35,9 @@ pub struct Settings {
     pub master: f32,
     pub sfx: f32,
     pub music: f32,
+    /// Cor das armas: 0 a de sempre, 1 a da caneca (liberada achando as 5 canecas de um capítulo).
+    pub weapon_skin: usize,
+    pub weapon_skin_unlocked: bool,
 }
 
 impl Default for Settings {
@@ -55,6 +58,8 @@ impl Default for Settings {
             master: 0.8,
             sfx: 1.0,
             music: 0.6,
+            weapon_skin: 0,
+            weapon_skin_unlocked: false,
         }
     }
 }
@@ -78,6 +83,7 @@ impl Settings {
         self.fov_offset = self.fov_offset.clamp(FOV_OFFSET.0, FOV_OFFSET.1).round();
         self.pixels = self.pixels.min(2);
         self.crosshair = self.crosshair.min(2);
+        self.weapon_skin = if self.weapon_skin_unlocked { self.weapon_skin.min(1) } else { 0 };
         for v in [&mut self.master, &mut self.sfx, &mut self.music] {
             *v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.8 };
         }
@@ -133,8 +139,8 @@ pub fn apply_globals(s: &Settings) {
 
 /// Volta tudo ao padrão, menos o idioma.
 pub fn reset() {
-    let pt = get().pt;
-    set(Settings { pt, ..Settings::default() });
+    let (pt, weapon_skin_unlocked) = (get().pt, get().weapon_skin_unlocked);
+    set(Settings { pt, weapon_skin_unlocked, ..Settings::default() });
 }
 
 /// Passo de um ajuste: tamanho dos pixels, mira, tela cheia e campo de visão

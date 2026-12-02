@@ -1,4 +1,4 @@
-import { Cutscene, chapterIntro } from './ui/Cutscene';
+import { Cutscene, chapterIntro, chapterOutro } from './ui/Cutscene';
 import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
@@ -13,6 +13,8 @@ import { Progress, type Checkpoint } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
 import { sfx } from './audio/Sound';
 import { music, type Intensity } from './audio/Music';
+import { Mug } from './world/Mug';
+import { SETTINGS, updateSettings } from './settings/settings';
 import { BossObjective, CoresObjective, ElevatorObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
@@ -57,6 +59,12 @@ function when(ms: number): string {
   return `${d.toLocaleDateString(S.locale, { day: '2-digit', month: '2-digit' })} ${hm}`;
 }
 
+/** "1:05" a partir de segundos. */
+function clock(seconds: number): string {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 /** Fração da reserva de cada arma devolvida ao fim de uma onda. */
 const WAVE_CLEAR_AMMO = 0.4;
 
@@ -98,6 +106,10 @@ export class Match implements GameSystem {
   private resumeFrom: Checkpoint | null = null;
   /** Objetivo das fases 3 a 5 (válvulas, núcleos, chefe). */
   private objective: Objective | null = null;
+  /** Caneca escondida da arena (some depois de pega). */
+  private mug: Mug | null = null;
+  /** Fim de capítulo jogado em sequência: o resumo que a tela de resultado mostra. */
+  private chapterDone: ReturnType<Progress['recordArena']> = undefined;
   /** Células do labirinto já visitadas (mini-mapa). */
   private visited = new Set<number>();
   private justUnlockedNightmare = false;
@@ -107,7 +119,10 @@ export class Match implements GameSystem {
   private lastFrame = performance.now();
   private readonly unsubscribers: (() => void)[] = [];
 
+  private readonly container: HTMLElement;
+
   constructor(container: HTMLElement, private readonly game: Game) {
+    this.container = container;
     this.level = LEVELS[0];
     this.difficulty = difficultyById('normal');
     this.readChoices();
@@ -298,8 +313,11 @@ export class Match implements GameSystem {
       } else {
         this.waves.start();
       }
+      // Cartão de título: "1-2 · Refeitório" no canto, por alguns segundos.
+      this.hud.showTitleCard(`${this.level.code} · ${t().levels[this.level.id].name}`, 3);
     }
     this.stats.timeSeconds += dt;
+    this.updateMug(dt);
     this.waves.update(dt);
     this.updateHives(dt);
     if (this.game.state !== 'victory') this.objective?.update(dt);
@@ -313,6 +331,8 @@ export class Match implements GameSystem {
 
   reset(): void {
     this.applyDifficulty();
+    this.placeMug();
+    this.chapterDone = undefined;
     this.stats = emptyStats();
     this.hives = [];
     this.hivesDestroyed = 0;
@@ -592,11 +612,56 @@ export class Match implements GameSystem {
   }
 
   // ---------- Fim de fase ----------
+  /** Põe a caneca da arena no mapa, se ela ainda não foi achada neste perfil. */
+  private placeMug(): void {
+    this.mug?.dispose();
+    this.mug = null;
+    const at = this.level.mug;
+    const map = this.game.arena.current;
+    if (!at || !map || this.progress.hasMug(this.level.id)) return;
+    this.mug = new Mug(new THREE.Vector3(...at));
+    map.group.add(this.mug.group);
+  }
+
+  private updateMug(dt: number): void {
+    const m = this.mug;
+    if (!m) return;
+    m.update(dt);
+    const feet = this.game.player.position.clone();
+    feet.y = this.game.player.feetY;
+    if (!m.reach(feet)) return;
+    m.dispose();
+    this.mug = null;
+    const ids = chapterOf(this.level).arenas.filter((a) => a.mug).map((a) => a.id);
+    const n = this.progress.addMug(this.level.id, ids);
+    const all = n === ids.length && !SETTINGS.weaponSkinUnlocked;
+    if (all) updateSettings({ weaponSkinUnlocked: true });
+    this.hud.showBanner(t().banner.mug, 2.5, all ? t().banner.mugsAll : t().banner.mugCount(n, ids.length));
+    sfx.play('heal');
+  }
+
   private win(): void {
     this.stats.wavesCleared = Math.max(this.stats.wavesCleared, this.waves.wave);
+    const ch = chapterOf(this.level);
+    const st = this.stats;
+    this.chapterDone = this.progress.recordArena(ch.id, this.level.arena - 1, ch.arenas.length - 1, this.difficulty.id, {
+      time: st.timeSeconds,
+      kills: st.kills,
+      shotsFired: st.shotsFired,
+      shotsHit: st.shotsHit,
+      damageTaken: st.damageTaken,
+    });
     this.justUnlockedNightmare = this.progress.recordClear(this.level.id, this.difficulty.id);
     this.refreshMenu();
     this.game.end('victory');
+    // Última arena do capítulo: o encerramento toca por cima da tela de resultado.
+    if (this.level.arena === ch.arenas.length && chapterOutro(ch.id)) {
+      window.setTimeout(() => {
+        if (this.game.state !== 'victory') return;
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        new Cutscene(this.container, () => this.hud.focusResult(), ch.id);
+      }, 1500);
+    }
   }
 
   private objectiveText(): string {
@@ -623,10 +688,24 @@ export class Match implements GameSystem {
       const diff = T.difficulties[this.difficulty.id].name;
       const victory = s === 'victory';
       sfx.play(victory ? 'victory' : 'defeat');
+      const done = victory ? this.chapterDone : undefined;
+      const ch = chapterOf(this.level);
+      const mugIds = ch.arenas.filter((a) => a.mug).map((a) => a.id);
+      const run = done?.run;
+      const runAcc = run && run.shotsFired > 0 ? Math.round((run.shotsHit / run.shotsFired) * 100) : 0;
       this.hud.setResult({
         victory,
         title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? R.gardenCleared : R.stationDefended) : R.youFell,
-        rows: [
+        // Fim de capítulo jogado em sequência: o resumo do capítulo inteiro.
+        rows: done && run ? [
+          [R.chapter, `${ch.number} ${T.chapters[ch.id]}`],
+          [R.difficulty, PACE.id === 'padrao' ? diff : `${diff} + ${T.paces[PACE.id].name}`],
+          [R.chapterTime, clock(run.time)],
+          [R.best, done.record ? R.newBest(clock(done.best)) : clock(done.best)],
+          [R.kills, String(run.kills)],
+          [R.accuracy, `${runAcc}% (${run.shotsHit}/${run.shotsFired})`],
+          ...(mugIds.length ? [[R.mugs, `${this.progress.mugCount(mugIds)} / ${mugIds.length}`] as [string, string]] : []),
+        ] : [
           [R.level, `${this.level.code} ${T.levels[this.level.id].name}`],
           [R.difficulty, PACE.id === 'padrao' ? diff : `${diff} + ${T.paces[PACE.id].name}`],
           goal,

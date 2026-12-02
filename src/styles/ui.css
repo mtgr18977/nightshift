@@ -56,6 +56,8 @@
 .banner { display: none; position: absolute; top: 28%; left: 50%; transform: translateX(-50%); flex-direction: column; align-items: center; gap: 6px; text-shadow: 3px 3px 0 var(--ui-ink); }
 .banner-main { font-size: 44px; font-weight: 800; letter-spacing: 0.2em; color: var(--ui-player); }
 .banner-sub { font-size: 15px; color: var(--ui-text); }
+.title-card { display: none; position: absolute; bottom: 92px; left: 24px; padding: 8px 12px; background: var(--ui-bg); border: 2px solid var(--ui-line); color: var(--ui-player); }
+.title-card.visible { display: block; }
 
 .damage-vignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 62, 165, 0.7) 100%); }
 

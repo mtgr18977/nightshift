@@ -59,6 +59,8 @@ pub struct LevelDef {
     pub objective: ObjectiveDef,
     pub flashlight: bool,
     pub minimap: bool,
+    /// Caneca escondida (pé da caneca).
+    pub mug: Option<Vec3>,
 }
 
 /// 6 cores fixas em todas as fases (contorno, sombras, texto, dano) + 10 da fase.
@@ -180,6 +182,8 @@ struct ArenaFile {
     flashlight: bool,
     #[serde(default)]
     minimap: bool,
+    #[serde(default)]
+    mug: Option<[f32; 3]>,
     waves: Vec<WaveFile>,
 }
 
@@ -264,6 +268,7 @@ fn to_level(f: ArenaFile, chapter: usize, arena: usize) -> LevelDef {
         },
         flashlight: f.flashlight,
         minimap: f.minimap,
+        mug: f.mug.map(Vec3::from_array),
     }
 }
 

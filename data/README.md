@@ -15,6 +15,7 @@ estes mesmos arquivos. Mudou aqui, muda nos dois.
   - `loopWaves`: as ondas recomeçam da última até o objetivo ser cumprido.
   - `objective.kind`: `waves`, `hives`, `valves`, `cores`, `keycard`, `elevator` ou `boss`.
   - `flashlight`, `minimap`: lanterna presa à câmera e mini-mapa.
+  - `mug`: onde fica a caneca escondida da arena (x, y do pé, z). Opcional.
 
 Nomes e textos das arenas e capítulos ficam nos arquivos de idioma
 (`src/game/i18n/` e `native/src/i18n.rs`), não aqui.

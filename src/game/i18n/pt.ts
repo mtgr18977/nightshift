@@ -23,6 +23,11 @@ export const PT = {
     ] as string[],
   },
 
+  /** Encerramento de cada capítulo (pelo id do capítulo): legenda por cena e o cartão final. */
+  outro: {
+    turno: { lines: ['', 'Setor de cultivo.', 'A comida de todo mundo está aqui.'], title: 'Capítulo 2 · Verde' },
+  } as Record<string, { lines: string[]; title: string }>,
+
   splash: {
     press: 'PRESSIONE QUALQUER TECLA',
     aria: (title: string) => `${title}. Pressione qualquer tecla para começar`,
@@ -140,6 +145,9 @@ export const PT = {
 
   banner: {
     gameLoaded: 'JOGO CARREGADO',
+    mug: 'CANECA',
+    mugCount: (n: number, total: number) => `${n} / ${total}`,
+    mugsAll: 'Cor nova das armas liberada nos Ajustes',
     waveIncoming: (n: number) => `Onda ${n} a caminho`,
     reinforcements: 'Reforços chegando',
     lastWave: 'Última onda',
@@ -176,6 +184,11 @@ export const PT = {
     hivesDestroyed: 'Colmeias destruídas',
     wavesCleared: 'Ondas concluídas',
     nightmareUnlocked: 'PESADELO DESBLOQUEADO',
+    chapter: 'Capítulo',
+    chapterTime: 'Tempo do capítulo',
+    best: 'Recorde',
+    newBest: (time: string) => `${time} (novo)`,
+    mugs: 'Canecas',
   },
 
   objectives: {
@@ -258,6 +271,8 @@ export const PT = {
     crosshairOptions: { pequena: 'Pequena', media: 'Média', grande: 'Grande' } as Record<string, string>,
     fps: 'Medidor de FPS',
     fpsHint: 'A tecla F3 também liga e desliga o medidor.',
+    weaponSkin: 'Cor das armas',
+    weaponSkinOptions: { padrao: 'Padrão', caneca: 'Caneca' } as Record<string, string>,
     reset: 'Restaurar padrões',
     back: 'Voltar',
     on: 'Sim',
