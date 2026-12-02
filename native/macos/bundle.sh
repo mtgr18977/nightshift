@@ -12,6 +12,10 @@ rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/night_shift"
 cp macos/Info.plist "$APP/Contents/Info.plist"
+cp icon/icon.icns "$APP/Contents/Resources/NightShift.icns"
+# Versão do app = versão do Cargo.toml.
+VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 # Assinatura local (ad hoc): basta para rodar no Apple Silicon.
 # A assinatura com Developer ID e o reconhecimento da Apple ficam para a etapa da Steam.
 codesign --force --deep --sign - "$APP"

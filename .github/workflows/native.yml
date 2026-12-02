@@ -77,6 +77,9 @@ jobs:
           mkdir -p dist/NightShift
           cp target/${{ matrix.target }}/release/night_shift dist/NightShift/NightShift
           chmod +x dist/NightShift/NightShift
+          cp icon/icon-256.png dist/NightShift/NightShift.png
+          cp linux/criar-atalho.sh dist/NightShift/criar-atalho.sh
+          chmod +x dist/NightShift/criar-atalho.sh
           tar -C dist -czf dist/NightShift-linux-x64.tar.gz NightShift
       - uses: actions/upload-artifact@v4
         with:
@@ -121,7 +124,7 @@ jobs:
             echo "|---|---|---|"
             echo "| Mac (Apple Silicon) | [NightShift-macos-arm64.dmg]($BASE/NightShift-macos-arm64.dmg) | Abra o .dmg e arraste o Night Shift para Aplicativos. Na primeira vez, veja abaixo como liberar. |"
             echo "| Windows x64 | [NightShift-windows-x64.zip]($BASE/NightShift-windows-x64.zip) | Descompacte e abra NightShift.exe. Se o SmartScreen avisar, clique em Mais informações e depois em Executar assim mesmo. |"
-            echo "| Linux x64 | [NightShift-linux-x64.tar.gz]($BASE/NightShift-linux-x64.tar.gz) | Descompacte e rode ./NightShift |"
+            echo "| Linux x64 | [NightShift-linux-x64.tar.gz]($BASE/NightShift-linux-x64.tar.gz) | Descompacte e rode ./NightShift. Para ter o jogo no menu de aplicativos, com ícone, rode ./criar-atalho.sh uma vez. |"
             echo
             echo "### Mac: liberar na primeira vez"
             echo

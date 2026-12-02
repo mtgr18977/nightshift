@@ -57,6 +57,8 @@ fn main() {
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Night Shift".into(),
+            // Classe da janela no Linux (liga a janela ao atalho .desktop).
+            name: Some("night_shift".into()),
             resolution: (1280, 800).into(),
             present_mode: PresentMode::AutoVsync,
             ..default()
@@ -84,6 +86,7 @@ fn main() {
         .init_resource::<pixel::Fov>()
         .init_resource::<materials::Flashlight>()
         .init_resource::<levels::LoadedLevel>()
+        .add_systems(Update, set_window_icon)
         .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match, menu::setup_menu, canvas::setup_canvas, settings::setup_fps).chain())
         .add_systems(
             Update,
@@ -145,4 +148,22 @@ fn setup(
     enemies::setup_enemies(&mut commands, &mut meshes, &mut mats, &mut fx, &light);
     commands.insert_resource(light);
     commands.insert_resource(level);
+}
+
+/// Ícone da janela (barra de título no Windows, barra de tarefas no Linux X11).
+/// No Mac o ícone vem do .app. A janela nasce depois do Startup, então tenta
+/// a cada quadro até conseguir.
+fn set_window_icon(mut done: Local<bool>, window: Query<Entity, With<PrimaryWindow>>, _main_thread: bevy::ecs::system::NonSendMarker) {
+    if *done {
+        return;
+    }
+    let Ok(entity) = window.single() else { return };
+    bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
+        let Some(w) = ww.get_window(entity) else { return };
+        let rgba = include_bytes!("../icon/icon-64.rgba").to_vec();
+        if let Ok(icon) = winit::window::Icon::from_rgba(rgba, 64, 64) {
+            w.set_window_icon(Some(icon));
+        }
+        *done = true;
+    });
 }

@@ -6,6 +6,19 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.7.1] - 2026-12-02
+
+### Adicionado
+
+#### Versão nativa
+
+- Ícone do jogo em pixel art (o Sassamaru de plantão, sob a lua) no Mac (app e .dmg), no Windows (.exe e barra de tarefas) e no Linux (janela e atalho).
+- Linux: `criar-atalho.sh` põe o Night Shift no menu de aplicativos, com o ícone.
+
+### Corrigido
+
+- Mac: o app mostrava a versão 0.1.0 em Sobre; agora mostra a versão certa.
+
 ## [0.7.0] - 2026-12-01
 
 ### Adicionado
