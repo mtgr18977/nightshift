@@ -6,6 +6,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.14.0] - 2026-12-02
+
+### Adicionado
+
+- Arena 1-5, Mercado Noturno: barracas coloridas em duas colunas, com telhados ligados por tábuas que viram rota alta, varais de lanternas e um jirau escondido no canto nordeste, com estação de vida. O objetivo é segurar o elevador de carga: ficar 3 minutos na plataforma (o relógio só corre com o jogador em cima). As ondas se repetem até lá.
+- Chefe novo, o Carregador: empilhadeira que chega no elevador. A frente é blindada e o motor nas costas é o ponto fraco. Joga rajadas de caixotes; com 2/3 da vida passa a investir em linha reta e fica parado um tempo depois, de costas expostas. Com 1/3, fica mais rápido e chama Faxineiros.
+
 ## [0.13.0] - 2026-12-02
 
 ### Adicionado

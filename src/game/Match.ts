@@ -13,7 +13,7 @@ import { Progress, type Checkpoint } from './levels/progress';
 import { PACE, PACES, setPace, type PaceId } from './pace';
 import { sfx } from './audio/Sound';
 import { music, type Intensity } from './audio/Music';
-import { BossObjective, CoresObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
+import { BossObjective, CoresObjective, ElevatorObjective, ValvesObjective, type Objective, type ObjectiveHost } from './levels/objectives';
 
 /** O que o Match precisa do sistema de combate (armas + inimigos). */
 export interface CombatPort {
@@ -389,6 +389,8 @@ export class Match implements GameSystem {
         return new CoresObjective(host, 'keycard', [], [['crawler', 2], ['sweeper', 2]]);
       case 'boss':
         return new BossObjective(host);
+      case 'elevator':
+        return new ElevatorObjective(host, o.hold, o.radius);
       default:
         return null;
     }

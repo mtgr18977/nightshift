@@ -248,6 +248,38 @@ export const HEART = {
   projectileDamage: 9,
 } as const;
 
+/** Carregador: empilhadeira, chefe do Mercado Noturno. Ponto fraco: o motor nas costas. */
+export const LOADER = {
+  maxHp: 1600,
+  radius: 1.5,
+  /** Altura do centro do corpo (m). */
+  height: 0.9,
+  driveSpeed: 2.6,
+  /** Giro (rad/s) dirigindo e correndo. */
+  turnRate: 1.3,
+  chargeTurnRate: 0.25,
+  /** Dano por zona: frente blindada, corpo, motor. */
+  frontZone: 0.3,
+  engineZone: 2,
+  /** Caixotes: tiros por rajada, abertura (rad), intervalo (s) e dano. */
+  volley: 3,
+  volleySpread: 0.18,
+  volleyEvery: 3.2,
+  volleyDamage: 14,
+  /** Investida (a partir da fase 2): aviso, velocidade, distância, pausa depois. */
+  chargeEvery: 6,
+  chargeWindup: 1.1,
+  chargeSpeed: 11,
+  chargeMax: 18,
+  chargeRecover: 1.6,
+  chargeDamage: 30,
+  /** Encostar nele dirigindo. */
+  contactDamage: 8,
+  contactCooldown: 1,
+  /** Fase 3: o objetivo chama Faxineiros a cada tantos segundos. */
+  sweepersEvery: 12,
+} as const;
+
 /** Colmeia da Estufa: alvo parado que solta vespas. */
 export const HIVE = {
   maxHp: 300,

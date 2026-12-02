@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Game } from '../Game';
 import type { EnemyKind } from '../enemies/Enemy';
 import type { Heart } from '../enemies/Heart';
+import type { Loader } from '../enemies/Loader';
+import { LOADER } from '../combat/config';
 import type { WaveEnemy } from '../waves/WaveManager';
 import type { Difficulty } from './difficulty';
 import { t } from '../i18n';
@@ -289,5 +291,122 @@ export class BossObjective implements Objective {
     for (let s = 1; s <= stage; s++) this.host.game.arena.current?.dropRing?.(s, false);
     this.stage = stage;
     if (this.boss && typeof d.hp === 'number' && d.hp > 0) this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * Math.min(1, d.hp)));
+  }
+}
+
+/**
+ * Mercado Noturno: segurar a plataforma do elevador (o tempo só corre com o
+ * jogador em cima) e, quando ele chega, derrotar o Carregador. Na fase 3 do
+ * chefe, Faxineiros chegam de tempos em tempos.
+ */
+export class ElevatorObjective implements Objective {
+  get victoryTitle(): string {
+    return t().objectives.elevator.victory;
+  }
+  private held = 0;
+  private on = false;
+  private boss: Loader | null = null;
+  private stage = 0;
+  private sweepTimer: number = LOADER.sweepersEvery;
+  /** Reforços já chamados durante a espera (1/3 e 2/3 do tempo). */
+  private calls = 0;
+  private savedHp = 1;
+
+  constructor(private readonly host: ObjectiveHost, private readonly hold: number, private readonly radius: number) {}
+
+  private get map() {
+    return this.host.game.arena.current;
+  }
+
+  start(): void {
+    this.held = 0;
+    this.calls = 0;
+    this.boss = null;
+    this.stage = 0;
+    this.map?.setMarker?.('exit', 0, 0);
+    this.host.banner(t().objectives.elevator.start, 3, t().objectives.elevator.startSub);
+  }
+
+  update(dt: number): void {
+    if (this.held < this.hold) {
+      const spot = this.map?.elevatorSpot;
+      const p = this.host.game.player.position;
+      this.on = !!spot && Math.hypot(p.x - spot.x, p.z - spot.z) < this.radius && p.y - 1.65 < 1;
+      this.map?.setMarker?.('exit', 0, this.on ? 1 : 0);
+      if (!this.on) return;
+      this.held = Math.min(this.hold, this.held + dt);
+      const third = Math.floor((this.held / this.hold) * 3);
+      if (third > this.calls && third < 3) {
+        this.calls = third;
+        this.host.spawnNear('crawler', 2);
+        this.host.checkpoint();
+      }
+      if (this.held >= this.hold) this.arrive();
+      return;
+    }
+    const b = this.boss;
+    if (!b) return;
+    if (!b.alive) {
+      this.boss = null;
+      this.host.win();
+      return;
+    }
+    if (b.stage > this.stage) {
+      this.stage = b.stage;
+      this.host.spawnNear('drone', 2);
+      this.host.checkpoint();
+    }
+    if (this.stage >= 2) {
+      this.sweepTimer -= dt;
+      if (this.sweepTimer <= 0) {
+        this.sweepTimer = LOADER.sweepersEvery;
+        this.host.spawnNear('sweeper', 2);
+      }
+    }
+  }
+
+  /** O elevador chegou: sai o Carregador. */
+  private arrive(): void {
+    this.map?.setMarker?.('exit', 0, 0);
+    const spot = this.map?.bossSpot ?? new THREE.Vector3(0, 0, -9);
+    this.boss = this.host.spawn('loader', spot.clone(), 1, this.host.difficulty.enemyHp)[0] as unknown as Loader;
+    if (this.savedHp < 1) this.boss.hp = Math.max(1, Math.round(this.boss.maxHp * this.savedHp));
+    this.stage = this.boss.stage;
+    this.host.banner(t().objectives.elevator.boss, 3, t().objectives.elevator.bossSub);
+    this.host.checkpoint();
+  }
+
+  private clock(): string {
+    const left = Math.ceil(this.hold - this.held);
+    return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  }
+
+  get bossFraction(): number {
+    return this.boss ? this.boss.hp / this.boss.maxHp : 0;
+  }
+
+  text(): string {
+    const E = t().objectives.elevator;
+    if (this.held < this.hold) return this.on ? E.hud(this.clock()) : E.away(this.clock());
+    return E.bossHud(Math.ceil(this.bossFraction * 100));
+  }
+  resultRow(): [string, string] {
+    const E = t().objectives.elevator;
+    const B = t().objectives.boss;
+    if (this.held < this.hold) return [E.rowHold, this.clock()];
+    return [E.row, this.boss && this.boss.alive ? B.hp(Math.ceil(this.bossFraction * 100)) : B.destroyed];
+  }
+  prompt(): null {
+    return null;
+  }
+  save(): unknown {
+    return { held: this.held, hp: this.boss ? this.bossFraction : 1 };
+  }
+  restore(data: unknown): void {
+    const d = (data ?? {}) as { held?: number; hp?: number };
+    this.held = Math.max(0, Math.min(this.hold, d.held ?? 0));
+    this.calls = Math.floor((this.held / this.hold) * 3);
+    this.savedHp = typeof d.hp === 'number' && d.hp > 0 ? Math.min(1, d.hp) : 1;
+    if (this.held >= this.hold) this.arrive();
   }
 }
