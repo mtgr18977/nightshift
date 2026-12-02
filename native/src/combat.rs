@@ -15,6 +15,10 @@ use crate::rng::Rng;
 use crate::viewmodel::Muzzle;
 use crate::weapon::{Arsenal, FireRequest, HitscanShot};
 
+/// Marcas de dano direcional ao mesmo tempo e quanto cada uma dura (s).
+pub const HIT_MARKS: usize = 4;
+pub const HIT_MARK_LIFE: f32 = 1.2;
+
 /// Vida do jogador e o que a HUD precisa para reagir.
 #[derive(Resource)]
 pub struct Health {
@@ -26,11 +30,13 @@ pub struct Health {
     pub taken: f32,
     /// Multiplicador de dano da dificuldade.
     pub mult: f32,
+    /// Marcas de dano direcional: de onde veio (x, z no mundo, a partir dos olhos) e vida (s).
+    pub hits: Vec<(Vec2, f32)>,
 }
 
 impl Default for Health {
     fn default() -> Self {
-        Self { health: PLAYER_MAX_HEALTH, max: PLAYER_MAX_HEALTH, damage_level: 0.0, taken: 0.0, mult: 1.0 }
+        Self { health: PLAYER_MAX_HEALTH, max: PLAYER_MAX_HEALTH, damage_level: 0.0, taken: 0.0, mult: 1.0, hits: vec![] }
     }
 }
 
@@ -52,6 +58,28 @@ impl Health {
 }
 
 impl Health {
+    /// Dano vindo de um ponto do mundo: além do dano, marca de que lado veio.
+    pub fn take_from(&mut self, amount: f32, from: Vec3, eye: Vec3) {
+        if amount <= 0.0 || self.health <= 0.0 {
+            return;
+        }
+        self.take(amount);
+        let d = Vec2::new(from.x - eye.x, from.z - eye.z);
+        if d.length_squared() < 0.01 {
+            return;
+        }
+        let d = d.normalize();
+        // Perto de uma marca que já existe (menos de 30°): só renova a marca.
+        if let Some(h) = self.hits.iter_mut().find(|(o, _)| o.dot(d) > 0.866) {
+            *h = (d, HIT_MARK_LIFE);
+            return;
+        }
+        if self.hits.len() >= HIT_MARKS {
+            self.hits.remove(0);
+        }
+        self.hits.push((d, HIT_MARK_LIFE));
+    }
+
     /// Cura até o máximo. Devolve quanto curou.
     pub fn heal(&mut self, amount: f32) -> f32 {
         let before = self.health;
@@ -310,7 +338,7 @@ pub fn combat_update(
         let d = dist_to_segment(p, eye - Vec3::Y * EYE_TO_CHEST, eye);
         if d < mortar::RADIUS {
             let dmg = mortar::DAMAGE + (mortar::MIN_DAMAGE - mortar::DAMAGE) * (d / mortar::RADIUS);
-            health.take((dmg * mortar::SELF_DAMAGE).round());
+            health.take_from((dmg * mortar::SELF_DAMAGE).round(), p, eye);
         }
         let mut total = 0.0;
         let mut any_kill = false;
@@ -332,6 +360,10 @@ pub fn combat_update(
     }
 
     health.damage_level = (health.damage_level - dt * 1.5).max(0.0);
+    for h in &mut health.hits {
+        h.1 -= dt;
+    }
+    health.hits.retain(|h| h.1 > 0.0);
 }
 
 /// A vez dos inimigos: pensam e atacam, explodem, morrem, e os projéteis voam.
@@ -356,8 +388,8 @@ pub fn enemies_update(
     for (p, color, n) in out.sparks {
         fx.sparks_at(p, Vec3::Y, color, n, 3.0);
     }
-    for (amount, _) in out.damage {
-        health.take(amount);
+    for (amount, from) in out.damage {
+        health.take_from(amount, from, eye);
     }
     use crate::audio::{Sfx, play_at, play_with};
     for (from, _, _) in out.projectiles {
@@ -382,12 +414,12 @@ pub fn enemies_update(
             play_with(Sfx::Explosion, Some(c), 1.0, r / 4.0);
             blast_rumble(c.distance(eye), (r / 4.0).clamp(0.5, 1.5));
             let hurt = en.explode(c, r, d, src, eye);
-            health.take(hurt);
+            health.take_from(hurt, c, eye);
         }
     }
     let (hits, impacts) = en.update_projectiles(dt, eye, &level.colliders);
-    for (dmg, _) in hits {
-        health.take(dmg);
+    for (dmg, from) in hits {
+        health.take_from(dmg, from, eye);
     }
     for (p, n, on_player) in impacts {
         if on_player {

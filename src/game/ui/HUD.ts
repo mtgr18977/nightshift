@@ -34,7 +34,13 @@ export interface HUDData {
   prompt?: { text: string; progress: number } | null;
   /** Minimapa do Arquivo, ou null nas outras fases. */
   minimap?: MinimapData | null;
+  /** Para onde o jogador olha (rad), para as marcas de dano direcional. */
+  yaw?: number;
 }
+
+/** Marcas de dano direcional ao mesmo tempo e quanto cada uma dura (s). */
+const HIT_MARKS = 4;
+const HIT_MARK_LIFE = 1.2;
 
 /** O que o minimapa desenha: labirinto, células visitadas, jogador, núcleos e saída. */
 export interface MinimapData {
@@ -178,6 +184,9 @@ export class HUD {
   private titleTimer = 0;
   private hitTimer = 0;
   private damageLevel = 0;
+  /** Marcas de dano: de onde veio (x, z no mundo, a partir dos olhos) e vida (s). */
+  private hits: { x: number; z: number; life: number }[] = [];
+  private readonly hitMarks: HTMLDivElement[] = [];
   private last: Partial<HUDData> = {};
   private readonly rl = new Relabel();
 
@@ -262,6 +271,11 @@ export class HUD {
     this.hud.appendChild(this.minimap);
     this.damage = el('div', 'damage-vignette');
     this.hud.appendChild(this.damage);
+    for (let i = 0; i < HIT_MARKS; i++) {
+      const m = el('div', 'hit-dir');
+      this.hitMarks.push(m);
+      this.hud.appendChild(m);
+    }
     this.root.appendChild(this.hud);
 
     // ---------- Menu inicial (em etapas, ver MainMenu) ----------
@@ -518,6 +532,42 @@ export class HUD {
       this.damageLevel = Math.max(0, this.damageLevel - dt * 1.5);
       this.damage.style.opacity = String(this.damageLevel);
     }
+    this.updateHitMarks(dt, d.yaw ?? 0);
+  }
+
+  /** Dano vindo de uma direção do mundo (x, z, a partir dos olhos). */
+  damageFrom(x: number, z: number): void {
+    const len = Math.hypot(x, z);
+    if (len < 0.1) return;
+    x /= len;
+    z /= len;
+    // Perto de uma marca que já existe (menos de 30°): só renova a marca.
+    const near = this.hits.find((h) => h.x * x + h.z * z > 0.866);
+    if (near) {
+      Object.assign(near, { x, z, life: HIT_MARK_LIFE });
+      return;
+    }
+    if (this.hits.length >= HIT_MARKS) this.hits.shift();
+    this.hits.push({ x, z, life: HIT_MARK_LIFE });
+  }
+
+  /** Marcas numa elipse perto da borda; o ângulo acompanha para onde o jogador olha agora. */
+  private updateHitMarks(dt: number, yaw: number): void {
+    for (const h of this.hits) h.life -= dt;
+    this.hits = this.hits.filter((h) => h.life > 0);
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    this.hitMarks.forEach((m, i) => {
+      const h = this.hits[i];
+      if (!h) {
+        m.style.opacity = '0';
+        return;
+      }
+      const a = Math.atan2(h.x * rx + h.z * rz, h.x * fx + h.z * fz);
+      // Some em degraus, como o resto da HUD.
+      m.style.opacity = String(Math.min(1, Math.ceil((h.life / HIT_MARK_LIFE) * 4) / 4) * 0.9);
+      m.style.transform = `translate(-50%, -50%) translate(${Math.sin(a) * 40}vw, ${-Math.cos(a) * 38}vh) rotate(${a}rad)`;
+    });
   }
 
   /** Contagem regressiva entre ondas: número grande no centro; null esconde. */

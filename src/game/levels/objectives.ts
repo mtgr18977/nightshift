@@ -37,6 +37,8 @@ export interface Objective {
   save(): unknown;
   /** Volta ao estado salvo. Chamar logo depois de start(). */
   restore(data: unknown): void;
+  /** Um chefe chamado pelo objetivo está em campo (troca a música). */
+  readonly bossActive?: boolean;
 }
 
 function flags(data: unknown, n: number): boolean[] {
@@ -271,6 +273,10 @@ export class BossObjective implements Objective {
     return this.boss ? this.boss.hp / this.boss.maxHp : 0;
   }
 
+  get bossActive(): boolean {
+    return !!this.boss;
+  }
+
   text(): string {
     return t().objectives.boss.hud(Math.ceil(this.bossFraction * 100));
   }
@@ -383,6 +389,10 @@ export class ElevatorObjective implements Objective {
 
   get bossFraction(): number {
     return this.boss ? this.boss.hp / this.boss.maxHp : 0;
+  }
+
+  get bossActive(): boolean {
+    return !!this.boss;
   }
 
   text(): string {

@@ -214,6 +214,30 @@ fn vignette_image() -> Image {
     ui_image(w, h, data, true)
 }
 
+/// Marca de dano direcional: trapézio coral com contorno escuro, a borda larga virada para fora.
+fn hit_mark_image() -> Image {
+    let (w, h) = (18i32, 5i32);
+    let core = |x: i32, y: i32| (1..=3).contains(&y) && x >= 1 + 2 * (y - 1) && x < 17 - 2 * (y - 1);
+    let mut data = vec![0u8; (w * h * 4) as usize];
+    let (c, o) = (rgb(palette::CORAL), rgb(palette::NOITE));
+    for y in 0..h {
+        for x in 0..w {
+            let px = if core(x, y) {
+                Some(c)
+            } else if (-1..=1).any(|dy| (-1..=1).any(|dx| core(x + dx, y + dy))) {
+                Some(o)
+            } else {
+                None
+            };
+            if let Some(p) = px {
+                let i = ((y * w + x) * 4) as usize;
+                data[i..i + 4].copy_from_slice(&[p[0], p[1], p[2], 255]);
+            }
+        }
+    }
+    ui_image(w as u32, h as u32, data, false)
+}
+
 // ---------------------------------------------------------------------------
 // Montagem
 
@@ -245,6 +269,7 @@ pub struct HudNodes {
     charge_box: Entity,
     charge_fill: Entity,
     vignette: Entity,
+    hit_marks: Vec<Entity>,
 }
 
 pub(crate) fn ptext(commands: &mut Commands, images: &mut Assets<Image>, text: &str, scale: u32, color: u32) -> Entity {
@@ -298,6 +323,30 @@ pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         ))
         .id();
     commands.entity(root).add_child(vignette);
+
+    // Marcas de dano direcional, numa elipse perto da borda.
+    let mark = images.add(hit_mark_image());
+    let hit_marks: Vec<Entity> = (0..crate::combat::HIT_MARKS)
+        .map(|_| {
+            let e = commands
+                .spawn((
+                    ImageNode { image: mark.clone(), color: Color::srgba(1.0, 1.0, 1.0, 0.0), ..default() },
+                    Node {
+                        width: Val::Px(72.0),
+                        height: Val::Px(20.0),
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(50.0),
+                        top: Val::Percent(50.0),
+                        margin: UiRect { left: Val::Px(-36.0), top: Val::Px(-10.0), ..default() },
+                        ..default()
+                    },
+                    UiTransform::IDENTITY,
+                ))
+                .id();
+            commands.entity(root).add_child(e);
+            e
+        })
+        .collect();
 
     // Mira no centro.
     let cross = commands
@@ -394,6 +443,7 @@ pub fn setup_hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         charge_box,
         charge_fill,
         vignette,
+        hit_marks,
     });
 }
 
@@ -422,6 +472,7 @@ pub fn update_hud(
     mut nodes: Query<&mut Node, Without<PixelText>>,
     mut colors: Query<(&mut BackgroundColor, Option<&mut BorderColor>)>,
     mut vignette: Query<&mut ImageNode, Without<PixelText>>,
+    (mut marks, player): (Query<&mut UiTransform>, Single<&Transform, With<crate::player::Player>>),
 ) {
     let s = t();
     // Vida.
@@ -472,6 +523,24 @@ pub fn update_hud(
 
     if let Ok(mut img) = vignette.get_mut(hud.vignette) {
         img.color = Color::srgba(1.0, 1.0, 1.0, health.damage_level);
+    }
+
+    // Dano direcional: o ângulo acompanha para onde o jogador olha agora.
+    let f = player.rotation * Vec3::NEG_Z;
+    let r = player.rotation * Vec3::X;
+    let (f, r) = (Vec2::new(f.x, f.z).normalize_or_zero(), Vec2::new(r.x, r.z).normalize_or_zero());
+    for (i, e) in hud.hit_marks.iter().enumerate() {
+        let hit = health.hits.get(i);
+        if let Ok(mut img) = vignette.get_mut(*e) {
+            // Some em degraus, como o resto da HUD.
+            let a = hit.map(|h| ((h.1 / crate::combat::HIT_MARK_LIFE * 4.0).ceil() / 4.0).min(1.0)).unwrap_or(0.0);
+            img.color = Color::srgba(1.0, 1.0, 1.0, a * 0.9);
+        }
+        if let (Some((d, _)), Ok(mut tf)) = (hit, marks.get_mut(*e)) {
+            let ang = d.dot(r).atan2(d.dot(f));
+            tf.translation = Val2::new(Val::Vw(ang.sin() * 40.0), Val::Vh(-ang.cos() * 38.0));
+            tf.rotation = Rot2::radians(ang);
+        }
     }
 }
 

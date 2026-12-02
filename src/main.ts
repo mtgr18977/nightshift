@@ -62,7 +62,10 @@ if (!hasWebGL()) {
         sfx.play(killed ? 'kill' : 'hit');
       },
       onEnemyKilled: (enemy) => match?.recordKill(enemy),
-      onPlayerDamaged: (amount) => sfx.play('hurt', { gain: Math.min(1, 0.5 + amount / 40) }),
+      onPlayerDamaged: (amount, dir) => {
+        sfx.play('hurt', { gain: Math.min(1, 0.5 + amount / 40) });
+        match?.hud.damageFrom(dir.x, dir.z);
+      },
       onReloadStart: () => sfx.play('reloadStart'),
       onReloadEnd: () => sfx.play('reloadEnd'),
       onWeaponSwitch: () => sfx.play('switch'),

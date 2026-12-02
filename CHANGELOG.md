@@ -6,6 +6,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.16.0] - 2026-12-02
+
+### Adicionado
+
+- Música própria para cada arena do capítulo 1: variações do tema da Vigília (Refeitório mais leve, Dormitórios mais lento e grave, Coliseu mais rápido, Mercado em escala menor harmônica) e um tema novo para o Carregador, que entra quando ele chega no elevador.
+- Sons de ambiente: geladeira zumbindo no Refeitório, ventilação nos Dormitórios e lanternas estalando no Mercado Noturno. Seguem o volume dos efeitos e abaixam na pausa.
+- Dano direcional: uma marca coral perto da borda da tela mostra de que lado veio o dano e acompanha quando o jogador gira.
+
+### Alterado
+
+- Refeitório com mais inimigos nas 3 ondas (inclui um Prisma na 2ª) e Coliseu com inimigos um pouco mais resistentes, para o capítulo ficar mais difícil a cada arena.
+
 ## [0.15.0] - 2026-12-02
 
 ### Adicionado
