@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use crate::arena::Aabb;
 use crate::combat::cast;
 use crate::combat_config::{
-    self as cc, EYE_TO_CHEST, crawler as CR, drone as DR, guardian as GU, prism as PR, sentinel as SE, specter as SP,
+    self as cc, EYE_TO_CHEST, crawler as CR, drone as DR, guardian as GU, loader as LO, prism as PR, sentinel as SE, specter as SP,
     sweeper as SW, wasp as WA,
 };
 use crate::materials::{self, EffectMaterial, Kind as MK, SceneLighting, WorldMaterial, lin};
@@ -34,6 +34,7 @@ pub enum EnemyKind {
     Prism,
     Hive,
     Heart,
+    Loader,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -362,8 +363,25 @@ struct HeartB {
     core_m: usize,
 }
 
+struct LoaderB {
+    heading: f32,
+    volley_timer: f32,
+    charge_timer: f32,
+    charge_left: f32,
+    contact_timer: f32,
+    roll: f32,
+    lift: f32,
+    forks: usize,
+    crate_n: usize,
+    wheels: [usize; 4],
+    hull: usize,
+    engine: usize,
+    beacon: usize,
+}
+
 enum Brain {
     None,
+    Loader(LoaderB),
     Drone(DroneB),
     Crawler(CrawlerB),
     Sweeper(SweeperB),
@@ -543,6 +561,7 @@ impl Enemy {
             Brain::Prism(b) => prism_tick(self, b, dt, ctx),
             Brain::Hive(b) => hive_tick(self, b, dt, ctx),
             Brain::Heart(b) => heart_tick(self, b, dt, ctx),
+            Brain::Loader(b) => loader_tick(self, b, dt, ctx),
             Brain::None => {}
         }
         self.brain = brain;
@@ -1139,6 +1158,209 @@ fn sweeper_tick(e: &mut Enemy, s: &mut SweeperB, dt: f32, ctx: &mut Ctx) {
     }
     let f = e.flash();
     e.em_rgb(s.hull, f * 1.5);
+    let col = e.bar_color();
+    e.update_bar(ctx.cam_rot, e.hp / e.max_hp, col);
+}
+
+// ---------------------------------------------------------------------------
+// Carregador (chefe do Mercado Noturno)
+
+impl Enemy {
+    /// Carregador: fase (0, 1 ou 2) pela vida que sobra.
+    pub fn stage(&self) -> usize {
+        let f = self.hp / self.max_hp;
+        if f <= 1.0 / 3.0 {
+            2
+        } else if f <= 2.0 / 3.0 {
+            1
+        } else {
+            0
+        }
+    }
+}
+
+fn loader_build(b: &mut Build) -> Brain {
+    let bx = |b: &mut Build, key: &'static str, w: f32, h: f32, d: f32| b.geo(key, move || meshes::boxy(w, h, d));
+    let chassis = bx(b, "loader.chassis", 2.2, 0.9, 3.0);
+    let counter = bx(b, "loader.counter", 2.2, 0.7, 0.6);
+    let post = bx(b, "loader.post", 0.1, 1.5, 0.1);
+    let roof = bx(b, "loader.roof", 2.1, 0.12, 1.7);
+    let beacon_g = bx(b, "loader.beacon", 0.3, 0.2, 0.3);
+    let engine_g = bx(b, "loader.engine", 1.3, 0.7, 0.4);
+    let grill = bx(b, "loader.grill", 1.0, 0.45, 0.06);
+    let mast = bx(b, "loader.mast", 0.15, 2.6, 0.15);
+    let fork = bx(b, "loader.fork", 0.15, 0.08, 1.4);
+    let crate_g = bx(b, "loader.crate", 1.0, 0.8, 1.0);
+    let wheel_g = b.geo("loader.wheel", || meshes::cylinder(0.42, 0.42, 0.3, 10).rotated_by(rz(FRAC_PI_2)));
+    let hull = b.mat(MK::Toon, palette::LARANJA, None);
+    let engine = b.mat(MK::Toon, palette::NOITE, Some((palette::MAGENTA, 1.6)));
+    let beacon = b.mat(MK::Toon, palette::NOITE, Some((palette::CORAL, 0.4)));
+    let dark = b.mat(MK::Toon, palette::AMEIXA, None);
+    let black = b.mat(MK::Toon, palette::NOITE, None);
+    let crate_m = b.mat(MK::Toon, palette::PESSEGO, None);
+    // Chassi, contrapeso atrás e a cabine (4 colunas e teto).
+    b.part(1, chassis, hull, at(0.0, -0.1, 0.0));
+    b.part(1, counter, dark, at(0.0, 0.55, 1.1));
+    for (x, z) in [(-0.95, -0.9), (0.95, -0.9), (-0.95, 0.6), (0.95, 0.6)] {
+        b.part(1, post.clone(), black, at(x, 1.1, z));
+    }
+    b.part(1, roof, hull, at(0.0, 1.85, -0.15));
+    b.part(1, beacon_g, beacon, at(0.0, 2.02, -0.15));
+    // Motor nas costas: a grade brilha (o ponto fraco).
+    b.part(1, engine_g, dark, at(0.0, 0.05, 1.7));
+    b.part(1, grill, engine, at(0.0, 0.05, 1.92));
+    // Mastro e garfos na frente; os garfos sobem para jogar o caixote.
+    for x in [-0.7, 0.7] {
+        b.part(1, mast.clone(), black, at(x, 0.75, -1.6));
+    }
+    let forks = b.group(1, at(0.0, -0.55, -1.75));
+    for x in [-0.5, 0.5] {
+        b.part(forks, fork.clone(), dark, at(x, 0.0, -0.65));
+    }
+    let crate_n = b.part(forks, crate_g, crate_m, at(0.0, 0.45, -0.7));
+    let mut wheels = [0; 4];
+    for (i, (x, z)) in [(-1.15, -1.0), (1.15, -1.0), (-1.15, 1.0), (1.15, 1.0)].into_iter().enumerate() {
+        wheels[i] = b.part(1, wheel_g.clone(), black, at(x, -0.5, z));
+    }
+    // Hitboxes: frente blindada (mastro e garfos), motor e corpo.
+    b.hit(true, v3(0.0, 0.5, -1.9), Shape::Box(v3(1.1, 1.2, 0.5)), LO::FRONT_ZONE);
+    b.hit(true, v3(0.0, 0.05, 1.72), Shape::Box(v3(0.7, 0.45, 0.25)), LO::ENGINE_ZONE);
+    b.hit(true, v3(0.0, 0.5, 0.0), Shape::Box(v3(1.15, 1.2, 1.4)), 1.0);
+    b.bar(2.6, 2.2);
+    if let Some(bar) = &mut b.bar {
+        bar.shown = true;
+    }
+    Brain::Loader(LoaderB {
+        heading: 0.0,
+        volley_timer: 2.0,
+        charge_timer: LO::CHARGE_EVERY,
+        charge_left: 0.0,
+        contact_timer: 0.0,
+        roll: 0.0,
+        lift: 0.0,
+        forks,
+        crate_n,
+        wheels,
+        hull,
+        engine,
+        beacon,
+    })
+}
+
+fn loader_tick(e: &mut Enemy, s: &mut LoaderB, dt: f32, ctx: &mut Ctx) {
+    let mut to = ctx.eye - e.pos;
+    to.y = 0.0;
+    let dist = to.length();
+    let want = (-to.x).atan2(-to.z);
+    let stage = e.stage();
+    s.contact_timer -= dt;
+
+    let mut speed = 0.0;
+    let mut turn = LO::TURN_RATE * if stage == 2 { 1.3 } else { 1.0 };
+    match e.state {
+        State::Windup => {
+            turn *= 1.5;
+            if e.state_time >= LO::CHARGE_WINDUP {
+                s.charge_left = LO::CHARGE_MAX;
+                e.set_state(State::Attack);
+            }
+        }
+        State::Attack => {
+            speed = LO::CHARGE_SPEED;
+            turn = LO::CHARGE_TURN_RATE;
+        }
+        State::Recover => {
+            turn = 0.0;
+            if e.state_time >= LO::CHARGE_RECOVER {
+                e.set_state(State::Chase);
+            }
+        }
+        _ => {
+            if e.state != State::Chase {
+                e.set_state(State::Chase);
+            }
+            speed = if dist > 6.0 { LO::DRIVE_SPEED * if stage == 2 { 1.35 } else { 1.0 } } else { 0.0 };
+            s.volley_timer -= dt;
+            if s.volley_timer <= 0.0 && e.can_see {
+                s.volley_timer = LO::VOLLEY_EVERY * if stage == 2 { 0.75 } else { 1.0 };
+                // Levanta os garfos e solta uma rajada de caixotes.
+                let dir = to / dist.max(1e-4);
+                let from = e.pos + dir * 2.4 + Vec3::Y * 1.2;
+                let base = (ctx.eye - from).normalize_or(dir);
+                for i in 0..LO::VOLLEY {
+                    let a = (i as f32 - (LO::VOLLEY - 1) as f32 / 2.0) * LO::VOLLEY_SPREAD;
+                    ctx.out.projectiles.push((from, ry(a) * base, LO::VOLLEY_DAMAGE));
+                }
+                s.lift = 0.5;
+            }
+            if stage >= 1 {
+                s.charge_timer -= dt;
+                if s.charge_timer <= 0.0 && e.can_see && dist > 5.0 {
+                    s.charge_timer = LO::CHARGE_EVERY * if stage == 2 { 0.75 } else { 1.0 };
+                    e.set_state(State::Windup);
+                }
+            }
+        }
+    }
+
+    // Direção: gira devagar para o jogador (na investida, quase nada).
+    let mut dh = want - s.heading;
+    dh = dh.sin().atan2(dh.cos());
+    s.heading += dh.clamp(-turn * dt, turn * dt);
+    let fwd = Vec3::new(-s.heading.sin(), 0.0, -s.heading.cos());
+    let k = 1.0 - (-(if e.state == State::Attack { 4.0 } else { 3.0 }) * dt).exp();
+    e.vel = e.vel.lerp(fwd * speed, k);
+    e.vel.y = 0.0;
+    let before = e.pos;
+    e.pos += e.vel * dt;
+    e.resolve_collisions(ctx.boxes, LO::RADIUS, true);
+    let lim = 20.0 - LO::RADIUS;
+    e.pos.x = e.pos.x.clamp(-lim, lim);
+    e.pos.z = e.pos.z.clamp(-lim, lim);
+    let moved = (e.pos.x - before.x).hypot(e.pos.z - before.z);
+
+    // Investida: acaba ao bater, ao atropelar ou ao percorrer a distância.
+    let near = ctx.dist_to_player(e.pos) < LO::RADIUS + 0.5;
+    if e.state == State::Attack {
+        s.charge_left -= moved;
+        let bumped = e.state_time > 0.4 && moved < LO::CHARGE_SPEED * dt * 0.25;
+        if near {
+            ctx.out.damage.push((LO::CHARGE_DAMAGE, e.pos));
+            ctx.out.sparks.push((e.pos, palette::LARANJA, 14));
+            e.set_state(State::Recover);
+        } else if bumped || s.charge_left <= 0.0 {
+            if bumped {
+                ctx.out.sparks.push((e.pos + fwd * 2.0, palette::CREME, 10));
+            }
+            e.set_state(State::Recover);
+        }
+    } else if near && s.contact_timer <= 0.0 {
+        s.contact_timer = LO::CONTACT_COOLDOWN;
+        ctx.out.damage.push((LO::CONTACT_DAMAGE, e.pos));
+    }
+
+    // Animar.
+    e.face_yaw(fwd, dt, 20.0);
+    e.nodes[1].tf.rotation = ry(e.yaw_shown);
+    s.roll += dt * (moved / dt.max(1e-4)) * 2.4;
+    for w in s.wheels {
+        e.nodes[w].tf.rotation = rx(-s.roll);
+    }
+    // Garfos: sobem ao jogar e descem; o caixote some enquanto está "no ar".
+    let lift = s.lift;
+    s.lift = (lift - dt).max(0.0);
+    let up = if lift > 0.0 { 1.2 } else if s.volley_timer < 0.6 { ((0.6 - s.volley_timer) * 2.0).min(1.2) } else { 0.0 };
+    e.nodes[s.forks].tf.translation.y = -0.55 + up;
+    e.nodes[s.crate_n].vis = lift <= 0.0;
+    // Giroflex: pisca rápido preparando a investida, devagar no resto.
+    let fast = matches!(e.state, State::Windup | State::Attack);
+    let on = (e.time * if fast { 10.0 } else { 2.0 }).floor() as i32 % 2 == 0;
+    e.em(s.beacon, palette::CORAL, if on { 2.5 } else { 0.3 });
+    // Motor: pulsa mais forte parado depois da investida (a hora de atirar nas costas).
+    let k = if e.state == State::Recover { 2.6 + (e.time * 12.0).sin() * 0.6 } else { 1.6 };
+    e.em(s.engine, palette::MAGENTA, k);
+    let f = e.flash();
+    e.em_rgb(s.hull, f * 1.2);
     let col = e.bar_color();
     e.update_bar(ctx.cam_rot, e.hp / e.max_hp, col);
 }
@@ -2252,6 +2474,7 @@ impl Enemies {
                 EnemyKind::Prism => (PR::MAX_HP, 1.1, [palette::ROSA, palette::LAVANDA, palette::CREME]),
                 EnemyKind::Hive => (cc::hive::MAX_HP, 2.2, [palette::CORAL, palette::MAGENTA, palette::CREME]),
                 EnemyKind::Heart => (cc::heart::MAX_HP, 3.2, [palette::CORAL, palette::MAGENTA, palette::CREME]),
+                EnemyKind::Loader => (LO::MAX_HP, 2.6, [palette::LARANJA, palette::AMEIXA, palette::MAGENTA]),
             };
             match kind {
                 EnemyKind::Crawler => p.y = CR::HEIGHT,
@@ -2262,6 +2485,7 @@ impl Enemies {
                 EnemyKind::Prism => p.y = p.y.max(PR::HOVER),
                 EnemyKind::Hive => p.y = 0.0,
                 EnemyKind::Heart => p.y = cc::heart::HOVER,
+                EnemyKind::Loader => p.y = LO::HEIGHT,
                 _ => {}
             }
             let root = commands.spawn((Transform::from_translation(p), Visibility::Inherited)).id();
@@ -2290,6 +2514,7 @@ impl Enemies {
                 EnemyKind::Prism => prism_build(&mut b, rng),
                 EnemyKind::Hive => hive_build(&mut b),
                 EnemyKind::Heart => heart_build(&mut b),
+                EnemyKind::Loader => loader_build(&mut b),
             };
             let Build { nodes, emats, hitboxes, bar, detached, .. } = b;
             let id = self.next_id;

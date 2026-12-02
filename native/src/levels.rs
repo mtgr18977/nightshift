@@ -39,6 +39,7 @@ pub enum ObjectiveDef {
     Valves { hold: f32, radius: f32 },
     Cores,
     Keycard,
+    Elevator { hold: f32, radius: f32 },
     Boss,
 }
 
@@ -143,11 +144,12 @@ struct Campaign {
 }
 
 /// Cada arena de `data/arenas/`. Arena nova: um arquivo lá e uma linha aqui.
-const ARENA_FILES: [&str; 8] = [
+const ARENA_FILES: [&str; 9] = [
     include_str!("../../data/arenas/vigilia.json"),
     include_str!("../../data/arenas/refeitorio.json"),
     include_str!("../../data/arenas/dormitorios.json"),
     include_str!("../../data/arenas/coliseu.json"),
+    include_str!("../../data/arenas/mercado.json"),
     include_str!("../../data/arenas/estufa.json"),
     include_str!("../../data/arenas/fundicao.json"),
     include_str!("../../data/arenas/arquivo.json"),
@@ -206,6 +208,7 @@ enum ObjectiveFile {
     Valves { hold: f32, radius: f32 },
     Cores,
     Keycard,
+    Elevator { hold: f32, radius: f32 },
     Boss,
 }
 
@@ -219,6 +222,7 @@ fn enemy_kind(name: &str) -> EnemyKind {
         "guardian" => Guardian,
         "specter" => Specter,
         "prism" => Prism,
+        "loader" => Loader,
         other => panic!("data/arenas: inimigo desconhecido \"{other}\""),
     }
 }
@@ -255,6 +259,7 @@ fn to_level(f: ArenaFile, chapter: usize, arena: usize) -> LevelDef {
             ObjectiveFile::Valves { hold, radius } => ObjectiveDef::Valves { hold, radius },
             ObjectiveFile::Cores => ObjectiveDef::Cores,
             ObjectiveFile::Keycard => ObjectiveDef::Keycard,
+            ObjectiveFile::Elevator { hold, radius } => ObjectiveDef::Elevator { hold, radius },
             ObjectiveFile::Boss => ObjectiveDef::Boss,
         },
         flashlight: f.flashlight,
@@ -372,6 +377,8 @@ pub struct MapExtras {
     pub exit_spot: Option<Vec3>,
     pub maze: Option<Maze>,
     pub boss_spot: Option<Vec3>,
+    /// Mercado: plataforma do elevador de carga.
+    pub elevator_spot: Option<Vec3>,
 
     // Animação e marcas de objetivo.
     pub lava: Vec<Handle<WorldMaterial>>,
@@ -390,6 +397,10 @@ pub struct MapExtras {
     /// Coliseu: blocos do piso que sobem e descem, e o relógio deles (só corre jogando).
     pub lifts: Vec<Lift>,
     pub lift_time: f32,
+    /// Mercado: lanternas dos varais (piscam cada uma num ritmo).
+    pub lanterns: Vec<Handle<WorldMaterial>>,
+    /// Mercado: a plataforma do elevador usa `exit_mat`/`exit_state` com outras cores.
+    pub pad: bool,
 }
 
 /// Bloco do piso do Coliseu: corpo, borda, material da borda e a caixa em `Level.colliders`.
@@ -523,6 +534,7 @@ pub fn build(
         "refeitorio" => crate::maps::mess_hall::lighting(),
         "dormitorios" => crate::maps::dormitory::lighting(),
         "coliseu" => crate::maps::colosseum::lighting(),
+        "mercado" => crate::maps::night_market::lighting(),
         "estufa" => crate::maps::greenhouse::lighting(),
         "fundicao" => crate::maps::foundry::lighting(),
         "arquivo" => crate::maps::archive::lighting(),
@@ -536,6 +548,7 @@ pub fn build(
         "refeitorio" => crate::maps::mess_hall::build(commands, meshes, mats, images, &mut light, root),
         "dormitorios" => crate::maps::dormitory::build(commands, meshes, mats, images, &mut light, root),
         "coliseu" => crate::maps::colosseum::build(commands, meshes, mats, images, &mut light, root),
+        "mercado" => crate::maps::night_market::build(commands, meshes, mats, images, &mut light, root),
         "estufa" => crate::maps::greenhouse::build(commands, meshes, mats, images, &mut light, root),
         "fundicao" => crate::maps::foundry::build(commands, meshes, mats, images, &mut light, root),
         "arquivo" => crate::maps::archive::build(commands, meshes, mats, images, &mut light, root),
@@ -637,10 +650,24 @@ pub fn animate_map(
             tf.translation.y = 1.2 + ((t * 2.0 + i as f32).sin() * 3.0).round() * 0.04;
         }
     }
-    if let Some(h) = x.exit_mat.clone() {
+    if x.pad
+        && let Some(h) = x.exit_mat.clone()
+    {
+        // Plataforma do elevador: pisca laranja enquanto alguém segura.
+        let c = if x.exit_state == 1 { if (t * 3.0).floor() as i32 % 2 == 1 { pal::LARANJA } else { pal::CREME } } else { pal::AMEIXA };
+        set_color(&mut mats, &h, c);
+    } else if let Some(h) = x.exit_mat.clone() {
         use colors::archive as AR;
         let c = if x.exit_state == 1 { if (t * 4.0).floor() as i32 % 2 == 1 { AR::MENTA } else { pal::CREME } } else { AR::CINZA };
         set_color(&mut mats, &h, c);
+    }
+    // Lanternas piscam de leve, cada uma num ritmo.
+    {
+        use crate::maps::night_market::AWNINGS;
+        for (i, h) in x.lanterns.iter().enumerate() {
+            let on = (t * 1.5 + i as f32 * 0.7).floor() as i32 % 5 == 0;
+            set_color(&mut mats, h, if on { pal::CREME } else { AWNINGS[i % AWNINGS.len()] });
+        }
     }
     // Paredes falsas: um brilho rosa que pisca devagar.
     let k = if (t * 1.5).floor() as i32 % 2 == 1 { 0.35 } else { 0.05 };

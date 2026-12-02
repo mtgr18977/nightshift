@@ -30,6 +30,7 @@ use crate::weapon::Arsenal;
 use EnemyKind::*;
 
 use crate::combat_config::wasp::BAND as WASP_BAND;
+use crate::combat_config::loader as LO;
 const WAVE_AMMO: f32 = 0.4;
 const MIN_SPAWN_DISTANCE: f32 = 12.0;
 const STATION_HEAL: f32 = 40.0;
@@ -246,6 +247,8 @@ enum Obj {
     /// `card`: Dormitórios (um item só, o cartão de acesso, com outros textos).
     Cores { taken: Vec<bool>, returning: bool, card: bool },
     Boss { id: u64, stage: usize, warn: f32, frac: f32 },
+    /// Mercado: segurar a plataforma `held` s; depois, o Carregador.
+    Elevator { held: f32, on: bool, calls: usize, boss: Option<u64>, stage: usize, sweep_timer: f32, saved_hp: f32, frac: f32 },
 }
 
 /// O que o jogo salvo guarda do objetivo (0.7: Continuar).
@@ -343,6 +346,7 @@ impl MatchState {
             Obj::Valves { opened, .. } => flags(opened),
             Obj::Cores { taken, .. } => flags(taken),
             Obj::Boss { stage, frac, .. } => vec![*stage as f32, *frac],
+            Obj::Elevator { held, boss, frac, .. } => vec![*held, if boss.is_some() { *frac } else { 1.0 }],
             _ => vec![],
         })
     }
@@ -750,6 +754,8 @@ pub fn match_update(
         crate::audio::play(Sfx::Objective);
     };
 
+    // Mercado: o elevador chegou (traz o Carregador).
+    let mut arrive = false;
     // Objetivo: nasce no primeiro quadro (colmeias, chefe, marcas do mapa).
     if matches!(m.obj, Obj::Pending) {
         let restore = m.restore.take().map(|r| r.0).unwrap_or_default();
@@ -812,6 +818,18 @@ pub fn match_update(
                 }
                 objective_banner(&mut banner, s.boss_awake, s.boss_awake_sub.to_string(), 3.0);
                 Obj::Boss { id, stage, warn: -1.0, frac }
+            }
+            ObjectiveDef::Elevator { hold, .. } => {
+                let held = restore.first().copied().unwrap_or(0.0).clamp(0.0, hold);
+                let saved_hp = restore.get(1).copied().filter(|v| *v > 0.0).map(|v| v.min(1.0)).unwrap_or(1.0);
+                level.extras.exit_state = 0;
+                if held >= hold {
+                    arrive = true;
+                } else {
+                    objective_banner(&mut banner, s.lift_start, s.lift_start_sub.to_string(), 3.0);
+                }
+                let calls = ((held / hold) * 3.0).floor() as usize;
+                Obj::Elevator { held, on: false, calls, boss: None, stage: 0, sweep_timer: LO::SWEEPERS_EVERY, saved_hp, frac: 1.0 }
             }
         };
     }
@@ -1015,7 +1033,69 @@ pub fn match_update(
                 }
             }
         }
+        Obj::Elevator { held, on, calls, boss, stage, sweep_timer, frac, .. } => {
+            let ObjectiveDef::Elevator { hold, radius } = def.objective else { unreachable!() };
+            if *held < hold {
+                let sp = x.elevator_spot.unwrap_or(Vec3::new(0.0, 0.0, -14.0));
+                *on = (feet.x - sp.x).hypot(feet.z - sp.z) < radius && feet.y < 1.0;
+                x.exit_state = if *on { 1 } else { 0 };
+                if *on {
+                    *held = (*held + dt).min(hold);
+                    let third = ((*held / hold) * 3.0).floor() as usize;
+                    if third > *calls && third < 3 {
+                        *calls = third;
+                        near.push((Crawler, 2));
+                        m.want_checkpoint = true;
+                    }
+                    if *held >= hold {
+                        arrive = true;
+                    }
+                }
+            } else if let Some(id) = *boss {
+                match enemies.get(id).filter(|e| e.alive) {
+                    None => {
+                        *frac = 0.0;
+                        won = true;
+                    }
+                    Some(b) => {
+                        *frac = b.hp / b.max_hp;
+                        let st = b.stage();
+                        if st > *stage {
+                            *stage = st;
+                            near.push((Drone, 2));
+                            m.want_checkpoint = true;
+                        }
+                        if *stage >= 2 {
+                            *sweep_timer -= dt;
+                            if *sweep_timer <= 0.0 {
+                                *sweep_timer = LO::SWEEPERS_EVERY;
+                                near.push((Sweeper, 2));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Obj::Waves | Obj::Pending => {}
+    }
+    if arrive {
+        let spot = level.extras.boss_spot.unwrap_or(Vec3::new(0.0, 0.0, -9.0));
+        level.extras.exit_state = 0;
+        let id = enemies.spawn_group(&mut commands, &mut meshes, &mut mats, Loader, spot, 1, d.enemy_hp)[0];
+        if let Obj::Elevator { boss, stage, saved_hp, frac, .. } = &mut m.obj
+            && let Some(e) = enemies.get_mut(id)
+        {
+            if *saved_hp < 1.0 {
+                e.hp = (e.max_hp * *saved_hp).round().max(1.0);
+            }
+            *boss = Some(id);
+            *stage = e.stage();
+            *frac = e.hp / e.max_hp;
+        }
+        m.boss = true;
+        crate::pad::rumble(0.6, 0.4, 0.5);
+        objective_banner(&mut banner, s.loader, s.loader_sub.to_string(), 3.0);
+        m.want_checkpoint = true;
     }
     for (kind, count) in near {
         for i in 0..count as usize {
@@ -1128,6 +1208,22 @@ fn describe(m: &mut MatchState, stats: &MatchStats) {
         Obj::Cores { taken, returning, .. } => {
             let text = if *returning { s.cores_return.to_string() } else { fill(s.cores_hud, count(taken), taken.len()) };
             (text, s.cores_victory, (s.cores_row, pair(count(taken), taken.len())))
+        }
+        Obj::Elevator { held, on, boss, frac, .. } => {
+            let hold = match levels::def(m.level).objective {
+                ObjectiveDef::Elevator { hold, .. } => hold,
+                _ => 180.0,
+            };
+            if boss.is_none() {
+                let left = (hold - held).ceil().max(0.0) as i32;
+                let clock = format!("{}:{:02}", left / 60, left % 60);
+                let text = fill(if *on { s.lift_hud } else { s.lift_away }, &clock, "");
+                (text, s.lift_victory, (s.lift_row, clock))
+            } else {
+                let pct = (frac * 100.0).ceil() as i32;
+                let v = if *frac > 0.0 { fill(s.boss_hp, pct, "") } else { s.boss_destroyed.to_string() };
+                (fill(s.loader_hud, pct, ""), s.lift_victory, (s.loader_row, v))
+            }
         }
         Obj::Boss { frac, .. } => {
             let pct = (frac * 100.0).ceil() as i32;

@@ -7,6 +7,7 @@ pub mod dormitory;
 pub mod foundry;
 pub mod greenhouse;
 pub mod mess_hall;
+pub mod night_market;
 
 use bevy::prelude::*;
 

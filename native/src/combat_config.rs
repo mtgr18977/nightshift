@@ -150,6 +150,31 @@ pub mod sweeper {
     pub const SEPARATION: f32 = 1.3;
 }
 
+/// Carregador (chefe do Mercado Noturno): empilhadeira. Frente blindada, motor nas costas.
+pub mod loader {
+    pub const MAX_HP: f32 = 1600.0;
+    pub const RADIUS: f32 = 1.5;
+    pub const HEIGHT: f32 = 0.9;
+    pub const DRIVE_SPEED: f32 = 2.6;
+    pub const TURN_RATE: f32 = 1.3;
+    pub const CHARGE_TURN_RATE: f32 = 0.25;
+    pub const FRONT_ZONE: f32 = 0.3;
+    pub const ENGINE_ZONE: f32 = 2.0;
+    pub const VOLLEY: u32 = 3;
+    pub const VOLLEY_SPREAD: f32 = 0.18;
+    pub const VOLLEY_EVERY: f32 = 3.2;
+    pub const VOLLEY_DAMAGE: f32 = 14.0;
+    pub const CHARGE_EVERY: f32 = 6.0;
+    pub const CHARGE_WINDUP: f32 = 1.1;
+    pub const CHARGE_SPEED: f32 = 11.0;
+    pub const CHARGE_MAX: f32 = 18.0;
+    pub const CHARGE_RECOVER: f32 = 1.6;
+    pub const CHARGE_DAMAGE: f32 = 30.0;
+    pub const CONTACT_DAMAGE: f32 = 8.0;
+    pub const CONTACT_COOLDOWN: f32 = 1.0;
+    pub const SWEEPERS_EVERY: f32 = 12.0;
+}
+
 /// Vespa: anda em bando de 5, orbita o jogador e mergulha.
 pub mod wasp {
     pub const MAX_HP: f32 = 25.0;

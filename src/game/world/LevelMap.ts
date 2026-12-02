@@ -51,7 +51,9 @@ export interface LevelMap {
   readonly coreSpots?: readonly THREE.Vector3[];
   readonly exitSpot?: THREE.Vector3;
   readonly maze?: MazeInfo;
-  /** Onde nasce o chefe (Núcleo). */
+  /** Plataforma do elevador a segurar (Mercado Noturno). */
+  readonly elevatorSpot?: THREE.Vector3;
+  /** Onde nasce o chefe (Núcleo, Mercado Noturno). */
   readonly bossSpot?: THREE.Vector3;
   /** Núcleo: derruba o anel externo `stage` (1 = mais externo). `warn` = só pisca. */
   dropRing?(stage: number, warn: boolean): void;

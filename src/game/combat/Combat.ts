@@ -18,6 +18,7 @@ import { Specter } from '../enemies/Specter';
 import { Prism } from '../enemies/Prism';
 import { Hive } from '../enemies/Hive';
 import { Heart } from '../enemies/Heart';
+import { Loader } from '../enemies/Loader';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
 import { sfx } from '../audio/Sound';
@@ -213,6 +214,10 @@ export class Combat {
           break;
         case 'guardian':
           e = new Guardian(this.scene, p, hpMultiplier);
+          break;
+        case 'loader':
+          p.y = 0;
+          e = new Loader(this.scene, p, hpMultiplier);
           break;
         case 'heart':
           e = new Heart(this.scene, p, hpMultiplier);
