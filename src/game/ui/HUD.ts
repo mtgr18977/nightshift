@@ -53,6 +53,7 @@ export interface ScreenActions {
   onMenu: () => void;
   onSaveAndQuit: () => void;
   onNext: () => void;
+  onSelectChapter: (id: string) => void;
   onSelectLevel: (id: string) => void;
   onSelectDifficulty: (id: string) => void;
   onSelectPace: (id: string) => void;
@@ -263,6 +264,7 @@ export class HUD {
     this.mainMenu = new MainMenu({
       onStart: () => actions.onStart(),
       onContinue: () => actions.onContinue(),
+      onSelectChapter: (id) => actions.onSelectChapter(id),
       onSelectLevel: (id) => actions.onSelectLevel(id),
       onSelectDifficulty: (id) => actions.onSelectDifficulty(id),
       onSelectPace: (id) => actions.onSelectPace(id),

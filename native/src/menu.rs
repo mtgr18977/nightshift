@@ -1,6 +1,6 @@
 //! Menus (porta de `MainMenu.ts`, `SettingsScreen.ts` e das telas de pausa e
-//! resultado da web): início, nova partida em 4 passos (fase, dificuldade,
-//! ritmo, jogar), perfis, ajustes, controles, pausa e resultado. Mouse, teclado e controle: setas/WASD/direcional
+//! resultado da web): início, nova partida em 5 passos (capítulo, fase,
+//! dificuldade, ritmo, jogar), perfis, ajustes, controles, pausa e resultado. Mouse, teclado e controle: setas/WASD/direcional
 //! movem o foco, Enter/Espaço/A escolhem, Esc/B voltam.
 //!
 //! Cada página é montada de novo quando muda (são poucos nós); o foco só
@@ -11,12 +11,13 @@ use bevy::prelude::*;
 
 use crate::combat::Health;
 use crate::flow::{Flow, Screen};
-use crate::game::{LEVEL_BUILT, MatchConfig, MatchState, MatchStats, Phase, Request, Requests};
+use crate::game::{MatchConfig, MatchState, MatchStats, Phase, Request, Requests};
 use crate::hud::{PixelText, hex, ptext, set_text};
 use crate::i18n::t;
 use crate::pace::{DifficultyId, PaceId};
 use crate::palette;
-use crate::i18n::{fill, fill_ab};
+use crate::i18n::{chapter_name, fill, fill_ab, level_text};
+use crate::levels;
 use crate::progress::{Checkpoint, DIFF_IDS, LEVEL_IDS, Progress};
 use crate::settings::{self, Settings};
 
@@ -24,6 +25,7 @@ use crate::settings::{self, Settings};
 pub enum Page {
     #[default]
     Home,
+    Chapter,
     Level,
     Difficulty,
     Pace,
@@ -50,6 +52,7 @@ enum Action {
     Quit,
     Back,
     Next,
+    PickChapter(usize),
     PickLevel(usize),
     PickDiff(usize),
     PickPace(usize),
@@ -145,16 +148,16 @@ impl MenuUi {
     }
 }
 
-/// "Fase 2 Estufa, onda 3, Normal + Rápido".
+/// "Fase 2-1 Estufa, onda 3, Normal + Rápido".
 pub fn checkpoint_label(c: &Checkpoint) -> String {
     let s = t();
-    let li = LEVEL_IDS.iter().position(|x| *x == c.level).unwrap_or(0);
+    let li = levels::index_of(&c.level).unwrap_or(0);
     let di = DIFF_IDS.iter().position(|x| *x == c.difficulty).unwrap_or(1);
     let mut d = s.difficulties[di].0.to_string();
     if c.pace == "rapido" {
         d = format!("{d} + {}", s.paces[1].0);
     }
-    fill_ab(&fill(s.checkpoint, li + 1, s.levels[li].0), c.waves_done + 1, d)
+    fill_ab(&fill(s.checkpoint, levels::def(li).code(), level_text(&c.level).0), c.waves_done + 1, d)
 }
 
 /// O jogo salvo do perfil, se a fase dele ainda está liberada.
@@ -288,7 +291,7 @@ fn wanted(flow: &Flow, m: &MatchState, ui: &MenuUi) -> Option<Page> {
 }
 
 fn level_open(progress: &Progress, i: usize) -> bool {
-    LEVEL_BUILT[i] && progress.is_level_unlocked(i)
+    i < LEVEL_IDS.len() && progress.is_level_unlocked(i)
 }
 
 fn diff_open(progress: &Progress, i: usize) -> bool {
@@ -303,6 +306,7 @@ pub fn setup_menu(mut commands: Commands, progress: Res<Progress>, mut fonts: Re
     ui.load_choices(&progress);
     // Testes: NIGHT_SHIFT_MENU abre uma página direto.
     ui.page = match std::env::var("NIGHT_SHIFT_MENU").as_deref() {
+        Ok("chapter") => Page::Chapter,
         Ok("level") => Page::Level,
         Ok("difficulty") => Page::Difficulty,
         Ok("pace") => Page::Pace,
@@ -577,10 +581,37 @@ fn build(
             b.commands.entity(row).add_children(&[back, reset]);
             kids.push(row);
         }
-        Page::Level => {
+        Page::Chapter => {
             new_game_step(b, &mut kids, 0);
             let list = b.column(6.0);
-            for (i, (name, lead)) in s.levels.iter().enumerate() {
+            let current = levels::def(ui.level).chapter;
+            for (ci, ch) in levels::chapters().iter().enumerate() {
+                let open = level_open(progress, ch.levels[0]);
+                let cleared = ch.levels.iter().all(|&i| !progress.cleared_on(LEVEL_IDS[i]).is_empty());
+                let tag_text = if !open {
+                    s.locked
+                } else if cleared {
+                    s.chapter_cleared
+                } else {
+                    ""
+                };
+                let tag = b.text(tag_text, 1, if open { palette::LIMA } else { palette::LILAS });
+                let names: Vec<&str> = ch.levels.iter().map(|&i| level_text(&levels::def(i).id).0).collect();
+                let hint = b.hint(&names.join(" · "), palette::LILAS);
+                let label = format!("{} {}", ci + 1, chapter_name(&ch.id));
+                let e = b.button(&label, Action::PickChapter(ci), Look::Option { selected: current == ci, fast: false }, open, &[tag, hint]);
+                b.commands.entity(list).add_child(e);
+            }
+            kids.push(list);
+            nav(b, &mut kids, s.next, Action::Next);
+        }
+        Page::Level => {
+            new_game_step(b, &mut kids, 1);
+            let list = b.column(6.0);
+            let chapter = &levels::chapters()[levels::def(ui.level).chapter];
+            for &i in &chapter.levels {
+                let d = levels::def(i);
+                let (name, lead) = level_text(&d.id);
                 let open = level_open(progress, i);
                 let cleared = !progress.cleared_on(LEVEL_IDS[i]).is_empty();
                 let tag_text = if !open {
@@ -592,7 +623,7 @@ fn build(
                 };
                 let tag = b.text(tag_text, 1, if open { palette::LIMA } else { palette::LILAS });
                 let hint = b.hint(lead, palette::LILAS);
-                let label = format!("{} {}", i + 1, name);
+                let label = format!("{} {}", d.code(), name);
                 let e = b.button(&label, Action::PickLevel(i), Look::Option { selected: ui.level == i, fast: false }, open, &[tag, hint]);
                 b.commands.entity(list).add_child(e);
             }
@@ -600,7 +631,7 @@ fn build(
             nav(b, &mut kids, s.next, Action::Next);
         }
         Page::Difficulty => {
-            new_game_step(b, &mut kids, 1);
+            new_game_step(b, &mut kids, 2);
             let list = b.column(6.0);
             for (i, (name, lead)) in s.difficulties.iter().enumerate() {
                 let open = diff_open(progress, i);
@@ -613,7 +644,7 @@ fn build(
             nav(b, &mut kids, s.next, Action::Next);
         }
         Page::Pace => {
-            new_game_step(b, &mut kids, 2);
+            new_game_step(b, &mut kids, 3);
             let list = b.column(6.0);
             for (i, (name, lead)) in s.paces.iter().enumerate() {
                 let tag = b.text("", 1, palette::LILAS);
@@ -625,16 +656,18 @@ fn build(
             nav(b, &mut kids, s.next, Action::Next);
         }
         Page::Ready => {
-            new_game_step(b, &mut kids, 3);
+            new_game_step(b, &mut kids, 4);
+            let d = levels::def(ui.level);
             let rows = [
-                (s.level, format!("{} {}", ui.level + 1, s.levels[ui.level].0)),
+                (s.steps[0], format!("{} {}", d.chapter + 1, chapter_name(&levels::chapters()[d.chapter].id))),
+                (s.level, format!("{} {}", d.code(), level_text(&d.id).0)),
                 (s.difficulty, s.difficulties[ui.diff].0.to_string()),
-                (s.steps[2], s.paces[ui.pace].0.to_string()),
+                (s.steps[3], s.paces[ui.pace].0.to_string()),
             ];
             for (k, v) in rows {
                 let row = b.commands.spawn(Node { justify_content: JustifyContent::SpaceBetween, width: Val::Percent(100.0), ..default() }).id();
                 let l = b.text(k, 2, palette::LILAS);
-                let r = b.text(&v, 2, if ui.pace == 1 && k == s.steps[2] { palette::LARANJA } else { palette::CREME });
+                let r = b.text(&v, 2, if ui.pace == 1 && k == s.steps[3] { palette::LARANJA } else { palette::CREME });
                 b.commands.entity(row).add_children(&[l, r]);
                 kids.push(row);
             }
@@ -698,7 +731,7 @@ fn build(
             let acc = if stats.shots_fired > 0 { (stats.shots_hit as f32 / stats.shots_fired as f32 * 100.0).round() as u32 } else { 0 };
             let secs = stats.time.floor() as u32;
             let rows = [
-                (s.level, format!("{} {}", cfg.level + 1, s.levels[cfg.level].0)),
+                (s.level, format!("{} {}", levels::def(cfg.level).code(), level_text(&levels::def(cfg.level).id).0)),
                 (s.difficulty, difficulty_label(cfg)),
                 (m.result_goal.0, m.result_goal.1.clone()),
                 (s.kills, stats.kills.to_string()),
@@ -719,7 +752,7 @@ fn build(
             }
             let list = b.column(8.0);
             b.commands.entity(list).insert(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(8.0), width: Val::Percent(100.0), margin: UiRect::top(Val::Px(12.0)), ..default() });
-            let next_open = victory && cfg.level + 1 < LEVEL_IDS.len() && LEVEL_BUILT[cfg.level + 1];
+            let next_open = victory && cfg.level + 1 < LEVEL_IDS.len();
             if next_open {
                 let e = b.button(s.next_level, Action::NextLevel, Look::Primary, true, &[]);
                 b.commands.entity(list).add_child(e);
@@ -966,8 +999,9 @@ pub fn menu_update(
     if back && page != Page::Result {
         match page {
             Page::Home => {}
-            Page::Level | Page::Controls | Page::Profiles | Page::Settings if flow.screen == Screen::Menu => ui.open(Page::Home),
+            Page::Chapter | Page::Controls | Page::Profiles | Page::Settings if flow.screen == Screen::Menu => ui.open(Page::Home),
             Page::Controls | Page::Settings => ui.open(Page::Pause),
+            Page::Level => ui.open(Page::Chapter),
             Page::Difficulty => ui.open(Page::Level),
             Page::Pace => ui.open(Page::Difficulty),
             Page::Ready => ui.open(Page::Pace),
@@ -1043,23 +1077,30 @@ pub fn menu_update(
             requests.0 = Some(Request::SaveQuit);
         }
         Action::Setting(_) => {}
-        Action::NewGame => ui.open(Page::Level),
+        Action::NewGame => ui.open(Page::Chapter),
         Action::Controls => ui.open(Page::Controls),
         Action::Quit => requests.0 = Some(Request::Quit),
         Action::Back => match page {
             Page::Controls | Page::Settings if flow.screen == Screen::Paused => ui.open(Page::Pause),
-            Page::Level | Page::Controls | Page::Profiles | Page::Settings => ui.open(Page::Home),
+            Page::Chapter | Page::Controls | Page::Profiles | Page::Settings => ui.open(Page::Home),
+            Page::Level => ui.open(Page::Chapter),
             Page::Difficulty => ui.open(Page::Level),
             Page::Pace => ui.open(Page::Difficulty),
             Page::Ready => ui.open(Page::Pace),
             _ => {}
         },
         Action::Next => match page {
+            Page::Chapter => ui.open(Page::Level),
             Page::Level => ui.open(Page::Difficulty),
             Page::Difficulty => ui.open(Page::Pace),
             Page::Pace => ui.open(Page::Ready),
             _ => {}
         },
+        Action::PickChapter(c) => pick(ui, |u| {
+            if levels::def(u.level).chapter != c {
+                u.level = levels::chapters()[c].levels[0];
+            }
+        }),
         Action::PickLevel(l) => pick(ui, |u| u.level = l),
         Action::PickDiff(d) => pick(ui, |u| u.diff = d),
         Action::PickPace(p) => pick(ui, |u| u.pace = p),

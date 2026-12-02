@@ -36,6 +36,15 @@ export const PT = {
     nucleo: { name: 'Núcleo', lead: 'O Coração da estação acordou. Derrube-o antes que o chão desabe de vez.' },
   } as Record<string, { name: string; lead: string }>,
 
+  /** Capítulos, pelo id de data/chapters.json. */
+  chapters: {
+    turno: 'Turno da Noite',
+    verde: 'Verde',
+    ferro: 'Ferro',
+    memoria: 'Memória',
+    coracao: 'Coração',
+  } as Record<string, string>,
+
   difficulties: {
     facil: { name: 'Fácil', hint: 'Menos inimigos, menos dano' },
     normal: { name: 'Normal', hint: 'Como o jogo foi pensado' },
@@ -66,9 +75,10 @@ export const PT = {
     settings: 'Ajustes',
     controls: 'Controles',
     autosaveHint: 'O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido.',
-    steps: ['FASE', 'DIFICULDADE', 'RITMO', 'JOGAR'],
+    steps: ['CAPÍTULO', 'FASE', 'DIFICULDADE', 'RITMO', 'JOGAR'],
     newGameTitle: 'NOVA PARTIDA',
     cleared: 'VENCIDA',
+    chapterCleared: 'VENCIDO',
     locked: 'BLOQUEADA',
     back: 'Voltar',
     next: 'Próximo',
@@ -99,7 +109,7 @@ export const PT = {
 
   /** Perfis e jogo salvo (texto montado no Match). */
   save: {
-    checkpoint: (n: number, level: string, wave: number, difficulty: string, pace: string | null) =>
+    checkpoint: (n: string, level: string, wave: number, difficulty: string, pace: string | null) =>
       `Fase ${n} ${level}, onda ${wave}, ${difficulty}${pace ? ` + ${pace}` : ''}`,
     empty: 'VAZIO',
     clearedOf: (cleared: number, total: number) => `${cleared}/${total} FASES`,

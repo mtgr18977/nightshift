@@ -1,0 +1,9 @@
+{
+  "chapters": [
+    { "id": "turno", "arenas": ["vigilia"] },
+    { "id": "verde", "arenas": ["estufa"] },
+    { "id": "ferro", "arenas": ["fundicao"] },
+    { "id": "memoria", "arenas": ["arquivo"] },
+    { "id": "coracao", "arenas": ["nucleo"] }
+  ]
+}

@@ -5,8 +5,9 @@ import { Archive, ARCHIVE } from '../world/Archive';
 import { CoreChamber, HEART_ROOM } from '../world/CoreChamber';
 import type { LevelMap } from '../world/LevelMap';
 import { PALETTE, PALETTE_LIST } from '../render/palette';
-import { CONFIG } from '../config';
-import { WAVES, type WaveDef } from '../waves/waveConfig';
+import type { WaveDef } from '../waves/waveConfig';
+import type { EnemyKind } from '../enemies/Enemy';
+import chaptersFile from '../../../data/chapters.json';
 
 /** Como se vence a fase. */
 export type ObjectiveDef =
@@ -27,7 +28,13 @@ export type ObjectiveDef =
 
 export interface LevelDef {
   id: string;
+  /** Posição na campanha (1..), contando todos os capítulos. */
   number: number;
+  /** Capítulo (1..) e posição da arena dentro dele (1..). */
+  chapter: number;
+  arena: number;
+  /** "1-2": capítulo e arena, como aparece no menu. */
+  code: string;
   /** 16 cores; a primeira é a do contorno (a mais escura). */
   palette: readonly number[];
   fog: { color: number; near: number; far: number };
@@ -45,89 +52,87 @@ export interface LevelDef {
 /** 6 cores fixas em todas as fases (contorno, sombras, texto, dano). */
 const FIXED = [PALETTE.noite, PALETTE.berinjela, PALETTE.ameixa, PALETTE.lilas, PALETTE.creme, PALETTE.coral];
 
-/** Reforços da Estufa: rastejadores saindo da folhagem e drones; as vespas vêm das colmeias. */
-const GREENHOUSE_WAVES: readonly WaveDef[] = [
-  { enemies: { crawler: 3, drone: 2 }, hpMultiplier: 1.0, maxAlive: 4, spawnInterval: 1.6 },
-  { enemies: { crawler: 4, drone: 3, specter: 1 }, hpMultiplier: 1.1, maxAlive: 5, spawnInterval: 1.4 },
-  { enemies: { crawler: 5, drone: 3, sentinel: 1, prism: 1 }, hpMultiplier: 1.2, maxAlive: 6, spawnInterval: 1.2 },
-];
+/**
+ * O desenho de cada mapa continua no código; o arquivo da arena diz qual usar
+ * (campo "map"). A paleta vem junto, porque o mapa pinta com as cores dela.
+ */
+const MAPS: Record<string, { palette: readonly number[]; make(): LevelMap }> = {
+  vigilia: { palette: PALETTE_LIST, make: () => new Arena() },
+  estufa: { palette: [...FIXED, ...Object.values(GREEN)], make: () => new Greenhouse() },
+  fundicao: { palette: [...FIXED, ...Object.values(FORGE)], make: () => new Foundry() },
+  arquivo: { palette: [...FIXED, ...Object.values(ARCHIVE)], make: () => new Archive() },
+  nucleo: { palette: [...FIXED, ...Object.values(HEART_ROOM)], make: () => new CoreChamber() },
+};
 
-/** Fundição: drones e rastejadores no chão, Sentinela e Prisma guardando o alto. */
-const FOUNDRY_WAVES: readonly WaveDef[] = [
-  { enemies: { drone: 3, crawler: 2 }, hpMultiplier: 1.1, maxAlive: 4, spawnInterval: 1.6 },
-  { enemies: { drone: 3, crawler: 3, sentinel: 1 }, hpMultiplier: 1.2, maxAlive: 5, spawnInterval: 1.4 },
-  { enemies: { drone: 4, crawler: 2, wasp: 5, prism: 1 }, hpMultiplier: 1.3, maxAlive: 6, spawnInterval: 1.2 },
-];
+/** Forma de data/arenas/<id>.json (ver data/README.md). */
+interface ArenaFile {
+  id: string;
+  map: string;
+  fog: { color: string; near: number; far: number };
+  loopWaves: boolean;
+  objective: ObjectiveDef;
+  flashlight?: boolean;
+  minimap?: boolean;
+  waves: { enemies: [string, number][]; hp: number; maxAlive: number; interval: number }[];
+}
 
-/** Arquivo: emboscadas nas curvas (rastejadores, Espectro) e vespas nos corredores. */
-const ARCHIVE_WAVES: readonly WaveDef[] = [
-  { enemies: { crawler: 3, drone: 2 }, hpMultiplier: 1.2, maxAlive: 4, spawnInterval: 1.8 },
-  { enemies: { crawler: 3, wasp: 5, specter: 1 }, hpMultiplier: 1.3, maxAlive: 5, spawnInterval: 1.5 },
-  { enemies: { crawler: 4, drone: 2, sentinel: 1, specter: 1 }, hpMultiplier: 1.4, maxAlive: 6, spawnInterval: 1.3 },
-];
+const ARENA_FILES = import.meta.glob<ArenaFile>('../../../data/arenas/*.json', { eager: true, import: 'default' });
 
-/** Núcleo: só apoio, o perigo é o Coração. */
-const CORE_WAVES: readonly WaveDef[] = [
-  { enemies: { drone: 3, wasp: 5 }, hpMultiplier: 1.2, maxAlive: 4, spawnInterval: 1.8 },
-  { enemies: { drone: 3, crawler: 2, prism: 1 }, hpMultiplier: 1.3, maxAlive: 4, spawnInterval: 1.6 },
-  { enemies: { wasp: 10, drone: 2 }, hpMultiplier: 1.4, maxAlive: 5, spawnInterval: 1.5 },
-];
+function arenaFile(id: string): ArenaFile {
+  const f = Object.values(ARENA_FILES).find((a) => a.id === id);
+  if (!f) throw new Error(`data/arenas/${id}.json não existe`);
+  return f;
+}
 
-export const LEVELS: readonly LevelDef[] = [
-  {
-    id: 'vigilia',
-    number: 1,
-    palette: PALETTE_LIST,
-    fog: { color: CONFIG.colors.fog, near: 24, far: 95 },
-    makeMap: () => new Arena(),
-    waves: WAVES,
-    loopWaves: false,
-    objective: { kind: 'waves' },
-  },
-  {
-    id: 'estufa',
-    number: 2,
-    palette: [...FIXED, ...Object.values(GREEN)],
-    fog: { color: 0x2a1a3a, near: 16, far: 75 },
-    makeMap: () => new Greenhouse(),
-    waves: GREENHOUSE_WAVES,
-    loopWaves: true,
-    objective: { kind: 'hives', count: 3, spawnEvery: 9, waspsPerSpawn: 3, maxWasps: 12 },
-  },
-  {
-    id: 'fundicao',
-    number: 3,
-    palette: [...FIXED, ...Object.values(FORGE)],
-    fog: { color: 0x2b2228, near: 18, far: 80 },
-    makeMap: () => new Foundry(),
-    waves: FOUNDRY_WAVES,
-    loopWaves: true,
-    objective: { kind: 'valves', hold: 4, radius: 1.8 },
-  },
-  {
-    id: 'arquivo',
-    number: 4,
-    palette: [...FIXED, ...Object.values(ARCHIVE)],
-    fog: { color: 0x14101d, near: 3, far: 22 },
-    makeMap: () => new Archive(),
-    waves: ARCHIVE_WAVES,
-    loopWaves: true,
-    objective: { kind: 'cores' },
-    flashlight: true,
-    minimap: true,
-  },
-  {
-    id: 'nucleo',
-    number: 5,
-    palette: [...FIXED, ...Object.values(HEART_ROOM)],
-    fog: { color: 0x1b1029, near: 20, far: 90 },
-    makeMap: () => new CoreChamber(),
-    waves: CORE_WAVES,
-    loopWaves: true,
-    objective: { kind: 'boss' },
-  },
-];
+function toLevel(f: ArenaFile, number: number, chapter: number, arena: number): LevelDef {
+  const map = MAPS[f.map];
+  if (!map) throw new Error(`arena ${f.id}: mapa "${f.map}" não existe`);
+  return {
+    id: f.id,
+    number,
+    chapter,
+    arena,
+    code: `${chapter}-${arena}`,
+    palette: map.palette,
+    fog: { color: parseInt(f.fog.color.replace('#', ''), 16), near: f.fog.near, far: f.fog.far },
+    makeMap: map.make,
+    waves: f.waves.map((w) => ({
+      enemies: Object.fromEntries(w.enemies) as Partial<Record<EnemyKind, number>>,
+      hpMultiplier: w.hp,
+      maxAlive: w.maxAlive,
+      spawnInterval: w.interval,
+    })),
+    loopWaves: f.loopWaves,
+    objective: f.objective,
+    flashlight: f.flashlight,
+    minimap: f.minimap,
+  };
+}
+
+export interface ChapterDef {
+  id: string;
+  /** 1.. */
+  number: number;
+  arenas: readonly LevelDef[];
+}
+
+/** Capítulos e arenas na ordem de data/chapters.json. */
+export const CHAPTERS: readonly ChapterDef[] = (() => {
+  let n = 0;
+  return chaptersFile.chapters.map((c, ci) => ({
+    id: c.id,
+    number: ci + 1,
+    arenas: c.arenas.map((id, ai) => toLevel(arenaFile(id), ++n, ci + 1, ai + 1)),
+  }));
+})();
+
+/** A campanha inteira, em ordem: vencer uma arena libera a seguinte. */
+export const LEVELS: readonly LevelDef[] = CHAPTERS.flatMap((c) => c.arenas);
 
 export function levelById(id: string | undefined): LevelDef {
   return LEVELS.find((l) => l.id === id) ?? LEVELS[0];
+}
+
+export function chapterOf(level: LevelDef): ChapterDef {
+  return CHAPTERS[level.chapter - 1];
 }

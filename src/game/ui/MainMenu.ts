@@ -10,6 +10,8 @@ export interface MenuOption {
   locked: boolean;
   /** Fase já vencida (marca ao lado). */
   cleared?: boolean;
+  /** Texto da marca de vencida, quando não é o padrão ("VENCIDO" para capítulo). */
+  clearedTag?: string;
 }
 
 /** Um perfil na tela de perfis. */
@@ -25,6 +27,9 @@ export interface MenuSlot {
 
 /** O que o menu mostra. */
 export interface MenuModel {
+  chapters: MenuOption[];
+  selectedChapter: string;
+  /** Arenas do capítulo escolhido. */
   levels: MenuOption[];
   selectedLevel: string;
   difficulties: MenuOption[];
@@ -44,6 +49,7 @@ export interface MenuModel {
 export interface MenuActions {
   onStart: () => void;
   onContinue: () => void;
+  onSelectChapter: (id: string) => void;
   onSelectLevel: (id: string) => void;
   onSelectDifficulty: (id: string) => void;
   onSelectPace: (id: string) => void;
@@ -52,10 +58,10 @@ export interface MenuActions {
   onSettings: () => void;
 }
 
-type Page = 'home' | 'level' | 'difficulty' | 'pace' | 'ready' | 'slots' | 'controls';
+type Page = 'home' | 'chapter' | 'level' | 'difficulty' | 'pace' | 'ready' | 'slots' | 'controls';
 
 /** Ordem das etapas de "Nova partida"; Voltar anda para trás nela. */
-const STEPS: Page[] = ['level', 'difficulty', 'pace', 'ready'];
+const STEPS: Page[] = ['chapter', 'level', 'difficulty', 'pace', 'ready'];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -80,7 +86,7 @@ function button(label: string, action: () => void, cls = ''): HTMLButtonElement 
  * Menu inicial em etapas: uma escolha por tela, sem rolagem.
  *
  *   Início ─ Continuar
- *          ├ Nova partida: Fase > Dificuldade > Ritmo > Jogar
+ *          ├ Nova partida: Capítulo > Fase > Dificuldade > Ritmo > Jogar
  *          ├ Perfis (3 jogos salvos)
  *          ├ Ajustes
  *          └ Controles
@@ -142,14 +148,17 @@ export class MainMenu {
       case 'home':
         kids.push(...this.home(m));
         break;
+      case 'chapter':
+        kids.push(...this.choiceStep(0, m.chapters, m.selectedChapter, (id) => this.actions.onSelectChapter(id)));
+        break;
       case 'level':
-        kids.push(...this.choiceStep(0, m.levels, m.selectedLevel, (id) => this.actions.onSelectLevel(id)));
+        kids.push(...this.choiceStep(1, m.levels, m.selectedLevel, (id) => this.actions.onSelectLevel(id)));
         break;
       case 'difficulty':
-        kids.push(...this.choiceStep(1, m.difficulties, m.selectedDifficulty, (id) => this.actions.onSelectDifficulty(id)));
+        kids.push(...this.choiceStep(2, m.difficulties, m.selectedDifficulty, (id) => this.actions.onSelectDifficulty(id)));
         break;
       case 'pace':
-        kids.push(...this.choiceStep(2, m.paces, m.selectedPace, (id) => this.actions.onSelectPace(id)));
+        kids.push(...this.choiceStep(3, m.paces, m.selectedPace, (id) => this.actions.onSelectPace(id)));
         break;
       case 'ready':
         kids.push(...this.ready(m));
@@ -190,7 +199,7 @@ export class MainMenu {
       c.appendChild(el('span', 'btn-sub', m.continueInfo));
       list.appendChild(c);
     }
-    list.appendChild(button(T.newGame, () => this.go('level'), m.continueInfo ? '' : 'btn-primary'));
+    list.appendChild(button(T.newGame, () => this.go('chapter'), m.continueInfo ? '' : 'btn-primary'));
     list.appendChild(button(T.profiles, () => this.go('slots')));
     const row = el('div', 'menu-row');
     row.append(button(T.settings, () => this.actions.onSettings()), button(T.controls, () => this.go('controls')));
@@ -200,7 +209,7 @@ export class MainMenu {
     return out;
   }
 
-  /** Cabeçalho "NOVA PARTIDA" com as 4 etapas, a atual acesa. */
+  /** Cabeçalho "NOVA PARTIDA" com as 5 etapas, a atual acesa. */
   private stepper(step: number): HTMLElement[] {
     const bar = el('ol', 'stepper');
     t().menu.steps.forEach((name, i) => {
@@ -219,7 +228,7 @@ export class MainMenu {
       b.type = 'button';
       const head = el('span', 'option-head');
       head.appendChild(pixelEl('span', 'btn-label', o.label, 2));
-      if (o.cleared) head.appendChild(pixelEl('span', 'option-tag', t().menu.cleared, 1));
+      if (o.cleared) head.appendChild(pixelEl('span', 'option-tag', o.clearedTag ?? t().menu.cleared, 1));
       if (o.locked) head.appendChild(pixelEl('span', 'option-tag locked-tag', t().menu.locked, 1));
       b.append(head, el('span', 'option-hint', o.hint));
       b.disabled = o.locked;
@@ -252,9 +261,10 @@ export class MainMenu {
     const level = find(m.levels, m.selectedLevel);
     const T = t().menu;
     const rows: [string, string, Page][] = [
-      [T.steps[0], level?.label ?? '', 'level'],
-      [T.steps[1], find(m.difficulties, m.selectedDifficulty)?.label ?? '', 'difficulty'],
-      [T.steps[2], find(m.paces, m.selectedPace)?.label ?? '', 'pace'],
+      [T.steps[0], find(m.chapters, m.selectedChapter)?.label ?? '', 'chapter'],
+      [T.steps[1], level?.label ?? '', 'level'],
+      [T.steps[2], find(m.difficulties, m.selectedDifficulty)?.label ?? '', 'difficulty'],
+      [T.steps[3], find(m.paces, m.selectedPace)?.label ?? '', 'pace'],
     ];
     const table = el('table', 'stats summary');
     const body = el('tbody');
@@ -276,7 +286,7 @@ export class MainMenu {
       body.appendChild(tr);
     }
     table.appendChild(body);
-    const out: HTMLElement[] = [...this.stepper(3), table, el('p', 'lead', level?.hint ?? '')];
+    const out: HTMLElement[] = [...this.stepper(4), table, el('p', 'lead', level?.hint ?? '')];
     out.push(button(T.play, () => this.actions.onStart(), 'btn-primary btn-big'));
     if (m.continueInfo) out.push(el('p', 'hint warn-hint', T.replacesSave(m.continueInfo)));
     out.push(el('p', 'hint', T.playHint));
