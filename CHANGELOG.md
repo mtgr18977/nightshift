@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.12.0] - 2026-12-02
+
+### Adicionado
+
+- Arena 1-3, Dormitórios: corredor central com 4 quartos de cada lado, cada um com beliches, armários, escrivaninha e tapete de cor própria. O objetivo é achar o cartão de acesso, que fica na escrivaninha de um quarto sorteado a cada partida, e levá-lo até a porta no fim do corredor. As ondas se repetem até lá. Uma rouparia com estação de vida fica escondida atrás de um guarda-roupa.
+
 ## [0.10.0] - 2026-12-02
 
 ### Adicionado

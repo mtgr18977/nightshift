@@ -38,6 +38,7 @@ pub enum ObjectiveDef {
     Hives { count: usize, spawn_every: f32, wasps_per_spawn: u32, max_wasps: usize },
     Valves { hold: f32, radius: f32 },
     Cores,
+    Keycard,
     Boss,
 }
 
@@ -142,9 +143,10 @@ struct Campaign {
 }
 
 /// Cada arena de `data/arenas/`. Arena nova: um arquivo lá e uma linha aqui.
-const ARENA_FILES: [&str; 6] = [
+const ARENA_FILES: [&str; 7] = [
     include_str!("../../data/arenas/vigilia.json"),
     include_str!("../../data/arenas/refeitorio.json"),
+    include_str!("../../data/arenas/dormitorios.json"),
     include_str!("../../data/arenas/estufa.json"),
     include_str!("../../data/arenas/fundicao.json"),
     include_str!("../../data/arenas/arquivo.json"),
@@ -202,6 +204,7 @@ enum ObjectiveFile {
     Hives { count: usize, spawn_every: f32, wasps_per_spawn: u32, max_wasps: usize },
     Valves { hold: f32, radius: f32 },
     Cores,
+    Keycard,
     Boss,
 }
 
@@ -250,6 +253,7 @@ fn to_level(f: ArenaFile, chapter: usize, arena: usize) -> LevelDef {
             ObjectiveFile::Hives { count, spawn_every, wasps_per_spawn, max_wasps } => ObjectiveDef::Hives { count, spawn_every, wasps_per_spawn, max_wasps },
             ObjectiveFile::Valves { hold, radius } => ObjectiveDef::Valves { hold, radius },
             ObjectiveFile::Cores => ObjectiveDef::Cores,
+            ObjectiveFile::Keycard => ObjectiveDef::Keycard,
             ObjectiveFile::Boss => ObjectiveDef::Boss,
         },
         flashlight: f.flashlight,
@@ -456,6 +460,7 @@ pub fn build(
     let map = def(i).map.as_str();
     let mut light = match map {
         "refeitorio" => crate::maps::mess_hall::lighting(),
+        "dormitorios" => crate::maps::dormitory::lighting(),
         "estufa" => crate::maps::greenhouse::lighting(),
         "fundicao" => crate::maps::foundry::lighting(),
         "arquivo" => crate::maps::archive::lighting(),
@@ -467,6 +472,7 @@ pub fn build(
     light.fog_far = fog.2;
     let level = match map {
         "refeitorio" => crate::maps::mess_hall::build(commands, meshes, mats, images, &mut light, root),
+        "dormitorios" => crate::maps::dormitory::build(commands, meshes, mats, images, &mut light, root),
         "estufa" => crate::maps::greenhouse::build(commands, meshes, mats, images, &mut light, root),
         "fundicao" => crate::maps::foundry::build(commands, meshes, mats, images, &mut light, root),
         "arquivo" => crate::maps::archive::build(commands, meshes, mats, images, &mut light, root),

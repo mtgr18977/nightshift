@@ -385,6 +385,8 @@ export class Match implements GameSystem {
         return new ValvesObjective(host, o.hold, o.radius);
       case 'cores':
         return new CoresObjective(host);
+      case 'keycard':
+        return new CoresObjective(host, 'keycard', [], [['crawler', 2], ['sweeper', 2]]);
       case 'boss':
         return new BossObjective(host);
       default:

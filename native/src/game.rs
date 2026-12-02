@@ -243,7 +243,8 @@ enum Obj {
     Waves,
     Hives { slots: Vec<HiveSlot>, destroyed: usize, count: usize },
     Valves { opened: Vec<bool>, progress: Vec<f32>, near: Option<usize> },
-    Cores { taken: Vec<bool>, returning: bool },
+    /// `card`: Dormitórios (um item só, o cartão de acesso, com outros textos).
+    Cores { taken: Vec<bool>, returning: bool, card: bool },
     Boss { id: u64, stage: usize, warn: f32, frac: f32 },
 }
 
@@ -779,7 +780,7 @@ pub fn match_update(
                 }
                 Obj::Valves { opened, progress: vec![0.0; n], near: None }
             }
-            ObjectiveDef::Cores => {
+            ObjectiveDef::Cores | ObjectiveDef::Keycard => {
                 let n = level.extras.core_spots.len();
                 let taken: Vec<bool> = (0..n).map(|i| restore.get(i).is_some_and(|v| *v > 0.5)).collect();
                 for (i, tk) in taken.iter().enumerate() {
@@ -790,7 +791,7 @@ pub fn match_update(
                 }
                 let returning = n > 0 && taken.iter().all(|x| *x);
                 level.extras.exit_state = if returning { 1 } else { 0 };
-                Obj::Cores { taken, returning }
+                Obj::Cores { taken, returning, card: def.objective == ObjectiveDef::Keycard }
             }
             ObjectiveDef::Boss => {
                 let spot = level.extras.boss_spot.unwrap_or(Vec3::new(0.0, 4.2, 0.0));
@@ -940,7 +941,7 @@ pub fn match_update(
                 }
             }
         }
-        Obj::Cores { taken, returning } => {
+        Obj::Cores { taken, returning, card } => {
             for i in 0..taken.len() {
                 let sp = x.core_spots[i];
                 if taken[i] || (feet.x - sp.x).hypot(feet.z - sp.z) >= 1.3 {
@@ -952,15 +953,22 @@ pub fn match_update(
                 }
                 x.take_core(i, &mut scene);
                 let left = taken.iter().filter(|t| !**t).count();
-                // Pegar um núcleo acorda o arquivo: reforços.
-                near.push((Crawler, 2));
+                // Pegar um item acorda a fase: reforços.
                 if left > 0 {
+                    near.push((Crawler, 2));
                     objective_banner(&mut banner, s.core_collected, fill(s.left, left, ""), 2.5);
                 } else {
                     *returning = true;
                     x.exit_state = 1;
-                    objective_banner(&mut banner, s.cores_all, s.cores_all_sub.to_string(), 3.0);
-                    near.push((Specter, 1));
+                    if *card {
+                        objective_banner(&mut banner, s.card_found, s.card_sub.to_string(), 3.0);
+                        near.push((Crawler, 2));
+                        near.push((Sweeper, 2));
+                    } else {
+                        objective_banner(&mut banner, s.cores_all, s.cores_all_sub.to_string(), 3.0);
+                        near.push((Crawler, 2));
+                        near.push((Specter, 1));
+                    }
                 }
                 m.want_checkpoint = true;
             }
@@ -1113,7 +1121,11 @@ fn describe(m: &mut MatchState, stats: &MatchStats) {
             }
             (fill(s.valves_hud, count(opened), opened.len()), s.valves_victory, (s.valves_row, pair(count(opened), opened.len())))
         }
-        Obj::Cores { taken, returning } => {
+        Obj::Cores { taken, returning, card: true } => {
+            let text = if *returning { s.card_return } else { s.card_hud };
+            (text.to_string(), s.card_victory, (s.card_row, pair(count(taken), taken.len())))
+        }
+        Obj::Cores { taken, returning, .. } => {
             let text = if *returning { s.cores_return.to_string() } else { fill(s.cores_hud, count(taken), taken.len()) };
             (text, s.cores_victory, (s.cores_row, pair(count(taken), taken.len())))
         }
