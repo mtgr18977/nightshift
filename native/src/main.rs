@@ -95,7 +95,7 @@ fn main() {
             Update,
             (
                 (shot::auto_screenshot, game::test_hooks, pad::track, flow::flow_update, menu::menu_update, game::autosave, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
-                (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
+                (levels::animate_lifts, player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
                 game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
                 viewmodel::animate_viewmodel,
