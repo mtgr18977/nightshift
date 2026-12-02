@@ -6,6 +6,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.9.0] - 2026-12-02
+
+### Adicionado
+
+- Capítulos: as 5 fases viram os 5 capítulos da campanha (Turno da Noite, Verde, Ferro, Memória e Coração), por enquanto com uma arena cada. Nova partida agora é Capítulo > Fase > Dificuldade > Ritmo > Jogar, na web e na versão nativa. As fases aparecem com capítulo e arena (1-1 Vigília, 2-1 Estufa...).
+- Pasta `data/` com os dados de cada arena (neblina, ondas, objetivo, lanterna, mini-mapa) e a ordem dos capítulos. A web e a versão nativa leem os mesmos arquivos; arenas novas entram ali.
+
+### Mudado
+
+- Ao vencer, "Próxima fase" passa pela abertura do capítulo quando a próxima fase abre um capítulo que tem abertura.
+- Jogos salvos continuam valendo: as fases vencidas e o ponto salvo de cada perfil não mudam.
+
 ## [0.7.0] - 2026-12-01
 
 ### Adicionado
