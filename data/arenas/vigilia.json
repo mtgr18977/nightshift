@@ -1,0 +1,14 @@
+{
+  "id": "vigilia",
+  "map": "vigilia",
+  "fog": { "color": "#1b1029", "near": 24, "far": 95 },
+  "loopWaves": false,
+  "objective": { "kind": "waves" },
+  "waves": [
+    { "enemies": [["drone", 4]], "hp": 1.0, "maxAlive": 3, "interval": 1.6 },
+    { "enemies": [["drone", 4], ["crawler", 4]], "hp": 1.0, "maxAlive": 5, "interval": 1.4 },
+    { "enemies": [["drone", 4], ["crawler", 3], ["wasp", 10], ["prism", 1]], "hp": 1.2, "maxAlive": 6, "interval": 1.2 },
+    { "enemies": [["drone", 4], ["crawler", 3], ["wasp", 5], ["sentinel", 1], ["specter", 1]], "hp": 1.4, "maxAlive": 7, "interval": 1.0 },
+    { "enemies": [["drone", 5], ["crawler", 4], ["wasp", 10], ["sentinel", 1], ["guardian", 1], ["specter", 2], ["prism", 2]], "hp": 1.5, "maxAlive": 8, "interval": 0.9 }
+  ]
+}

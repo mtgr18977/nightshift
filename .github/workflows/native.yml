@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'native/**'
+      - 'data/**'
       - '.github/workflows/native.yml'
   pull_request:
     paths:
       - 'native/**'
+      - 'data/**'
       - '.github/workflows/native.yml'
   workflow_dispatch:
 

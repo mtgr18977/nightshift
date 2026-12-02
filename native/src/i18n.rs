@@ -38,6 +38,8 @@ pub struct Strings {
 
     /// Fases: (nome, descrição), na ordem vigilia, estufa, fundicao, arquivo, nucleo.
     pub levels: [(&'static str, &'static str); 5],
+    /// Capítulos, na ordem turno, verde, ferro, memoria, coracao.
+    pub chapters: [&'static str; 5],
     pub difficulties: [(&'static str, &'static str); 4],
     pub nightmare_locked: &'static str,
     pub paces: [(&'static str, &'static str); 2],
@@ -51,9 +53,10 @@ pub struct Strings {
     pub controls: &'static str,
     pub quit: &'static str,
     pub autosave_hint: &'static str,
-    pub steps: [&'static str; 4],
+    pub steps: [&'static str; 5],
     pub new_game_title: &'static str,
     pub cleared: &'static str,
+    pub chapter_cleared: &'static str,
     pub locked: &'static str,
     pub back: &'static str,
     pub next: &'static str,
@@ -148,6 +151,20 @@ pub struct Strings {
     pub off: &'static str,
 }
 
+/// Ids das fases e capítulos na ordem de `Strings::levels` e `Strings::chapters`.
+const LEVEL_TEXT_IDS: [&str; 5] = ["vigilia", "estufa", "fundicao", "arquivo", "nucleo"];
+const CHAPTER_TEXT_IDS: [&str; 5] = ["turno", "verde", "ferro", "memoria", "coracao"];
+
+/// Nome e descrição da arena `id` no idioma atual.
+pub fn level_text(id: &str) -> (&'static str, &'static str) {
+    LEVEL_TEXT_IDS.iter().position(|x| *x == id).map(|i| t().levels[i]).unwrap_or(("?", ""))
+}
+
+/// Nome do capítulo `id` no idioma atual.
+pub fn chapter_name(id: &str) -> &'static str {
+    CHAPTER_TEXT_IDS.iter().position(|x| *x == id).map(|i| t().chapters[i]).unwrap_or("?")
+}
+
 /// Troca `{n}` e `{t}` no modelo.
 pub fn fill(template: &str, n: impl std::fmt::Display, t: impl std::fmt::Display) -> String {
     template.replace("{n}", &n.to_string()).replace("{t}", &t.to_string())
@@ -197,6 +214,7 @@ const PT: Strings = Strings {
         ("Arquivo", "Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída."),
         ("Núcleo", "O Coração da estação acordou. Derrube-o antes que o chão desabe de vez."),
     ],
+    chapters: ["Turno da Noite", "Verde", "Ferro", "Memória", "Coração"],
     difficulties: [
         ("Fácil", "Menos inimigos, menos dano"),
         ("Normal", "Como o jogo foi pensado"),
@@ -218,9 +236,10 @@ const PT: Strings = Strings {
     controls: "Controles",
     quit: "Sair do jogo",
     autosave_hint: "O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido.",
-    steps: ["FASE", "DIFICULDADE", "RITMO", "JOGAR"],
+    steps: ["CAPÍTULO", "FASE", "DIFICULDADE", "RITMO", "JOGAR"],
     new_game_title: "NOVA PARTIDA",
     cleared: "VENCIDA",
+    chapter_cleared: "VENCIDO",
     locked: "BLOQUEADA",
     back: "Voltar",
     next: "Próximo",
@@ -366,6 +385,7 @@ const EN: Strings = Strings {
         ("Archive", "A maze of servers in the dark. Grab the 3 data cores and make it back to the exit."),
         ("Core", "The station's Heart has woken up. Bring it down before the floor gives way for good."),
     ],
+    chapters: ["Graveyard Shift", "Green", "Iron", "Memory", "Heart"],
     difficulties: [
         ("Easy", "Fewer enemies, less damage"),
         ("Normal", "The game as it was meant to be played"),
@@ -387,9 +407,10 @@ const EN: Strings = Strings {
     controls: "Controls",
     quit: "Quit game",
     autosave_hint: "The game saves automatically at the end of every wave and whenever you complete an objective.",
-    steps: ["LEVEL", "DIFFICULTY", "PACE", "PLAY"],
+    steps: ["CHAPTER", "LEVEL", "DIFFICULTY", "PACE", "PLAY"],
     new_game_title: "NEW GAME",
     cleared: "CLEARED",
+    chapter_cleared: "CLEARED",
     locked: "LOCKED",
     back: "Back",
     next: "Next",
