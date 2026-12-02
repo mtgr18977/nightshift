@@ -173,7 +173,7 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 .profile-chip .chip-k { color: var(--ui-warning); }
 .profile-chip:hover, .profile-chip:focus-visible { border-color: var(--ui-player); color: var(--ui-player); outline: none; }
 
-.stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 4px; padding: 0; list-style: none; }
+.stepper { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 0 0 4px; padding: 0; list-style: none; }
 .stepper li { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 2px; border-bottom: 3px solid var(--ui-line); color: var(--ui-muted); }
 .stepper li.done { color: var(--ui-text); border-color: var(--ui-muted); }
 .stepper li.on { color: var(--ui-player); border-color: var(--ui-player); }

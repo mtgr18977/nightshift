@@ -1,8 +1,14 @@
-//! As 5 fases (porta de `src/game/levels/levels.ts`): paleta, neblina, ondas,
-//! objetivo e o mapa de cada uma, mais a troca de fase (some com o mapa
-//! anterior, monta o novo e reacende os materiais com a luz da fase).
+//! Capítulos e arenas (porta de `src/game/levels/levels.ts`). Os dados de cada
+//! arena (neblina, ondas, objetivo, lanterna, mini-mapa) e a ordem dos
+//! capítulos vêm de `data/` na raiz do repositório, os mesmos arquivos que a
+//! versão web lê; ficam embutidos no executável na compilação. O desenho dos
+//! mapas e as paletas continuam aqui. Também faz a troca de fase (some com o
+//! mapa anterior, monta o novo e reacende os materiais com a luz da fase).
+
+use std::sync::LazyLock;
 
 use bevy::prelude::*;
+use serde::Deserialize;
 
 use crate::arena::{self, Level};
 use crate::enemies::{Enemies, EnemyKind};
@@ -17,52 +23,11 @@ use EnemyKind::*;
 // Ondas
 
 pub struct WaveDef {
-    pub enemies: &'static [(EnemyKind, u32)],
+    pub enemies: Vec<(EnemyKind, u32)>,
     pub hp: f32,
     pub max_alive: usize,
     pub interval: f32,
 }
-
-const fn w(enemies: &'static [(EnemyKind, u32)], hp: f32, max_alive: usize, interval: f32) -> WaveDef {
-    WaveDef { enemies, hp, max_alive, interval }
-}
-
-/// As 5 ondas da Vigília.
-const VIGIL_WAVES: [WaveDef; 5] = [
-    w(&[(Drone, 4)], 1.0, 3, 1.6),
-    w(&[(Drone, 4), (Crawler, 4)], 1.0, 5, 1.4),
-    w(&[(Drone, 4), (Crawler, 3), (Wasp, 10), (Prism, 1)], 1.2, 6, 1.2),
-    w(&[(Drone, 4), (Crawler, 3), (Wasp, 5), (Sentinel, 1), (Specter, 1)], 1.4, 7, 1.0),
-    w(&[(Drone, 5), (Crawler, 4), (Wasp, 10), (Sentinel, 1), (Guardian, 1), (Specter, 2), (Prism, 2)], 1.5, 8, 0.9),
-];
-
-/// Reforços da Estufa: rastejadores e drones; as vespas vêm das colmeias.
-const GREENHOUSE_WAVES: [WaveDef; 3] = [
-    w(&[(Crawler, 3), (Drone, 2)], 1.0, 4, 1.6),
-    w(&[(Crawler, 4), (Drone, 3), (Specter, 1)], 1.1, 5, 1.4),
-    w(&[(Crawler, 5), (Drone, 3), (Sentinel, 1), (Prism, 1)], 1.2, 6, 1.2),
-];
-
-/// Fundição: drones e rastejadores no chão, Sentinela e Prisma no alto.
-const FOUNDRY_WAVES: [WaveDef; 3] = [
-    w(&[(Drone, 3), (Crawler, 2)], 1.1, 4, 1.6),
-    w(&[(Drone, 3), (Crawler, 3), (Sentinel, 1)], 1.2, 5, 1.4),
-    w(&[(Drone, 4), (Crawler, 2), (Wasp, 5), (Prism, 1)], 1.3, 6, 1.2),
-];
-
-/// Arquivo: emboscadas nas curvas e vespas nos corredores.
-const ARCHIVE_WAVES: [WaveDef; 3] = [
-    w(&[(Crawler, 3), (Drone, 2)], 1.2, 4, 1.8),
-    w(&[(Crawler, 3), (Wasp, 5), (Specter, 1)], 1.3, 5, 1.5),
-    w(&[(Crawler, 4), (Drone, 2), (Sentinel, 1), (Specter, 1)], 1.4, 6, 1.3),
-];
-
-/// Núcleo: só apoio, o perigo é o Coração.
-const CORE_WAVES: [WaveDef; 3] = [
-    w(&[(Drone, 3), (Wasp, 5)], 1.2, 4, 1.8),
-    w(&[(Drone, 3), (Crawler, 2), (Prism, 1)], 1.3, 4, 1.6),
-    w(&[(Wasp, 10), (Drone, 2)], 1.4, 5, 1.5),
-];
 
 // ---------------------------------------------------------------------------
 // Fases
@@ -77,11 +42,16 @@ pub enum ObjectiveDef {
 }
 
 pub struct LevelDef {
-    pub id: &'static str,
+    pub id: String,
+    /// Qual mapa monta (o desenho fica em `maps/`).
+    pub map: String,
+    /// Capítulo (0..) e posição da arena dentro dele (0..).
+    pub chapter: usize,
+    pub arena: usize,
     /// 16 cores; a primeira é a do contorno.
     pub palette: [u32; 16],
     pub fog: (u32, f32, f32),
-    pub waves: &'static [WaveDef],
+    pub waves: Vec<WaveDef>,
     /// Ondas recomeçam da última até o objetivo ser cumprido.
     pub loop_waves: bool,
     pub objective: ObjectiveDef,
@@ -153,61 +123,184 @@ pub mod colors {
     }
 }
 
-pub const LEVELS: [LevelDef; 5] = [
-    LevelDef {
-        id: "vigilia",
-        palette: pal::LIST,
-        fog: (role::FOG, 24.0, 95.0),
-        waves: &VIGIL_WAVES,
-        loop_waves: false,
-        objective: ObjectiveDef::Waves,
-        flashlight: false,
-        minimap: false,
-    },
-    LevelDef {
-        id: "estufa",
-        palette: with_fixed(colors::green::ALL),
-        fog: (0x2a1a3a, 16.0, 75.0),
-        waves: &GREENHOUSE_WAVES,
-        loop_waves: true,
-        objective: ObjectiveDef::Hives { count: 3, spawn_every: 9.0, wasps_per_spawn: 3, max_wasps: 12 },
-        flashlight: false,
-        minimap: false,
-    },
-    LevelDef {
-        id: "fundicao",
-        palette: with_fixed(colors::forge::ALL),
-        fog: (0x2b2228, 18.0, 80.0),
-        waves: &FOUNDRY_WAVES,
-        loop_waves: true,
-        objective: ObjectiveDef::Valves { hold: 4.0, radius: 1.8 },
-        flashlight: false,
-        minimap: false,
-    },
-    LevelDef {
-        id: "arquivo",
-        palette: with_fixed(colors::archive::ALL),
-        fog: (0x14101d, 3.0, 22.0),
-        waves: &ARCHIVE_WAVES,
-        loop_waves: true,
-        objective: ObjectiveDef::Cores,
-        flashlight: true,
-        minimap: true,
-    },
-    LevelDef {
-        id: "nucleo",
-        palette: with_fixed(colors::heart::ALL),
-        fog: (0x1b1029, 20.0, 90.0),
-        waves: &CORE_WAVES,
-        loop_waves: true,
-        objective: ObjectiveDef::Boss,
-        flashlight: false,
-        minimap: false,
-    },
+impl LevelDef {
+    /// "1-2": capítulo e arena, como aparece no menu.
+    pub fn code(&self) -> String {
+        format!("{}-{}", self.chapter + 1, self.arena + 1)
+    }
+}
+
+pub struct ChapterDef {
+    pub id: String,
+    /// Índices em `levels()`, na ordem.
+    pub levels: Vec<usize>,
+}
+
+struct Campaign {
+    chapters: Vec<ChapterDef>,
+    levels: Vec<LevelDef>,
+}
+
+/// Cada arena de `data/arenas/`. Arena nova: um arquivo lá e uma linha aqui.
+const ARENA_FILES: [&str; 5] = [
+    include_str!("../../data/arenas/vigilia.json"),
+    include_str!("../../data/arenas/estufa.json"),
+    include_str!("../../data/arenas/fundicao.json"),
+    include_str!("../../data/arenas/arquivo.json"),
+    include_str!("../../data/arenas/nucleo.json"),
 ];
+const CHAPTERS_FILE: &str = include_str!("../../data/chapters.json");
+
+#[derive(Deserialize)]
+struct ChaptersFile {
+    chapters: Vec<ChapterFile>,
+}
+
+#[derive(Deserialize)]
+struct ChapterFile {
+    id: String,
+    arenas: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArenaFile {
+    id: String,
+    map: String,
+    fog: FogFile,
+    loop_waves: bool,
+    objective: ObjectiveFile,
+    #[serde(default)]
+    flashlight: bool,
+    #[serde(default)]
+    minimap: bool,
+    waves: Vec<WaveFile>,
+}
+
+#[derive(Deserialize)]
+struct FogFile {
+    color: String,
+    near: f32,
+    far: f32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WaveFile {
+    enemies: Vec<(String, u32)>,
+    hp: f32,
+    max_alive: usize,
+    interval: f32,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum ObjectiveFile {
+    Waves,
+    #[serde(rename_all = "camelCase")]
+    Hives { count: usize, spawn_every: f32, wasps_per_spawn: u32, max_wasps: usize },
+    Valves { hold: f32, radius: f32 },
+    Cores,
+    Boss,
+}
+
+fn enemy_kind(name: &str) -> EnemyKind {
+    match name {
+        "drone" => Drone,
+        "crawler" => Crawler,
+        "wasp" => Wasp,
+        "sentinel" => Sentinel,
+        "guardian" => Guardian,
+        "specter" => Specter,
+        "prism" => Prism,
+        other => panic!("data/arenas: inimigo desconhecido \"{other}\""),
+    }
+}
+
+/// Paleta de cada mapa: 6 cores fixas + 10 do mapa (a Vigília usa a principal).
+fn map_palette(map: &str) -> [u32; 16] {
+    match map {
+        "estufa" => with_fixed(colors::green::ALL),
+        "fundicao" => with_fixed(colors::forge::ALL),
+        "arquivo" => with_fixed(colors::archive::ALL),
+        "nucleo" => with_fixed(colors::heart::ALL),
+        _ => pal::LIST,
+    }
+}
+
+fn to_level(f: ArenaFile, chapter: usize, arena: usize) -> LevelDef {
+    let fog = u32::from_str_radix(f.fog.color.trim_start_matches('#'), 16).unwrap_or(role::FOG);
+    LevelDef {
+        palette: map_palette(&f.map),
+        id: f.id,
+        map: f.map,
+        chapter,
+        arena,
+        fog: (fog, f.fog.near, f.fog.far),
+        waves: f
+            .waves
+            .into_iter()
+            .map(|w| WaveDef { enemies: w.enemies.iter().map(|(k, n)| (enemy_kind(k), *n)).collect(), hp: w.hp, max_alive: w.max_alive, interval: w.interval })
+            .collect(),
+        loop_waves: f.loop_waves,
+        objective: match f.objective {
+            ObjectiveFile::Waves => ObjectiveDef::Waves,
+            ObjectiveFile::Hives { count, spawn_every, wasps_per_spawn, max_wasps } => ObjectiveDef::Hives { count, spawn_every, wasps_per_spawn, max_wasps },
+            ObjectiveFile::Valves { hold, radius } => ObjectiveDef::Valves { hold, radius },
+            ObjectiveFile::Cores => ObjectiveDef::Cores,
+            ObjectiveFile::Boss => ObjectiveDef::Boss,
+        },
+        flashlight: f.flashlight,
+        minimap: f.minimap,
+    }
+}
+
+static CAMPAIGN: LazyLock<Campaign> = LazyLock::new(|| {
+    let mut files: Vec<ArenaFile> =
+        ARENA_FILES.iter().map(|text| serde_json::from_str(text).unwrap_or_else(|e| panic!("data/arenas: {e}"))).collect();
+    let file: ChaptersFile = serde_json::from_str(CHAPTERS_FILE).unwrap_or_else(|e| panic!("data/chapters.json: {e}"));
+    let mut levels = vec![];
+    let mut chapters = vec![];
+    for (ci, c) in file.chapters.into_iter().enumerate() {
+        let mut idx = vec![];
+        for (ai, id) in c.arenas.iter().enumerate() {
+            let at = files.iter().position(|f| &f.id == id).unwrap_or_else(|| panic!("data/arenas/{id}.json não está em ARENA_FILES"));
+            idx.push(levels.len());
+            levels.push(to_level(files.remove(at), ci, ai));
+        }
+        chapters.push(ChapterDef { id: c.id, levels: idx });
+    }
+    Campaign { chapters, levels }
+});
+
+/// A campanha inteira, em ordem: vencer uma arena libera a seguinte.
+pub fn levels() -> &'static [LevelDef] {
+    &CAMPAIGN.levels
+}
+
+pub fn chapters() -> &'static [ChapterDef] {
+    &CAMPAIGN.chapters
+}
 
 pub fn def(i: usize) -> &'static LevelDef {
-    &LEVELS[i.min(LEVELS.len() - 1)]
+    let l = levels();
+    &l[i.min(l.len() - 1)]
+}
+
+/// Tema de música do mapa da arena `i` (índice em `audio::THEMES`).
+pub fn music_theme(i: usize) -> usize {
+    match def(i).map.as_str() {
+        "estufa" => 1,
+        "fundicao" => 2,
+        "arquivo" => 3,
+        "nucleo" => 4,
+        _ => 0,
+    }
+}
+
+/// Posição da arena `id` na campanha.
+pub fn index_of(id: &str) -> Option<usize> {
+    levels().iter().position(|l| l.id == id)
 }
 
 // ---------------------------------------------------------------------------
@@ -358,21 +451,22 @@ pub fn build(
     root: Entity,
 ) -> (Level, SceneLighting) {
     let fog = def(i).fog;
-    let mut light = match i {
-        1 => crate::maps::greenhouse::lighting(),
-        2 => crate::maps::foundry::lighting(),
-        3 => crate::maps::archive::lighting(),
-        4 => crate::maps::core_chamber::lighting(),
+    let map = def(i).map.as_str();
+    let mut light = match map {
+        "estufa" => crate::maps::greenhouse::lighting(),
+        "fundicao" => crate::maps::foundry::lighting(),
+        "arquivo" => crate::maps::archive::lighting(),
+        "nucleo" => crate::maps::core_chamber::lighting(),
         _ => SceneLighting::vigilia(),
     };
     light.fog_color = materials::lin(fog.0);
     light.fog_near = fog.1;
     light.fog_far = fog.2;
-    let level = match i {
-        1 => crate::maps::greenhouse::build(commands, meshes, mats, images, &mut light, root),
-        2 => crate::maps::foundry::build(commands, meshes, mats, images, &mut light, root),
-        3 => crate::maps::archive::build(commands, meshes, mats, images, &mut light, root),
-        4 => crate::maps::core_chamber::build(commands, meshes, mats, images, &mut light, root),
+    let level = match map {
+        "estufa" => crate::maps::greenhouse::build(commands, meshes, mats, images, &mut light, root),
+        "fundicao" => crate::maps::foundry::build(commands, meshes, mats, images, &mut light, root),
+        "arquivo" => crate::maps::archive::build(commands, meshes, mats, images, &mut light, root),
+        "nucleo" => crate::maps::core_chamber::build(commands, meshes, mats, images, &mut light, root),
         _ => arena::build_vigilia(commands, meshes, mats, images, &light, root),
     };
     (level, light)

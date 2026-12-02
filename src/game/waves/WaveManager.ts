@@ -1,5 +1,5 @@
 import type { EnemyKind } from '../enemies/Enemy';
-import { WAVES, WAVE_BREAK_SECONDS, WASP_BAND, type WaveDef } from './waveConfig';
+import { WAVE_BREAK_SECONDS, WASP_BAND, type WaveDef } from './waveConfig';
 
 /** Uma entrada da fila de spawn: um tipo e quantos nascem juntos. */
 export interface SpawnUnit {
@@ -63,7 +63,7 @@ export class WaveManager<E extends WaveEnemy> {
   constructor(
     private readonly spawn: (kind: EnemyKind, size: number, hpMultiplier: number, spawnIndex: number) => E[],
     private readonly emit: (e: WaveEvent) => void,
-    private waves: readonly WaveDef[] = WAVES,
+    private waves: readonly WaveDef[] = [],
   ) {}
 
   /**

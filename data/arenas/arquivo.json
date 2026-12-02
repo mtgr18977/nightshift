@@ -1,0 +1,14 @@
+{
+  "id": "arquivo",
+  "map": "arquivo",
+  "fog": { "color": "#14101d", "near": 3, "far": 22 },
+  "loopWaves": true,
+  "objective": { "kind": "cores" },
+  "flashlight": true,
+  "minimap": true,
+  "waves": [
+    { "enemies": [["crawler", 3], ["drone", 2]], "hp": 1.2, "maxAlive": 4, "interval": 1.8 },
+    { "enemies": [["crawler", 3], ["wasp", 5], ["specter", 1]], "hp": 1.3, "maxAlive": 5, "interval": 1.5 },
+    { "enemies": [["crawler", 4], ["drone", 2], ["sentinel", 1], ["specter", 1]], "hp": 1.4, "maxAlive": 6, "interval": 1.3 }
+  ]
+}

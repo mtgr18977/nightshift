@@ -6,7 +6,7 @@ import { HUD, type MenuModel, type MinimapData } from './ui/HUD';
 import type { Enemy, EnemyKind } from './enemies/Enemy';
 import type { Hive } from './enemies/Hive';
 import { WaveManager, type WaveEnemy, type WaveEvent } from './waves/WaveManager';
-import { LEVELS, levelById, type LevelDef } from './levels/levels';
+import { CHAPTERS, LEVELS, chapterOf, levelById, type LevelDef } from './levels/levels';
 import { onLanguageChange, t } from './i18n';
 import { DIFFICULTIES, difficultyById, type Difficulty, type DifficultyId } from './levels/difficulty';
 import { Progress, type Checkpoint } from './levels/progress';
@@ -37,12 +37,12 @@ export interface CombatPort {
   refillAmmo(fraction: number): void;
 }
 
-/** "Fase 2 Estufa, onda 3, Normal" para o Continuar e os perfis. */
+/** "Fase 2-1 Estufa, onda 3, Normal" para o Continuar e os perfis. */
 function checkpointLabel(c: Checkpoint): string {
   const T = t();
   const l = levelById(c.level);
   const pace = c.pace === 'rapido' ? T.paces.rapido.name : null;
-  return T.save.checkpoint(l.number, T.levels[l.id].name, c.wavesDone + 1, T.difficulties[difficultyById(c.difficulty).id].name, pace);
+  return T.save.checkpoint(l.code, T.levels[l.id].name, c.wavesDone + 1, T.difficulties[difficultyById(c.difficulty).id].name, pace);
 }
 
 /** "hoje 18:40", "ontem 09:12" ou "28/11 21:05". */
@@ -131,8 +131,10 @@ export class Match implements GameSystem {
       onNext: () => {
         const next = this.nextLevel();
         if (next) this.select(next.id, this.difficulty.id);
-        this.startLevel();
+        // Se a próxima abre um capítulo com abertura, a abertura toca antes.
+        this.startFromMenu(container);
       },
+      onSelectChapter: (id) => this.selectChapter(id),
       onSelectLevel: (id) => this.select(id, this.difficulty.id),
       onSelectDifficulty: (id) => this.select(this.level.id, id as DifficultyId),
       onSelectPace: (id) => this.selectPace(id as PaceId),
@@ -442,6 +444,13 @@ export class Match implements GameSystem {
     return id !== 'pesadelo' || this.progress.nightmareUnlocked;
   }
 
+  /** Escolheu um capítulo: fica na arena atual se for dele, senão na primeira. */
+  private selectChapter(id: string): void {
+    const ch = CHAPTERS.find((c) => c.id === id);
+    if (!ch || chapterOf(this.level) === ch) return;
+    this.select(ch.arenas[0].id, this.difficulty.id);
+  }
+
   private nextLevel(): LevelDef | undefined {
     const next = LEVELS[LEVELS.indexOf(this.level) + 1];
     return next && this.progress.isLevelUnlocked(next.id) ? next : undefined;
@@ -452,10 +461,20 @@ export class Match implements GameSystem {
     const clearedCount = (id: string) => this.progress.clearedOn(id).length > 0;
     const c = this.progress.checkpoint;
     const T = t();
+    const chapter = chapterOf(this.level);
     const m: MenuModel = {
-      levels: LEVELS.map((l) => ({
+      chapters: CHAPTERS.map((ch) => ({
+        id: ch.id,
+        label: `${ch.number} ${T.chapters[ch.id]}`,
+        hint: ch.arenas.map((l) => T.levels[l.id].name).join(' · '),
+        locked: !this.progress.isLevelUnlocked(ch.arenas[0].id),
+        cleared: ch.arenas.every((l) => clearedCount(l.id)),
+        clearedTag: T.menu.chapterCleared,
+      })),
+      selectedChapter: chapter.id,
+      levels: chapter.arenas.map((l) => ({
         id: l.id,
-        label: `${l.number} ${T.levels[l.id].name}`,
+        label: `${l.code} ${T.levels[l.id].name}`,
         hint: T.levels[l.id].lead,
         locked: !this.progress.isLevelUnlocked(l.id),
         cleared: clearedCount(l.id),
@@ -604,7 +623,7 @@ export class Match implements GameSystem {
         victory,
         title: victory ? (this.objective ? this.objective.victoryTitle : o.kind === 'hives' ? R.gardenCleared : R.stationDefended) : R.youFell,
         rows: [
-          [R.level, `${this.level.number} ${T.levels[this.level.id].name}`],
+          [R.level, `${this.level.code} ${T.levels[this.level.id].name}`],
           [R.difficulty, PACE.id === 'padrao' ? diff : `${diff} + ${T.paces[PACE.id].name}`],
           goal,
           [R.kills, String(st.kills)],

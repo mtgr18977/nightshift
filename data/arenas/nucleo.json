@@ -1,0 +1,12 @@
+{
+  "id": "nucleo",
+  "map": "nucleo",
+  "fog": { "color": "#1b1029", "near": 20, "far": 90 },
+  "loopWaves": true,
+  "objective": { "kind": "boss" },
+  "waves": [
+    { "enemies": [["drone", 3], ["wasp", 5]], "hp": 1.2, "maxAlive": 4, "interval": 1.8 },
+    { "enemies": [["drone", 3], ["crawler", 2], ["prism", 1]], "hp": 1.3, "maxAlive": 4, "interval": 1.6 },
+    { "enemies": [["wasp", 10], ["drone", 2]], "hp": 1.4, "maxAlive": 5, "interval": 1.5 }
+  ]
+}

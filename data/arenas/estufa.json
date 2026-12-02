@@ -1,0 +1,12 @@
+{
+  "id": "estufa",
+  "map": "estufa",
+  "fog": { "color": "#2a1a3a", "near": 16, "far": 75 },
+  "loopWaves": true,
+  "objective": { "kind": "hives", "count": 3, "spawnEvery": 9, "waspsPerSpawn": 3, "maxWasps": 12 },
+  "waves": [
+    { "enemies": [["crawler", 3], ["drone", 2]], "hp": 1.0, "maxAlive": 4, "interval": 1.6 },
+    { "enemies": [["crawler", 4], ["drone", 3], ["specter", 1]], "hp": 1.1, "maxAlive": 5, "interval": 1.4 },
+    { "enemies": [["crawler", 5], ["drone", 3], ["sentinel", 1], ["prism", 1]], "hp": 1.2, "maxAlive": 6, "interval": 1.2 }
+  ]
+}

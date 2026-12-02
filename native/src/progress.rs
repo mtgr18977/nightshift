@@ -16,7 +16,8 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 pub const SLOT_COUNT: usize = 3;
-pub const LEVEL_IDS: [&str; 5] = ["vigilia", "estufa", "fundicao", "arquivo", "nucleo"];
+/// Arenas na ordem da campanha (de `data/chapters.json`).
+pub static LEVEL_IDS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| crate::levels::levels().iter().map(|l| l.id.as_str()).collect());
 pub const DIFF_IDS: [&str; 4] = ["facil", "normal", "dificil", "pesadelo"];
 
 #[derive(Serialize, Deserialize, Clone, Copy, Default, Debug)]
