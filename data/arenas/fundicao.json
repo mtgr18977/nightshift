@@ -1,0 +1,12 @@
+{
+  "id": "fundicao",
+  "map": "fundicao",
+  "fog": { "color": "#2b2228", "near": 18, "far": 80 },
+  "loopWaves": true,
+  "objective": { "kind": "valves", "hold": 4, "radius": 1.8 },
+  "waves": [
+    { "enemies": [["drone", 3], ["crawler", 2]], "hp": 1.1, "maxAlive": 4, "interval": 1.6 },
+    { "enemies": [["drone", 3], ["crawler", 3], ["sentinel", 1]], "hp": 1.2, "maxAlive": 5, "interval": 1.4 },
+    { "enemies": [["drone", 4], ["crawler", 2], ["wasp", 5], ["prism", 1]], "hp": 1.3, "maxAlive": 6, "interval": 1.2 }
+  ]
+}
