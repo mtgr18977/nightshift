@@ -5,6 +5,7 @@ import type { Heart } from '../enemies/Heart';
 import type { WaveEnemy } from '../waves/WaveManager';
 import type { Difficulty } from './difficulty';
 import { t } from '../i18n';
+import { B, pad } from '../input/Gamepad';
 
 /** O que um objetivo pode usar do Match. */
 export interface ObjectiveHost {
@@ -84,9 +85,10 @@ export class ValvesObjective implements Objective {
     this.spots.forEach((_, i) => {
       if (!this.opened[i]) map?.setMarker?.('valve', i, i === this.near && this.progress[i] > 0 ? 1 : 0);
     });
+    p.nearUse = this.near >= 0;
     if (this.near < 0) return;
     const i = this.near;
-    if (this.host.game.input.isDown('KeyE')) {
+    if (this.host.game.input.isDown('KeyE') || pad.isDown(B.west)) {
       this.progress[i] += dt / this.hold;
       if (this.progress[i] >= 1) {
         this.opened[i] = true;
@@ -113,7 +115,8 @@ export class ValvesObjective implements Objective {
   }
   prompt(): { text: string; progress: number } | null {
     if (this.near < 0) return null;
-    return { text: t().objectives.valves.prompt, progress: this.progress[this.near] };
+    const V = t().objectives.valves;
+    return { text: pad.using ? V.promptPad(pad.name('west')) : V.prompt, progress: this.progress[this.near] };
   }
   save(): unknown {
     return this.opened;

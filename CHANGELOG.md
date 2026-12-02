@@ -6,6 +6,21 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.8.0] - 2026-12-02
+
+### Adicionado
+
+#### Controles de console (versão nativa e web)
+
+- Controles de Xbox, PlayStation, Switch Pro e Steam Deck. O mapeamento segue a posição dos botões: correr no gatilho esquerdo ou no clique do analógico esquerdo, armas no LB/RB e no direcional (uma arma por direção), Start ou Select pausam.
+- Os avisos e a tela de controles mostram os botões do controle em uso (A/B/X/Y, ✕/○/□/△ ou B/A/Y/X).
+- Assistência de mira leve, só com controle: a mira freia perto do inimigo e é puxada de leve enquanto o jogador mexe os analógicos.
+- Giro mais rápido com o analógico direito no fim do curso.
+- Vibração ao atirar, ao levar dano, em explosões perto e quando o chão do Coração cai. No Mac a versão nativa não vibra; na web, só no Chrome e no Edge.
+- Ajustes novos na seção Controle: sensibilidade, mira assistida (desligada, leve, padrão) e vibração.
+- Menus navegáveis pelo controle também na web; a abertura e a splash aceitam qualquer botão.
+- Se o controle desconectar no meio da partida, o jogo pausa.
+
 ## [0.7.1] - 2026-12-02
 
 ### Adicionado

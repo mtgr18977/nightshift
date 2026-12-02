@@ -44,6 +44,7 @@ impl Health {
         }
         let amount = amount * self.mult;
         crate::audio::play_with(crate::audio::Sfx::Hurt, None, (0.5 + amount / 40.0).min(1.0), 1.0);
+        crate::pad::rumble((0.35 + amount / 40.0).min(1.0), 0.25, 0.2);
         self.taken += amount;
         self.health = (self.health - amount).max(0.0);
         self.damage_level = (self.damage_level + 0.25 + amount / 60.0).min(0.85);
@@ -212,6 +213,14 @@ fn shoot(shot: &HitscanShot, eye: Vec3, rot: Quat, muzzle: Vec3, level: &Level, 
     (total, any_kill)
 }
 
+/// Explosão perto do jogador: tremor mais forte quanto mais perto (some aos 14 m).
+fn blast_rumble(dist: f32, size: f32) {
+    let k = (1.0 - dist / 14.0).clamp(0.0, 1.0) * size;
+    if k > 0.05 {
+        crate::pad::rumble(0.8 * k, 0.4 * k, 0.15 + 0.2 * k);
+    }
+}
+
 /// Dispara o que saiu das armas, move as granadas e aplica as explosões.
 #[allow(clippy::too_many_arguments)]
 pub fn combat_update(
@@ -238,6 +247,13 @@ pub fn combat_update(
     use crate::audio::{Sfx, play, play_with};
     for (kind, shot) in std::mem::take(&mut arsenal.shots) {
         stats.shots_fired += 1;
+        let (strong, weak, secs) = match kind {
+            crate::weapon::WeaponKind::Scatter => (0.45, 0.35, 0.12),
+            crate::weapon::WeaponKind::Arc => (0.7, 0.5, 0.22),
+            crate::weapon::WeaponKind::Mortar => (0.4, 0.2, 0.12),
+            _ => (0.0, 0.28, 0.06),
+        };
+        crate::pad::rumble(strong, weak, secs);
         play(match kind {
             crate::weapon::WeaponKind::Scatter => Sfx::Scatter,
             crate::weapon::WeaponKind::Arc => Sfx::ArcRelease,
@@ -289,6 +305,7 @@ pub fn combat_update(
     for p in blasts {
         fx.explosion(p, 1.4, &[palette::ROSA, palette::MAGENTA, palette::CREME]);
         play_with(Sfx::Explosion, Some(p), 1.0, 1.2);
+        blast_rumble(p.distance(eye), 1.0);
         // Dano no jogador: cápsula entre o peito e os olhos.
         let d = dist_to_segment(p, eye - Vec3::Y * EYE_TO_CHEST, eye);
         if d < mortar::RADIUS {
@@ -363,6 +380,7 @@ pub fn enemies_update(
         for (c, r, d, src) in blasts {
             fx.explosion(c, r * 0.5, &[role::DANGER, role::WARNING, role::LIGHT]);
             play_with(Sfx::Explosion, Some(c), 1.0, r / 4.0);
+            blast_rumble(c.distance(eye), (r / 4.0).clamp(0.5, 1.5));
             let hurt = en.explode(c, r, d, src, eye);
             health.take(hurt);
         }

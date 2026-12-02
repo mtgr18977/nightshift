@@ -1,5 +1,6 @@
 import { pixelEl } from './pixelFont';
 import { t } from '../i18n';
+import { pad, type ButtonName } from '../input/Gamepad';
 
 /** Uma opção de escolha (fase, dificuldade, ritmo). */
 export interface MenuOption {
@@ -331,13 +332,33 @@ export class MainMenu {
   private controls(): HTMLElement[] {
     const table = el('table', 'controls');
     const rows = t().menu.controlRows;
-    for (const [k, v] of rows) {
+    // Com um controle ligado, uma coluna com os botões dele.
+    const n = (b: ButtonName) => pad.name(b);
+    const padRows = [
+      n('ls'),
+      n('rs'),
+      n('rt'),
+      n('dpad'),
+      `${n('rb')} ${n('lb')} / ${n('north')}`,
+      n('west'),
+      `${n('lt')} / ${n('l3')}`,
+      n('south'),
+      n('west'),
+      `${n('start')} / ${n('select')}`,
+    ];
+    rows.forEach(([k, v], i) => {
       const tr = el('tr');
       const td1 = el('td');
       td1.appendChild(el('kbd', undefined, k));
-      tr.append(td1, el('td', undefined, v));
+      tr.appendChild(td1);
+      if (pad.connected) {
+        const td2 = el('td');
+        td2.appendChild(el('kbd', 'pad-key', padRows[i] ?? ''));
+        tr.appendChild(td2);
+      }
+      tr.appendChild(el('td', undefined, v));
       table.appendChild(tr);
-    }
+    });
     return [pixelEl('h2', 'screen-title', t().menu.controlsTitle, 3), table, this.nav(null)];
   }
 }

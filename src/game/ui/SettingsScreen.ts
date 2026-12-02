@@ -1,4 +1,5 @@
 import {
+  AIM_ASSIST_OPTIONS,
   CROSSHAIR_OPTIONS,
   LIMITS,
   PIXEL_OPTIONS,
@@ -56,6 +57,13 @@ export class SettingsScreen {
       this.slider(() => L().sensitivity, LIMITS.sensitivity, (s) => s.sensitivity, (v) => ({ sensitivity: v }), (v) => `${v.toFixed(2)}×`),
     );
     panel.appendChild(this.toggle(() => L().invertY, (s) => s.invertY, (v) => ({ invertY: v })));
+
+    panel.appendChild(this.ptext('span', 'menu-label', () => L().controller, 2));
+    panel.appendChild(
+      this.slider(() => L().sensitivity, LIMITS.padSensitivity, (s) => s.padSensitivity, (v) => ({ padSensitivity: v }), (v) => `${v.toFixed(2)}×`),
+    );
+    panel.appendChild(this.choices(() => L().aimAssist, AIM_ASSIST_OPTIONS.map((v) => ({ value: v, label: () => L().aimAssistOptions[v] })), (s) => s.aimAssist, (v) => ({ aimAssist: v })));
+    panel.appendChild(this.slider(() => L().vibration, LIMITS.vibration, (s) => s.vibration, (v) => ({ vibration: v }), (v) => (v <= 0 ? L().off : pct(v))));
 
     panel.appendChild(this.ptext('span', 'menu-label', () => L().image, 2));
     panel.appendChild(

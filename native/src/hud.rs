@@ -45,6 +45,10 @@ const GLYPHS: &[(char, &str)] = &[
     (')', ".#.....#.....#....#....#...#...#..."), ('×', ".....#...#.#.#...#...#.#.#...#....."),
     ('+', ".......#....#..#####..#....#......."), ('\'', "..#....#...#......................."),
     ('°', ".##..#..#..##......................"),
+    // Botões do PlayStation e o menos do Switch.
+    ('✕', "#...###.##.###...#...###.##.###...#"), ('○', "......###.#...##...##...#.###......"),
+    ('□', ".....######...##...##...######....."), ('△', ".......#...#.#..#.#.#...######....."),
+    ('−', "...............###................."),
 ];
 
 const ACCENTED: &[(char, char, &str)] = &[
@@ -742,8 +746,8 @@ pub fn update_match_hud(
     // Aviso de interação.
     show(&mut nodes, hud.prompt_box, playing && m.prompt.is_some());
     if let Some((text, progress)) = &m.prompt {
-        let pad = s.valve_prompt_pad;
-        let text = if crate::menu::using_pad() { pad } else { text.as_str() };
+        let pad = s.valve_prompt_pad.replace("{b}", crate::pad::name(crate::pad::Btn::West));
+        let text = if crate::menu::using_pad() { pad.as_str() } else { text.as_str() };
         set_text(&mut texts, &mut images, hud.prompt_text, text, palette::CREME);
         if let Ok(mut n) = nodes.get_mut(hud.prompt_fill) {
             n.width = Val::Percent((progress * 100.0).clamp(0.0, 100.0));

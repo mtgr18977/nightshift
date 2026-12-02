@@ -4,6 +4,8 @@ import type { InputManager } from '../input/InputManager';
 import { PACE } from '../pace';
 import { SETTINGS } from '../settings/settings';
 import { sfx } from '../audio/Sound';
+import { B, pad, shapeStick } from '../input/Gamepad';
+import { aimAssist, type AimTarget } from '../input/aimAssist';
 
 /** Metros entre dois sons de passo. */
 const STEP_LENGTH = 2.3;
@@ -46,6 +48,14 @@ export class Player {
   /** Tempo (s) no chão desde o último pouso; pular logo depois mantém o embalo. */
   private groundTime = 0;
   private readonly damageListeners = new Set<(amount: number) => void>();
+  /** Alvos da assistência de mira (quem tem a lista de inimigos preenche). */
+  aimTargets: () => readonly AimTarget[] = () => [];
+  /** Perto de algo para usar (válvula): o botão de recarregar do controle segura para usar. */
+  nearUse = false;
+  /** Corrida ligada pelo clique do analógico (vale até parar de andar para a frente). */
+  private sprintLatched = false;
+  /** Tempo com o analógico direito no fim do curso (giro rápido). */
+  private turnHeld = 0;
 
   private readonly tmpForward = new THREE.Vector3();
   private readonly tmpRight = new THREE.Vector3();
@@ -73,6 +83,8 @@ export class Player {
     this.velocity.set(0, 0, 0);
     this.yaw = yaw;
     this.pitch = 0;
+    this.nearUse = false;
+    this.sprintLatched = false;
     this.health = this.maxHealth;
     this.dead = false;
     this.onGround = true;
@@ -115,19 +127,45 @@ export class Player {
     const sens = P.mouseSensitivity * SETTINGS.sensitivity;
     this.yaw -= dx * sens;
     this.pitch -= dy * sens * (SETTINGS.invertY ? -1 : 1);
+    // Controle: analógico direito olha, com giro rápido no fim do curso e
+    // assistência de mira.
+    const move = shapeStick(pad.left.x, pad.left.y, 0.16, 1);
+    if (pad.connected) {
+      const look = shapeStick(pad.right.x, pad.right.y, 0.12, 1.8);
+      const raw = Math.hypot(pad.right.x, pad.right.y);
+      this.turnHeld = raw > 0.93 && Math.abs(look.x) > 0.6 ? this.turnHeld + dt : 0;
+      const boost = 1 + 0.8 * THREE.MathUtils.clamp((this.turnHeld - 0.12) / 0.35, 0, 1);
+      const effort = Math.max(Math.hypot(look.x, look.y), Math.hypot(move.x, move.y) * 0.6);
+      const assist = pad.using
+        ? aimAssist(this.position, this.yaw, this.pitch, this.aimTargets(), this.colliders, effort, dt)
+        : { slow: 1, yaw: 0, pitch: 0 };
+      const speed = P.stickLookSpeed * SETTINGS.padSensitivity * assist.slow;
+      this.yaw -= look.x * speed * boost * dt;
+      this.pitch -= look.y * speed * 0.7 * dt * (SETTINGS.invertY ? -1 : 1);
+      this.yaw += assist.yaw;
+      this.pitch += assist.pitch;
+    }
     this.pitch = THREE.MathUtils.clamp(this.pitch, -P.maxPitch, P.maxPitch);
     this.applyRotation();
 
     // --- intenção de movimento (no plano XZ, relativa ao yaw)
     this.tmpForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this.tmpRight.set(-this.tmpForward.z, 0, this.tmpForward.x);
-    const f = (input.isDown('KeyW') || input.isDown('ArrowUp') ? 1 : 0) - (input.isDown('KeyS') || input.isDown('ArrowDown') ? 1 : 0);
-    const r = (input.isDown('KeyD') || input.isDown('ArrowRight') ? 1 : 0) - (input.isDown('KeyA') || input.isDown('ArrowLeft') ? 1 : 0);
+    let f = (input.isDown('KeyW') || input.isDown('ArrowUp') ? 1 : 0) - (input.isDown('KeyS') || input.isDown('ArrowDown') ? 1 : 0);
+    let r = (input.isDown('KeyD') || input.isDown('ArrowRight') ? 1 : 0) - (input.isDown('KeyA') || input.isDown('ArrowLeft') ? 1 : 0);
+    if (move.x !== 0 || move.y !== 0) {
+      f = -move.y;
+      r = move.x;
+    }
     this.tmpWish.set(0, 0, 0).addScaledVector(this.tmpForward, f).addScaledVector(this.tmpRight, r);
-    if (this.tmpWish.lengthSq() > 0) this.tmpWish.normalize();
+    if (this.tmpWish.lengthSq() > 1) this.tmpWish.normalize();
 
+    // Controle: segurar o gatilho esquerdo, ou clicar o analógico (fica ligado
+    // até parar de andar para a frente).
+    if (pad.wasPressed(B.l3)) this.sprintLatched = !this.sprintLatched;
+    if (f < 0.25) this.sprintLatched = false;
     // Correr só para frente (evita strafe mais rápido que o normal).
-    this.isSprinting = (input.isDown('ShiftLeft') || input.isDown('ShiftRight')) && f > 0;
+    this.isSprinting = (input.isDown('ShiftLeft') || input.isDown('ShiftRight') || this.sprintLatched || pad.isDown(B.lt)) && f > 0;
     const speed = (this.isSprinting ? PACE.sprintSpeed : PACE.walkSpeed) * this.hopBoost;
     this.tmpWish.multiplyScalar(speed);
 
@@ -152,7 +190,7 @@ export class Player {
     }
 
     // --- pulo e gravidade
-    const jump = input.wasPressed('Space') || (PACE.autoHop && input.isDown('Space'));
+    const jump = input.wasPressed('Space') || (PACE.autoHop && input.isDown('Space')) || pad.wasPressed(B.south) || (PACE.autoHop && pad.isDown(B.south));
     if (this.onGround && jump) {
       // Pulo logo ao pousar, já em movimento: ganha embalo (até hopMax).
       if (PACE.hopGain > 0 && this.groundTime < 0.12 && hasWish) {

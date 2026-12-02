@@ -70,6 +70,9 @@ enum Key {
     Music,
     Sensitivity,
     InvertY,
+    PadSensitivity,
+    AimAssist,
+    Vibration,
     Fov,
     Pixels,
     Crosshair,
@@ -112,6 +115,8 @@ pub struct MenuUi {
     pace: usize,
     /// Repetição do analógico.
     stick_cool: f32,
+    /// O analógico continua inclinado (repete mais rápido).
+    stick_held: bool,
     /// Botão que recebe o foco na próxima montagem.
     focus_action: Option<Action>,
     /// Perfil com "Apagar" esperando confirmação.
@@ -157,8 +162,22 @@ fn usable_checkpoint(progress: &Progress) -> Option<&Checkpoint> {
     progress.checkpoint().filter(|c| LEVEL_IDS.iter().position(|x| *x == c.level).is_some_and(|i| level_open(progress, i)))
 }
 
-const KEYS: [Key; 11] =
-    [Key::Lang, Key::Master, Key::Sfx, Key::Music, Key::Sensitivity, Key::InvertY, Key::Fov, Key::Pixels, Key::Crosshair, Key::Fps, Key::Fullscreen];
+const KEYS: [Key; 14] = [
+    Key::Lang,
+    Key::Master,
+    Key::Sfx,
+    Key::Music,
+    Key::Sensitivity,
+    Key::InvertY,
+    Key::PadSensitivity,
+    Key::AimAssist,
+    Key::Vibration,
+    Key::Fov,
+    Key::Pixels,
+    Key::Crosshair,
+    Key::Fps,
+    Key::Fullscreen,
+];
 
 fn key_label(k: Key) -> &'static str {
     let s = t();
@@ -167,8 +186,10 @@ fn key_label(k: Key) -> &'static str {
         Key::Master => s.master,
         Key::Sfx => s.effects,
         Key::Music => s.music,
-        Key::Sensitivity => s.sensitivity,
+        Key::Sensitivity | Key::PadSensitivity => s.sensitivity,
         Key::InvertY => s.invert_y,
+        Key::AimAssist => s.aim_assist,
+        Key::Vibration => s.vibration,
         Key::Fov => s.fov,
         Key::Pixels => s.pixels,
         Key::Crosshair => s.crosshair,
@@ -186,10 +207,13 @@ fn key_value(st: &Settings, k: Key) -> String {
         Key::Master => pct(st.master),
         Key::Sfx => pct(st.sfx),
         Key::Music => pct(st.music),
-        Key::Sensitivity => {
-            let v = format!("{:.2}", st.sensitivity);
+        Key::Sensitivity | Key::PadSensitivity => {
+            let n = if k == Key::Sensitivity { st.sensitivity } else { st.pad_sensitivity };
+            let v = format!("{n:.2}");
             if st.pt { v.replace('.', ",") } else { v }
         }
+        Key::AimAssist => s.aim_assist_options[st.aim_assist.min(2)].to_string(),
+        Key::Vibration => if st.vibration <= 0.0 { s.off.to_string() } else { pct(st.vibration) },
         Key::InvertY => yes(st.invert_y),
         Key::Fov => {
             let base = crate::pace::pace().fov;
@@ -200,6 +224,23 @@ fn key_value(st: &Settings, k: Key) -> String {
         Key::Crosshair => s.crosshair_options[st.crosshair.min(2)].to_string(),
         Key::Fps => yes(st.show_fps),
         Key::Fullscreen => yes(st.fullscreen),
+    }
+}
+
+/// Botões do controle em uso para cada linha da tela de controles.
+fn pad_row(i: usize) -> String {
+    use crate::pad::{Btn, name};
+    match i {
+        0 => name(Btn::Ls).to_string(),
+        1 => name(Btn::Rs).to_string(),
+        2 => name(Btn::Rt).to_string(),
+        3 => name(Btn::DPad).to_string(),
+        4 => format!("{} {} / {}", name(Btn::Rb), name(Btn::Lb), name(Btn::North)),
+        5 => name(Btn::West).to_string(),
+        6 => format!("{} / {}", name(Btn::Lt), name(Btn::L3)),
+        7 => name(Btn::South).to_string(),
+        8 => name(Btn::West).to_string(),
+        _ => format!("{} / {}", name(Btn::Start), name(Btn::Select)),
     }
 }
 
@@ -222,6 +263,9 @@ fn adjust(st: &mut Settings, k: Key, dir: i32, wrap: bool) {
         Key::Music => slide(&mut st.music, settings::VOLUME),
         Key::Sensitivity => slide(&mut st.sensitivity, settings::SENSITIVITY),
         Key::InvertY => st.invert_y = !st.invert_y,
+        Key::PadSensitivity => slide(&mut st.pad_sensitivity, settings::PAD_SENSITIVITY),
+        Key::AimAssist => pick(&mut st.aim_assist, 3),
+        Key::Vibration => slide(&mut st.vibration, settings::VIBRATION),
         Key::Fov => slide(&mut st.fov_offset, settings::FOV_OFFSET),
         Key::Pixels => pick(&mut st.pixels, 3),
         Key::Crosshair => pick(&mut st.crosshair, 3),
@@ -408,7 +452,8 @@ fn build(
                 row_gap: Val::Px(10.0),
                 padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
                 border: UiRect::all(Val::Px(2.0)),
-                width: Val::Px(520.0),
+                // Os ajustes vão em duas colunas (não cabem numa só em 800 px).
+                width: Val::Px(if p == Page::Settings { 900.0 } else { 520.0 }),
                 max_width: Val::Percent(94.0),
                 ..default()
             },
@@ -483,11 +528,30 @@ fn build(
             let title = b.text(s.settings_title, 3, palette::CREME);
             kids.push(title);
             let st = settings::get();
-            let list = b.column(4.0);
+            let cols = b.row(24.0);
+            let left = b.column(4.0);
+            let right = b.column(4.0);
+            for c in [left, right] {
+                b.commands.entity(c).entry::<Node>().and_modify(|mut n| {
+                    n.flex_grow = 1.0;
+                    n.flex_basis = Val::Px(0.0);
+                    n.width = Val::Auto;
+                });
+            }
+            b.commands.entity(cols).entry::<Node>().and_modify(|mut n| {
+                n.width = Val::Percent(100.0);
+                n.align_items = AlignItems::FlexStart;
+            });
+            b.commands.entity(cols).add_children(&[left, right]);
+            let mut list = left;
             for k in KEYS {
+                if k == Key::Fov {
+                    list = right;
+                }
                 let head = match k {
                     Key::Master => Some(s.sound),
                     Key::Sensitivity => Some(s.mouse),
+                    Key::PadSensitivity => Some(s.controller),
                     Key::Fov => Some(s.image),
                     _ => None,
                 };
@@ -506,7 +570,7 @@ fn build(
                 let e = b.button(key_label(k), Action::Setting(k), Look::Row, true, &extra);
                 b.commands.entity(list).add_child(e);
             }
-            kids.push(list);
+            kids.push(cols);
             let row = b.row(8.0);
             let back = b.button(s.back, Action::Back, Look::Primary, true, &[]);
             let reset = b.button(s.reset, Action::ResetSettings, Look::Plain, true, &[]);
@@ -585,13 +649,23 @@ fn build(
         Page::Controls => {
             let title = b.text(s.controls_title, 3, palette::CREME);
             kids.push(title);
-            for (k, v) in s.control_rows {
+            // Com um controle ligado, uma coluna com os botões dele.
+            let pad = crate::pad::connected();
+            for (i, (k, v)) in s.control_rows.iter().enumerate() {
                 let row = b.commands.spawn(Node { column_gap: Val::Px(14.0), align_items: AlignItems::Center, width: Val::Percent(100.0), ..default() }).id();
                 let key = b.hint(k, palette::LIMA);
                 let cell = b.commands.spawn(Node { width: Val::Px(170.0), flex_shrink: 0.0, ..default() }).id();
                 b.commands.entity(cell).add_child(key);
+                let mut cells = vec![cell];
+                if pad {
+                    let btn = b.hint(&pad_row(i), palette::LARANJA);
+                    let pcell = b.commands.spawn(Node { width: Val::Px(130.0), flex_shrink: 0.0, ..default() }).id();
+                    b.commands.entity(pcell).add_child(btn);
+                    cells.push(pcell);
+                }
                 let desc = b.hint(v, palette::CREME);
-                b.commands.entity(row).add_children(&[cell, desc]);
+                cells.push(desc);
+                b.commands.entity(row).add_children(&cells);
                 kids.push(row);
             }
             let back = b.button(s.back, Action::Back, Look::Plain, true, &[]);
@@ -818,12 +892,20 @@ pub fn menu_update(
                 side = 1;
             }
         }
-        let y = p.get(GamepadAxis::LeftStickY).unwrap_or(0.0);
-        if y.abs() > 0.6 && ui.stick_cool <= 0.0 {
-            step = if y > 0.0 { -1 } else { 1 };
-            ui.stick_cool = 0.22;
-        } else if y.abs() < 0.3 {
+        // Analógico: um passo por inclinação, repetindo se ficar inclinado.
+        let v = p.left_stick();
+        let along = if sideways { v.y } else if v.x.abs() > v.y.abs() { -v.x } else { v.y };
+        if v.length() > 0.6 && ui.stick_cool <= 0.0 {
+            if sideways && v.x.abs() > v.y.abs() {
+                side = if v.x > 0.0 { 1 } else { -1 };
+            } else {
+                step = if along > 0.0 { -1 } else { 1 };
+            }
+            ui.stick_cool = if ui.stick_held { 0.12 } else { 0.32 };
+            ui.stick_held = true;
+        } else if v.length() < 0.3 {
             ui.stick_cool = 0.0;
+            ui.stick_held = false;
         }
         if p.just_pressed(GamepadButton::South) {
             activate = Some(ui.focus);
@@ -876,7 +958,7 @@ pub fn menu_update(
         set_text(&mut texts, &mut images, it.label, &label, fg);
     }
 
-    let pad_start = pads.iter().any(|p| p.just_pressed(GamepadButton::Start));
+    let pad_start = pads.iter().any(|p| p.any_just_pressed([GamepadButton::Start, GamepadButton::Select]));
     if page == Page::Pause && (back || pad_start) && flow.t > 0.2 {
         requests.0 = Some(Request::Resume);
         return;
@@ -1025,17 +1107,6 @@ fn pick(ui: &mut MenuUi, f: impl FnOnce(&mut MenuUi)) {
 }
 
 /// O último aparelho usado foi um controle (os avisos mostram o botão do controle).
-static USING_PAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 pub fn using_pad() -> bool {
-    USING_PAD.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-pub fn track_input_device(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, pads: Query<&Gamepad>) {
-    use std::sync::atomic::Ordering::Relaxed;
-    if pads.iter().any(|p| p.get_just_pressed().next().is_some()) {
-        USING_PAD.store(true, Relaxed);
-    } else if keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some() {
-        USING_PAD.store(false, Relaxed);
-    }
+    crate::pad::using()
 }
