@@ -113,6 +113,7 @@ pub fn flow_update(
     mut view: ResMut<CanvasView>,
     m: Res<MatchState>,
     mut requests: ResMut<Requests>,
+    mut lost: ResMut<crate::pad::PadLost>,
 ) {
     let dt = time.delta_secs().min(0.1);
     let f = &mut *flow;
@@ -171,7 +172,7 @@ pub fn flow_update(
         }
         Screen::Playing => {
             view.visible = false;
-            let pad_pause = pads.iter().any(|p| p.just_pressed(GamepadButton::Start));
+            let pad_pause = pads.iter().any(|p| p.any_just_pressed([GamepadButton::Start, GamepadButton::Select])) || std::mem::take(&mut lost.0);
             // Perder o foco pausa (menos nos testes, que rodam sem foco).
             let unfocused = !window.focused && !crate::game::test_start();
             if m.phase == Phase::Playing && (keys.just_pressed(KeyCode::Escape) || pad_pause || unfocused) {

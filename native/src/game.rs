@@ -989,6 +989,7 @@ pub fn match_update(
                     if want > *stage && *warn < 0.0 {
                         *warn = 3.0;
                         x.drop_ring(*stage + 1, true);
+                        crate::pad::rumble(0.3, 0.0, 0.4);
                         let sub = if *stage == 0 { s.boss_floor_outer } else { s.boss_floor_inner };
                         objective_banner(&mut banner, s.boss_floor, sub.to_string(), 3.0);
                     }
@@ -997,6 +998,7 @@ pub fn match_update(
                         if *warn < 0.0 {
                             *stage += 1;
                             x.drop_ring(*stage, false);
+                            crate::pad::rumble(1.0, 0.6, 0.6);
                             near.push((Guardian, 1));
                             near.push((Drone, 2));
                             m.want_checkpoint = true;

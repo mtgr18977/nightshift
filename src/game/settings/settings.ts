@@ -17,6 +17,12 @@ export interface Settings {
   /** Multiplica a sensibilidade base do mouse (CONFIG.player.mouseSensitivity). */
   sensitivity: number;
   invertY: boolean;
+  /** Multiplica a velocidade base do analógico direito. */
+  padSensitivity: number;
+  /** Assistência de mira com controle: 0 desligada, 1 leve, 2 padrão. */
+  aimAssist: number;
+  /** Força da vibração do controle (0 desliga). */
+  vibration: number;
   /** Graus somados ao campo de visão do ritmo (Padrão 75, Rápido 90). */
   fovOffset: number;
   /** Linhas internas da imagem pixel art: menos linhas = pixels maiores. */
@@ -46,6 +52,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   language: browserLanguage(),
   sensitivity: 1,
   invertY: false,
+  padSensitivity: 1,
+  aimAssist: 1,
+  vibration: 0.75,
   fovOffset: 0,
   pixelHeight: 200,
   crosshair: 'media',
@@ -58,12 +67,17 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
 /** Limites dos controles da tela de ajustes. */
 export const LIMITS = {
   sensitivity: { min: 0.2, max: 3, step: 0.05 },
+  padSensitivity: { min: 0.3, max: 2.5, step: 0.05 },
+  vibration: { min: 0, max: 1, step: 0.25 },
   fovOffset: { min: -15, max: 20, step: 1 },
   volume: { min: 0, max: 1, step: 0.05 },
 } as const;
 
 /** Os nomes das opções ficam em i18n (settings.pixelOptions, settings.crosshairOptions). */
 export const PIXEL_OPTIONS: readonly number[] = [150, 200, 270];
+
+/** Assistência de mira: desligada, leve, padrão (nomes em i18n, settings.aimAssistOptions). */
+export const AIM_ASSIST_OPTIONS: readonly number[] = [0, 1, 2];
 
 export const CROSSHAIR_OPTIONS: readonly CrosshairSize[] = ['pequena', 'media', 'grande'];
 
@@ -76,6 +90,11 @@ function sanitize(raw: Partial<Settings>): Settings {
     s.sensitivity = clamp(raw.sensitivity, LIMITS.sensitivity.min, LIMITS.sensitivity.max);
   }
   if (typeof raw.invertY === 'boolean') s.invertY = raw.invertY;
+  if (typeof raw.padSensitivity === 'number' && Number.isFinite(raw.padSensitivity)) {
+    s.padSensitivity = clamp(raw.padSensitivity, LIMITS.padSensitivity.min, LIMITS.padSensitivity.max);
+  }
+  if (AIM_ASSIST_OPTIONS.includes(raw.aimAssist!)) s.aimAssist = raw.aimAssist!;
+  if (typeof raw.vibration === 'number' && Number.isFinite(raw.vibration)) s.vibration = clamp(raw.vibration, 0, 1);
   if (typeof raw.fovOffset === 'number' && Number.isFinite(raw.fovOffset)) {
     s.fovOffset = Math.round(clamp(raw.fovOffset, LIMITS.fovOffset.min, LIMITS.fovOffset.max));
   }

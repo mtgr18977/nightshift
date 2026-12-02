@@ -23,6 +23,7 @@ mod materials;
 mod menu;
 mod meshes;
 mod pace;
+mod pad;
 mod palette;
 mod pixel;
 mod player;
@@ -76,6 +77,8 @@ fn main() {
     ))
         .insert_resource(ClearColor(Color::BLACK))
         .init_resource::<MouseLock>()
+        .init_resource::<pad::ActivePad>()
+        .init_resource::<pad::PadLost>()
         .init_resource::<Arsenal>()
         .init_resource::<Health>()
         .init_resource::<CombatRng>()
@@ -91,7 +94,7 @@ fn main() {
         .add_systems(
             Update,
             (
-                (shot::auto_screenshot, game::test_hooks, menu::track_input_device, flow::flow_update, menu::menu_update, game::autosave, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
+                (shot::auto_screenshot, game::test_hooks, pad::track, flow::flow_update, menu::menu_update, game::autosave, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
                 (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
                 game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
@@ -106,6 +109,7 @@ fn main() {
                 flow::hud_visibility,
                 game::music_update,
                 audio::update_listener,
+                pad::send_rumble,
                 settings::apply_live,
                 pixel::apply_fov,
                 pixel::resize_pixel,

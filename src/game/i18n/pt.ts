@@ -183,6 +183,7 @@ export const PT = {
       hud: (n: number, total: number) => `VÁLVULAS ${n}/${total}`,
       row: 'Válvulas abertas',
       prompt: 'SEGURE E PARA ABRIR',
+      promptPad: (b: string) => `SEGURE ${b} PARA ABRIR`,
     },
     cores: {
       victory: 'DADOS RESGATADOS',
@@ -214,6 +215,10 @@ export const PT = {
     master: 'Volume geral',
     effects: 'Efeitos',
     music: 'Música',
+    controller: 'CONTROLE',
+    aimAssist: 'Mira assistida',
+    aimAssistOptions: ['Desligada', 'Leve', 'Padrão'],
+    vibration: 'Vibração',
     mouse: 'MOUSE',
     sensitivity: 'Sensibilidade',
     invertY: 'Inverter eixo Y',

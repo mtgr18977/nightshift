@@ -56,6 +56,8 @@ export const CONFIG = {
     maxHealth: 100,
     /** Sensibilidade do mouse (rad por pixel). */
     mouseSensitivity: 0.0022,
+    /** Velocidade de giro do analógico direito (rad/s). */
+    stickLookSpeed: 3.2,
     /** Limite de inclinação vertical (rad), um pouco abaixo de 90°. */
     maxPitch: Math.PI / 2 - 0.05,
   },

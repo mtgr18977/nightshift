@@ -18,6 +18,7 @@ import { Heart } from '../enemies/Heart';
 import type { Enemy, EnemyContext, EnemyKind } from '../enemies/Enemy';
 import { Effects } from '../effects/Effects';
 import { sfx } from '../audio/Sound';
+import { pad } from '../input/Gamepad';
 
 export interface CombatPlayer {
   /** Pés do jogador. Não é usado para mira; a câmera é a referência dos olhos. */
@@ -80,6 +81,12 @@ const PLAYER_RADIUS = 0.45;
  * Sistema de combate: armas do jogador, inimigos, projéteis e efeitos.
  * Ligado ao jogo por attachCombat() (ver attach.ts).
  */
+/** Explosão perto do jogador: tremor mais forte quanto mais perto (some aos 14 m). */
+function blastRumble(dist: number, size: number): void {
+  const k = THREE.MathUtils.clamp(1 - dist / 14, 0, 1) * size;
+  if (k > 0.05) pad.rumble(0.8 * k, 0.4 * k, 0.15 + 0.2 * k);
+}
+
 export class Combat {
   readonly arsenal: Arsenal;
   readonly effects: Effects;
@@ -476,6 +483,7 @@ export class Combat {
     const R = MORTAR.radius;
     this.effects.explosion(point, 1.4, [GRENADE_COLOR, PALETTE.magenta, PALETTE.creme]);
     sfx.play('explosion', { at: point, size: 1.2 });
+    blastRumble(this.distanceToPlayer(point), 1);
     const dmgAt = (d: number) => MORTAR.damage + (MORTAR.minDamage - MORTAR.damage) * (d / R);
     const dp = this.distanceToPlayer(point);
     if (dp < R) this.damagePlayer(Math.round(dmgAt(dp) * MORTAR.selfDamage), point);
@@ -540,6 +548,7 @@ export class Combat {
     this.effects.explosion(center, radius * 0.5, [COLORS.danger, COLORS.warning, COLORS.light]);
     sfx.play('explosion', { at: center, size: radius / 4 });
     const dp = this.distanceToPlayer(center);
+    blastRumble(dp, THREE.MathUtils.clamp(radius / 4, 0.5, 1.5));
     if (dp < radius) this.damagePlayer(Math.round(damage * (1 - (dp / radius) * 0.5)), center);
     for (const e of [...this.enemies]) {
       if (e === source || !e.alive) continue;

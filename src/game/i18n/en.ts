@@ -178,6 +178,7 @@ export const EN: Strings = {
       hud: (n, total) => `VALVES ${n}/${total}`,
       row: 'Valves opened',
       prompt: 'HOLD E TO OPEN',
+      promptPad: (b: string) => `HOLD ${b} TO OPEN`,
     },
     cores: {
       victory: 'DATA RECOVERED',
@@ -209,6 +210,10 @@ export const EN: Strings = {
     master: 'Master volume',
     effects: 'Effects',
     music: 'Music',
+    controller: 'CONTROLLER',
+    aimAssist: 'Aim assist',
+    aimAssistOptions: ['Off', 'Light', 'Standard'],
+    vibration: 'Vibration',
     mouse: 'MOUSE',
     sensitivity: 'Sensitivity',
     invertY: 'Invert Y axis',

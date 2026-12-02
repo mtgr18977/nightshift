@@ -2144,6 +2144,28 @@ impl Enemies {
         hits
     }
 
+    /// Alvos da assistência de mira: centro e raio de cada hitbox dos inimigos
+    /// vivos e à mostra. Prisma fechado fica de fora (o tiro voltaria).
+    pub fn aim_targets(&self) -> Vec<(Vec3, f32)> {
+        let mut out = Vec::new();
+        for e in &self.list {
+            if !e.alive || e.hidden || e.reflects_shots() {
+                continue;
+            }
+            let rot = ry(e.yaw_shown);
+            let off = e.nodes[1].tf.translation;
+            for h in &e.hitboxes {
+                let c = if h.on_body { e.pos + rot * (off + h.center) } else { e.pos + h.center };
+                let r = match h.shape {
+                    Shape::Sphere(rad) => rad,
+                    Shape::Box(half) => half.length() * 0.8,
+                };
+                out.push((c, r));
+            }
+        }
+        out
+    }
+
     pub fn fire_projectile(&mut self, from: Vec3, dir: Vec3, damage: f32) {
         let i = self.projs.iter().position(|p| !p.active).unwrap_or_else(|| {
             let mut best = 0;
