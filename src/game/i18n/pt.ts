@@ -31,6 +31,7 @@ export const PT = {
   levels: {
     vigilia: { name: 'Vigília', lead: 'Sobreviva a 5 ondas de máquinas corrompidas na arena da estação.' },
     refeitorio: { name: 'Refeitório', lead: 'Sobreviva a 3 ondas entre as mesas e o balcão do refeitório.' },
+    dormitorios: { name: 'Dormitórios', lead: 'Ache o cartão de acesso em um dos 8 quartos e leve até a porta.' },
     estufa: { name: 'Estufa', lead: 'Pragas tomaram o jardim. Destrua as 3 colmeias antes que as vespas tomem tudo.' },
     fundicao: { name: 'Fundição', lead: 'O forno vai explodir. Abra as 3 válvulas de resfriamento: no chão, numa plataforma e no alto da torre.' },
     arquivo: { name: 'Arquivo', lead: 'Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída.' },
@@ -194,6 +195,15 @@ export const PT = {
       returnHud: 'VOLTE À SAÍDA',
       hud: (n: number, total: number) => `NÚCLEOS ${n}/${total}`,
       row: 'Núcleos coletados',
+    },
+    keycard: {
+      victory: 'DORMITÓRIOS LIBERADOS',
+      collected: 'CARTÃO DE ACESSO',
+      all: 'CARTÃO DE ACESSO',
+      allSub: 'Leve até a porta no fim do corredor',
+      returnHud: 'VÁ ATÉ A PORTA',
+      hud: (_n: number, _total: number) => 'ACHE O CARTÃO DE ACESSO',
+      row: 'Cartão de acesso',
     },
     boss: {
       victory: 'ESTAÇÃO SALVA',

@@ -1,5 +1,6 @@
 import { Arena } from '../world/Arena';
 import { MessHall } from '../world/MessHall';
+import { Dormitory } from '../world/Dormitory';
 import { Greenhouse, GREEN } from '../world/Greenhouse';
 import { Foundry, FORGE } from '../world/Foundry';
 import { Archive, ARCHIVE } from '../world/Archive';
@@ -25,6 +26,7 @@ export type ObjectiveDef =
     }
   | { kind: 'valves'; hold: number; radius: number }
   | { kind: 'cores' }
+  | { kind: 'keycard' }
   | { kind: 'boss' };
 
 export interface LevelDef {
@@ -60,6 +62,7 @@ const FIXED = [PALETTE.noite, PALETTE.berinjela, PALETTE.ameixa, PALETTE.lilas, 
 const MAPS: Record<string, { palette: readonly number[]; make(): LevelMap }> = {
   vigilia: { palette: PALETTE_LIST, make: () => new Arena() },
   refeitorio: { palette: PALETTE_LIST, make: () => new MessHall() },
+  dormitorios: { palette: PALETTE_LIST, make: () => new Dormitory() },
   estufa: { palette: [...FIXED, ...Object.values(GREEN)], make: () => new Greenhouse() },
   fundicao: { palette: [...FIXED, ...Object.values(FORGE)], make: () => new Foundry() },
   arquivo: { palette: [...FIXED, ...Object.values(ARCHIVE)], make: () => new Archive() },

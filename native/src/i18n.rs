@@ -37,7 +37,7 @@ pub struct Strings {
     pub left: &'static str,
 
     /// Fases: (nome, descrição), na ordem vigilia, estufa, fundicao, arquivo, nucleo.
-    pub levels: [(&'static str, &'static str); 6],
+    pub levels: [(&'static str, &'static str); 7],
     /// Capítulos, na ordem turno, verde, ferro, memoria, coracao.
     pub chapters: [&'static str; 5],
     pub difficulties: [(&'static str, &'static str); 4],
@@ -116,6 +116,12 @@ pub struct Strings {
     pub cores_return: &'static str,
     pub cores_hud: &'static str,
     pub cores_row: &'static str,
+    pub card_victory: &'static str,
+    pub card_found: &'static str,
+    pub card_sub: &'static str,
+    pub card_return: &'static str,
+    pub card_hud: &'static str,
+    pub card_row: &'static str,
     pub boss_victory: &'static str,
     pub boss_awake: &'static str,
     pub boss_awake_sub: &'static str,
@@ -158,7 +164,7 @@ pub struct Strings {
 }
 
 /// Ids das fases e capítulos na ordem de `Strings::levels` e `Strings::chapters`.
-const LEVEL_TEXT_IDS: [&str; 6] = ["vigilia", "refeitorio", "estufa", "fundicao", "arquivo", "nucleo"];
+const LEVEL_TEXT_IDS: [&str; 7] = ["vigilia", "refeitorio", "dormitorios", "estufa", "fundicao", "arquivo", "nucleo"];
 const CHAPTER_TEXT_IDS: [&str; 5] = ["turno", "verde", "ferro", "memoria", "coracao"];
 
 /// Nome e descrição da arena `id` no idioma atual.
@@ -216,6 +222,7 @@ const PT: Strings = Strings {
     levels: [
         ("Vigília", "Sobreviva a 5 ondas de máquinas corrompidas na arena da estação."),
         ("Refeitório", "Sobreviva a 3 ondas entre as mesas e o balcão do refeitório."),
+        ("Dormitórios", "Ache o cartão de acesso em um dos 8 quartos e leve até a porta."),
         ("Estufa", "Pragas tomaram o jardim. Destrua as 3 colmeias antes que as vespas tomem tudo."),
         ("Fundição", "O forno vai explodir. Abra as 3 válvulas de resfriamento: no chão, numa plataforma e no alto da torre."),
         ("Arquivo", "Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída."),
@@ -317,6 +324,12 @@ const PT: Strings = Strings {
     cores_return: "VOLTE À SAÍDA",
     cores_hud: "NÚCLEOS {n}/{t}",
     cores_row: "Núcleos coletados",
+    card_victory: "DORMITÓRIOS LIBERADOS",
+    card_found: "CARTÃO DE ACESSO",
+    card_sub: "Leve até a porta no fim do corredor",
+    card_return: "VÁ ATÉ A PORTA",
+    card_hud: "ACHE O CARTÃO DE ACESSO",
+    card_row: "Cartão de acesso",
     boss_victory: "ESTAÇÃO SALVA",
     boss_awake: "O CORAÇÃO DESPERTOU",
     boss_awake_sub: "Atire no núcleo quando a casca abrir",
@@ -393,6 +406,7 @@ const EN: Strings = Strings {
     levels: [
         ("Vigil", "Survive 5 waves of corrupted machines in the station arena."),
         ("Mess Hall", "Survive 3 waves among the tables and counters of the mess hall."),
+        ("Dormitories", "Find the keycard in one of the 8 rooms and take it to the door."),
         ("Greenhouse", "Pests have overrun the garden. Destroy the 3 hives before the wasps take over."),
         ("Foundry", "The furnace is about to blow. Open the 3 cooling valves: one on the floor, one on a platform and one at the top of the tower."),
         ("Archive", "A maze of servers in the dark. Grab the 3 data cores and make it back to the exit."),
@@ -494,6 +508,12 @@ const EN: Strings = Strings {
     cores_return: "RETURN TO THE EXIT",
     cores_hud: "CORES {n}/{t}",
     cores_row: "Cores collected",
+    card_victory: "DORMS UNLOCKED",
+    card_found: "KEYCARD",
+    card_sub: "Take it to the door at the end of the corridor",
+    card_return: "GO TO THE DOOR",
+    card_hud: "FIND THE KEYCARD",
+    card_row: "Keycard",
     boss_victory: "STATION SAVED",
     boss_awake: "THE HEART AWAKENS",
     boss_awake_sub: "Shoot the core when the shell opens",

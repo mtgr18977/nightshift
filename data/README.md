@@ -13,7 +13,7 @@ estes mesmos arquivos. Mudou aqui, muda nos dois.
     `specter`, `prism`. Vespas contam por indivíduo. `hp` multiplica a vida, `maxAlive` é o teto de
     grupos vivos, `interval` são os segundos entre um spawn e outro.
   - `loopWaves`: as ondas recomeçam da última até o objetivo ser cumprido.
-  - `objective.kind`: `waves`, `hives`, `valves`, `cores` ou `boss`.
+  - `objective.kind`: `waves`, `hives`, `valves`, `cores`, `keycard` ou `boss`.
   - `flashlight`, `minimap`: lanterna presa à câmera e mini-mapa.
 
 Nomes e textos das arenas e capítulos ficam nos arquivos de idioma

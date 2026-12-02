@@ -127,10 +127,16 @@ export class ValvesObjective implements Objective {
   }
 }
 
-/** Arquivo: pegar os núcleos (encostar) e voltar à saída. */
+/** Reforços chamados por um passo do objetivo. */
+type Reinforcements = readonly [EnemyKind, number][];
+
+/**
+ * Arquivo: pegar os núcleos (encostar) e voltar à saída. Os Dormitórios usam o
+ * mesmo objetivo com um item só (o cartão de acesso) e outros textos.
+ */
 export class CoresObjective implements Objective {
   get victoryTitle(): string {
-    return t().objectives.cores.victory;
+    return this.texts().victory;
   }
   private taken: boolean[] = [];
   private returning = false;
@@ -143,7 +149,17 @@ export class CoresObjective implements Objective {
     return this.returning;
   }
 
-  constructor(private readonly host: ObjectiveHost) {}
+  constructor(
+    private readonly host: ObjectiveHost,
+    private readonly variant: 'cores' | 'keycard' = 'cores',
+    /** A cada item pego (menos o último) e ao pegar o último. */
+    private readonly onTake: Reinforcements = [['crawler', 2]],
+    private readonly onAll: Reinforcements = [['crawler', 2], ['specter', 1]],
+  ) {}
+
+  private texts() {
+    return t().objectives[this.variant];
+  }
 
   private get map() {
     return this.host.game.arena.current;
@@ -166,14 +182,13 @@ export class CoresObjective implements Objective {
         this.taken[i] = true;
         this.map?.setMarker?.('core', i, 1);
         const left = this.taken.filter((t) => !t).length;
-        // Pegar um núcleo acorda o arquivo: reforços.
-        this.host.spawnNear('crawler', 2);
-        if (left > 0) this.host.banner(t().objectives.cores.collected, 2.5, t().banner.left(left));
+        // Pegar um item acorda a fase: reforços.
+        for (const [kind, n] of left > 0 ? this.onTake : this.onAll) this.host.spawnNear(kind, n);
+        if (left > 0) this.host.banner(this.texts().collected, 2.5, t().banner.left(left));
         else {
           this.returning = true;
           this.map?.setMarker?.('exit', 0, 1);
-          this.host.banner(t().objectives.cores.all, 3, t().objectives.cores.allSub);
-          this.host.spawnNear('specter', 1);
+          this.host.banner(this.texts().all, 3, this.texts().allSub);
         }
         this.host.checkpoint();
       }
@@ -183,11 +198,11 @@ export class CoresObjective implements Objective {
   }
 
   text(): string {
-    const C = t().objectives.cores;
+    const C = this.texts();
     return this.returning ? C.returnHud : C.hud(this.taken.filter(Boolean).length, this.taken.length);
   }
   resultRow(): [string, string] {
-    return [t().objectives.cores.row, `${this.taken.filter(Boolean).length} / ${this.taken.length}`];
+    return [this.texts().row, `${this.taken.filter(Boolean).length} / ${this.taken.length}`];
   }
   prompt(): null {
     return null;

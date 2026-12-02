@@ -28,6 +28,7 @@ export const EN: Strings = {
   levels: {
     vigilia: { name: 'Vigil', lead: 'Survive 5 waves of corrupted machines in the station arena.' },
     refeitorio: { name: 'Mess Hall', lead: 'Survive 3 waves among the tables and counters of the mess hall.' },
+    dormitorios: { name: 'Dormitories', lead: 'Find the keycard in one of the 8 rooms and take it to the door.' },
     estufa: { name: 'Greenhouse', lead: 'Pests have overrun the garden. Destroy the 3 hives before the wasps take over.' },
     fundicao: { name: 'Foundry', lead: 'The furnace is about to blow. Open the 3 cooling valves: one on the floor, one on a platform and one at the top of the tower.' },
     arquivo: { name: 'Archive', lead: 'A maze of servers in the dark. Grab the 3 data cores and make it back to the exit.' },
@@ -189,6 +190,15 @@ export const EN: Strings = {
       returnHud: 'RETURN TO THE EXIT',
       hud: (n, total) => `CORES ${n}/${total}`,
       row: 'Cores collected',
+    },
+    keycard: {
+      victory: 'DORMS UNLOCKED',
+      collected: 'KEYCARD',
+      all: 'KEYCARD',
+      allSub: 'Take it to the door at the end of the corridor',
+      returnHud: 'GO TO THE DOOR',
+      hud: () => 'FIND THE KEYCARD',
+      row: 'Keycard',
     },
     boss: {
       victory: 'STATION SAVED',
