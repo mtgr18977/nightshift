@@ -38,6 +38,8 @@ pub struct Strings {
 
     /// Fases: (nome, descrição), na ordem vigilia, estufa, fundicao, arquivo, nucleo.
     pub levels: [(&'static str, &'static str); 5],
+    /// Capítulos, na ordem turno, verde, ferro, memoria, coracao.
+    pub chapters: [&'static str; 5],
     pub difficulties: [(&'static str, &'static str); 4],
     pub nightmare_locked: &'static str,
     pub paces: [(&'static str, &'static str); 2],
@@ -51,9 +53,10 @@ pub struct Strings {
     pub controls: &'static str,
     pub quit: &'static str,
     pub autosave_hint: &'static str,
-    pub steps: [&'static str; 4],
+    pub steps: [&'static str; 5],
     pub new_game_title: &'static str,
     pub cleared: &'static str,
+    pub chapter_cleared: &'static str,
     pub locked: &'static str,
     pub back: &'static str,
     pub next: &'static str,
@@ -66,7 +69,7 @@ pub struct Strings {
     pub profiles_title: &'static str,
     pub profiles_hint: &'static str,
     pub controls_title: &'static str,
-    pub control_rows: [(&'static str, &'static str); 11],
+    pub control_rows: [(&'static str, &'static str); 10],
 
     pub checkpoint: &'static str,
     pub empty: &'static str,
@@ -131,6 +134,10 @@ pub struct Strings {
     pub effects: &'static str,
     pub music: &'static str,
     pub mouse: &'static str,
+    pub controller: &'static str,
+    pub aim_assist: &'static str,
+    pub aim_assist_options: [&'static str; 3],
+    pub vibration: &'static str,
     pub sensitivity: &'static str,
     pub invert_y: &'static str,
     pub image: &'static str,
@@ -148,6 +155,20 @@ pub struct Strings {
     pub reset: &'static str,
     pub on: &'static str,
     pub off: &'static str,
+}
+
+/// Ids das fases e capítulos na ordem de `Strings::levels` e `Strings::chapters`.
+const LEVEL_TEXT_IDS: [&str; 5] = ["vigilia", "estufa", "fundicao", "arquivo", "nucleo"];
+const CHAPTER_TEXT_IDS: [&str; 5] = ["turno", "verde", "ferro", "memoria", "coracao"];
+
+/// Nome e descrição da arena `id` no idioma atual.
+pub fn level_text(id: &str) -> (&'static str, &'static str) {
+    LEVEL_TEXT_IDS.iter().position(|x| *x == id).map(|i| t().levels[i]).unwrap_or(("?", ""))
+}
+
+/// Nome do capítulo `id` no idioma atual.
+pub fn chapter_name(id: &str) -> &'static str {
+    CHAPTER_TEXT_IDS.iter().position(|x| *x == id).map(|i| t().chapters[i]).unwrap_or("?")
 }
 
 /// Troca `{n}` e `{t}` no modelo.
@@ -199,6 +220,7 @@ const PT: Strings = Strings {
         ("Arquivo", "Labirinto de servidores no escuro. Pegue os 3 núcleos de dados e volte à saída."),
         ("Núcleo", "O Coração da estação acordou. Derrube-o antes que o chão desabe de vez."),
     ],
+    chapters: ["Turno da Noite", "Verde", "Ferro", "Memória", "Coração"],
     difficulties: [
         ("Fácil", "Menos inimigos, menos dano"),
         ("Normal", "Como o jogo foi pensado"),
@@ -220,9 +242,10 @@ const PT: Strings = Strings {
     controls: "Controles",
     quit: "Sair do jogo",
     autosave_hint: "O jogo salva sozinho ao fim de cada onda e a cada objetivo cumprido.",
-    steps: ["FASE", "DIFICULDADE", "RITMO", "JOGAR"],
+    steps: ["CAPÍTULO", "FASE", "DIFICULDADE", "RITMO", "JOGAR"],
     new_game_title: "NOVA PARTIDA",
     cleared: "VENCIDA",
+    chapter_cleared: "VENCIDO",
     locked: "BLOQUEADA",
     back: "Voltar",
     next: "Próximo",
@@ -246,7 +269,6 @@ const PT: Strings = Strings {
         ("Espaço", "Pular (no Rápido, segure para encadear)"),
         ("E", "Usar (válvulas)"),
         ("Esc", "Pausar"),
-        ("Controle", "Analógicos, RT atira, A pula, X recarrega"),
     ],
 
     checkpoint: "Fase {n} {t}, onda {a}, {b}",
@@ -286,7 +308,7 @@ const PT: Strings = Strings {
     valves_hud: "VÁLVULAS {n}/{t}",
     valves_row: "Válvulas abertas",
     valve_prompt: "SEGURE E PARA ABRIR",
-    valve_prompt_pad: "SEGURE X PARA ABRIR",
+    valve_prompt_pad: "SEGURE {b} PARA ABRIR",
     cores_victory: "DADOS RESGATADOS",
     core_collected: "NÚCLEO COLETADO",
     cores_all: "TODOS OS NÚCLEOS",
@@ -312,6 +334,10 @@ const PT: Strings = Strings {
     effects: "Efeitos",
     music: "Música",
     mouse: "MOUSE",
+    controller: "CONTROLE",
+    aim_assist: "Mira assistida",
+    aim_assist_options: ["Desligada", "Leve", "Padrão"],
+    vibration: "Vibração",
     sensitivity: "Sensibilidade",
     invert_y: "Inverter eixo Y",
     image: "IMAGEM",
@@ -370,6 +396,7 @@ const EN: Strings = Strings {
         ("Archive", "A maze of servers in the dark. Grab the 3 data cores and make it back to the exit."),
         ("Core", "The station's Heart has woken up. Bring it down before the floor gives way for good."),
     ],
+    chapters: ["Graveyard Shift", "Green", "Iron", "Memory", "Heart"],
     difficulties: [
         ("Easy", "Fewer enemies, less damage"),
         ("Normal", "The game as it was meant to be played"),
@@ -391,9 +418,10 @@ const EN: Strings = Strings {
     controls: "Controls",
     quit: "Quit game",
     autosave_hint: "The game saves automatically at the end of every wave and whenever you complete an objective.",
-    steps: ["LEVEL", "DIFFICULTY", "PACE", "PLAY"],
+    steps: ["CHAPTER", "LEVEL", "DIFFICULTY", "PACE", "PLAY"],
     new_game_title: "NEW GAME",
     cleared: "CLEARED",
+    chapter_cleared: "CLEARED",
     locked: "LOCKED",
     back: "Back",
     next: "Next",
@@ -417,7 +445,6 @@ const EN: Strings = Strings {
         ("Space", "Jump (on Fast, hold to chain jumps)"),
         ("E", "Use (valves)"),
         ("Esc", "Pause"),
-        ("Gamepad", "Sticks, RT fires, A jumps, X reloads"),
     ],
 
     checkpoint: "Level {n} {t}, wave {a}, {b}",
@@ -457,7 +484,7 @@ const EN: Strings = Strings {
     valves_hud: "VALVES {n}/{t}",
     valves_row: "Valves opened",
     valve_prompt: "HOLD E TO OPEN",
-    valve_prompt_pad: "HOLD X TO OPEN",
+    valve_prompt_pad: "HOLD {b} TO OPEN",
     cores_victory: "DATA RECOVERED",
     core_collected: "CORE COLLECTED",
     cores_all: "ALL CORES COLLECTED",
@@ -483,6 +510,10 @@ const EN: Strings = Strings {
     effects: "Effects",
     music: "Music",
     mouse: "MOUSE",
+    controller: "CONTROLLER",
+    aim_assist: "Aim assist",
+    aim_assist_options: ["Off", "Light", "Standard"],
+    vibration: "Vibration",
     sensitivity: "Sensitivity",
     invert_y: "Invert Y axis",
     image: "DISPLAY",

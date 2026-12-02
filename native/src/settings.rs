@@ -16,6 +16,12 @@ pub struct Settings {
     /// Multiplica a sensibilidade base do mouse.
     pub sensitivity: f32,
     pub invert_y: bool,
+    /// Multiplica a velocidade base do analógico direito.
+    pub pad_sensitivity: f32,
+    /// Assistência de mira com controle: 0 desligada, 1 leve, 2 padrão.
+    pub aim_assist: usize,
+    /// Força da vibração do controle (0 desliga).
+    pub vibration: f32,
     /// Graus somados ao campo de visão do ritmo (Padrão 75, Rápido 90).
     pub fov_offset: f32,
     /// Resolução: false = Retrô (pixel art), true = Full HD (1080 linhas, texturas detalhadas).
@@ -37,6 +43,9 @@ impl Default for Settings {
             pt: i18n::system_lang() == Lang::Pt,
             sensitivity: 1.0,
             invert_y: false,
+            pad_sensitivity: 1.0,
+            aim_assist: 1,
+            vibration: 0.75,
             fov_offset: 0.0,
             full_hd: false,
             pixels: 1,
@@ -55,12 +64,17 @@ pub const PIXEL_OPTIONS: [f32; 3] = [150.0, 200.0, 270.0];
 pub const FULL_HD_LINES: f32 = 1080.0;
 pub const SENSITIVITY: (f32, f32, f32) = (0.2, 3.0, 0.05);
 pub const FOV_OFFSET: (f32, f32, f32) = (-15.0, 20.0, 1.0);
+pub const PAD_SENSITIVITY: (f32, f32, f32) = (0.3, 2.5, 0.05);
+pub const VIBRATION: (f32, f32, f32) = (0.0, 1.0, 0.25);
 pub const VOLUME: (f32, f32, f32) = (0.0, 1.0, 0.05);
 
 impl Settings {
     /// Aceita só valores conhecidos; o resto volta ao limite.
     fn sanitize(mut self) -> Self {
         self.sensitivity = self.sensitivity.clamp(SENSITIVITY.0, SENSITIVITY.1);
+        self.pad_sensitivity = if self.pad_sensitivity.is_finite() { self.pad_sensitivity.clamp(PAD_SENSITIVITY.0, PAD_SENSITIVITY.1) } else { 1.0 };
+        self.aim_assist = self.aim_assist.min(2);
+        self.vibration = if self.vibration.is_finite() { self.vibration.clamp(0.0, 1.0) } else { 0.75 };
         self.fov_offset = self.fov_offset.clamp(FOV_OFFSET.0, FOV_OFFSET.1).round();
         self.pixels = self.pixels.min(2);
         self.crosshair = self.crosshair.min(2);

@@ -1,6 +1,6 @@
 //! Menus (porta de `MainMenu.ts`, `SettingsScreen.ts` e das telas de pausa e
-//! resultado da web): início, nova partida em 4 passos (fase, dificuldade,
-//! ritmo, jogar), perfis, ajustes, controles, pausa e resultado. Mouse, teclado e controle: setas/WASD/direcional
+//! resultado da web): início, nova partida em 5 passos (capítulo, fase,
+//! dificuldade, ritmo, jogar), perfis, ajustes, controles, pausa e resultado. Mouse, teclado e controle: setas/WASD/direcional
 //! movem o foco, Enter/Espaço/A escolhem, Esc/B voltam.
 //!
 //! Cada página é montada de novo quando muda (são poucos nós); o foco só
@@ -11,12 +11,13 @@ use bevy::prelude::*;
 
 use crate::combat::Health;
 use crate::flow::{Flow, Screen};
-use crate::game::{LEVEL_BUILT, MatchConfig, MatchState, MatchStats, Phase, Request, Requests};
+use crate::game::{MatchConfig, MatchState, MatchStats, Phase, Request, Requests};
 use crate::hud::{PixelText, hex, ptext, set_text};
 use crate::i18n::t;
 use crate::pace::{DifficultyId, PaceId};
 use crate::palette;
-use crate::i18n::{fill, fill_ab};
+use crate::i18n::{chapter_name, fill, fill_ab, level_text};
+use crate::levels;
 use crate::progress::{Checkpoint, DIFF_IDS, LEVEL_IDS, Progress};
 use crate::settings::{self, Settings};
 
@@ -24,6 +25,7 @@ use crate::settings::{self, Settings};
 pub enum Page {
     #[default]
     Home,
+    Chapter,
     Level,
     Difficulty,
     Pace,
@@ -50,6 +52,7 @@ enum Action {
     Quit,
     Back,
     Next,
+    PickChapter(usize),
     PickLevel(usize),
     PickDiff(usize),
     PickPace(usize),
@@ -70,6 +73,9 @@ enum Key {
     Music,
     Sensitivity,
     InvertY,
+    PadSensitivity,
+    AimAssist,
+    Vibration,
     Fov,
     Resolution,
     Pixels,
@@ -113,6 +119,8 @@ pub struct MenuUi {
     pace: usize,
     /// Repetição do analógico.
     stick_cool: f32,
+    /// O analógico continua inclinado (repete mais rápido).
+    stick_held: bool,
     /// Botão que recebe o foco na próxima montagem.
     focus_action: Option<Action>,
     /// Perfil com "Apagar" esperando confirmação.
@@ -141,16 +149,16 @@ impl MenuUi {
     }
 }
 
-/// "Fase 2 Estufa, onda 3, Normal + Rápido".
+/// "Fase 2-1 Estufa, onda 3, Normal + Rápido".
 pub fn checkpoint_label(c: &Checkpoint) -> String {
     let s = t();
-    let li = LEVEL_IDS.iter().position(|x| *x == c.level).unwrap_or(0);
+    let li = levels::index_of(&c.level).unwrap_or(0);
     let di = DIFF_IDS.iter().position(|x| *x == c.difficulty).unwrap_or(1);
     let mut d = s.difficulties[di].0.to_string();
     if c.pace == "rapido" {
         d = format!("{d} + {}", s.paces[1].0);
     }
-    fill_ab(&fill(s.checkpoint, li + 1, s.levels[li].0), c.waves_done + 1, d)
+    fill_ab(&fill(s.checkpoint, levels::def(li).code(), level_text(&c.level).0), c.waves_done + 1, d)
 }
 
 /// O jogo salvo do perfil, se a fase dele ainda está liberada.
@@ -158,13 +166,16 @@ fn usable_checkpoint(progress: &Progress) -> Option<&Checkpoint> {
     progress.checkpoint().filter(|c| LEVEL_IDS.iter().position(|x| *x == c.level).is_some_and(|i| level_open(progress, i)))
 }
 
-const KEYS: [Key; 12] = [
+const KEYS: [Key; 15] = [
     Key::Lang,
     Key::Master,
     Key::Sfx,
     Key::Music,
     Key::Sensitivity,
     Key::InvertY,
+    Key::PadSensitivity,
+    Key::AimAssist,
+    Key::Vibration,
     Key::Fov,
     Key::Resolution,
     Key::Pixels,
@@ -180,8 +191,10 @@ fn key_label(k: Key) -> &'static str {
         Key::Master => s.master,
         Key::Sfx => s.effects,
         Key::Music => s.music,
-        Key::Sensitivity => s.sensitivity,
+        Key::Sensitivity | Key::PadSensitivity => s.sensitivity,
         Key::InvertY => s.invert_y,
+        Key::AimAssist => s.aim_assist,
+        Key::Vibration => s.vibration,
         Key::Fov => s.fov,
         Key::Resolution => s.resolution,
         Key::Pixels => s.pixels,
@@ -200,10 +213,13 @@ fn key_value(st: &Settings, k: Key) -> String {
         Key::Master => pct(st.master),
         Key::Sfx => pct(st.sfx),
         Key::Music => pct(st.music),
-        Key::Sensitivity => {
-            let v = format!("{:.2}", st.sensitivity);
+        Key::Sensitivity | Key::PadSensitivity => {
+            let n = if k == Key::Sensitivity { st.sensitivity } else { st.pad_sensitivity };
+            let v = format!("{n:.2}");
             if st.pt { v.replace('.', ",") } else { v }
         }
+        Key::AimAssist => s.aim_assist_options[st.aim_assist.min(2)].to_string(),
+        Key::Vibration => if st.vibration <= 0.0 { s.off.to_string() } else { pct(st.vibration) },
         Key::InvertY => yes(st.invert_y),
         Key::Fov => {
             let base = crate::pace::pace().fov;
@@ -215,6 +231,23 @@ fn key_value(st: &Settings, k: Key) -> String {
         Key::Crosshair => s.crosshair_options[st.crosshair.min(2)].to_string(),
         Key::Fps => yes(st.show_fps),
         Key::Fullscreen => yes(st.fullscreen),
+    }
+}
+
+/// Botões do controle em uso para cada linha da tela de controles.
+fn pad_row(i: usize) -> String {
+    use crate::pad::{Btn, name};
+    match i {
+        0 => name(Btn::Ls).to_string(),
+        1 => name(Btn::Rs).to_string(),
+        2 => name(Btn::Rt).to_string(),
+        3 => name(Btn::DPad).to_string(),
+        4 => format!("{} {} / {}", name(Btn::Rb), name(Btn::Lb), name(Btn::North)),
+        5 => name(Btn::West).to_string(),
+        6 => format!("{} / {}", name(Btn::Lt), name(Btn::L3)),
+        7 => name(Btn::South).to_string(),
+        8 => name(Btn::West).to_string(),
+        _ => format!("{} / {}", name(Btn::Start), name(Btn::Select)),
     }
 }
 
@@ -237,6 +270,9 @@ fn adjust(st: &mut Settings, k: Key, dir: i32, wrap: bool) {
         Key::Music => slide(&mut st.music, settings::VOLUME),
         Key::Sensitivity => slide(&mut st.sensitivity, settings::SENSITIVITY),
         Key::InvertY => st.invert_y = !st.invert_y,
+        Key::PadSensitivity => slide(&mut st.pad_sensitivity, settings::PAD_SENSITIVITY),
+        Key::AimAssist => pick(&mut st.aim_assist, 3),
+        Key::Vibration => slide(&mut st.vibration, settings::VIBRATION),
         Key::Fov => slide(&mut st.fov_offset, settings::FOV_OFFSET),
         Key::Resolution => st.full_hd = !st.full_hd,
         Key::Pixels => pick(&mut st.pixels, 3),
@@ -260,7 +296,7 @@ fn wanted(flow: &Flow, m: &MatchState, ui: &MenuUi) -> Option<Page> {
 }
 
 fn level_open(progress: &Progress, i: usize) -> bool {
-    LEVEL_BUILT[i] && progress.is_level_unlocked(i)
+    i < LEVEL_IDS.len() && progress.is_level_unlocked(i)
 }
 
 fn diff_open(progress: &Progress, i: usize) -> bool {
@@ -275,6 +311,7 @@ pub fn setup_menu(mut commands: Commands, progress: Res<Progress>, mut fonts: Re
     ui.load_choices(&progress);
     // Testes: NIGHT_SHIFT_MENU abre uma página direto.
     ui.page = match std::env::var("NIGHT_SHIFT_MENU").as_deref() {
+        Ok("chapter") => Page::Chapter,
         Ok("level") => Page::Level,
         Ok("difficulty") => Page::Difficulty,
         Ok("pace") => Page::Pace,
@@ -424,7 +461,8 @@ fn build(
                 row_gap: Val::Px(10.0),
                 padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
                 border: UiRect::all(Val::Px(2.0)),
-                width: Val::Px(520.0),
+                // Os ajustes vão em duas colunas (não cabem numa só em 800 px).
+                width: Val::Px(if p == Page::Settings { 900.0 } else { 520.0 }),
                 max_width: Val::Percent(94.0),
                 ..default()
             },
@@ -499,15 +537,34 @@ fn build(
             let title = b.text(s.settings_title, 3, palette::CREME);
             kids.push(title);
             let st = settings::get();
-            let list = b.column(4.0);
+            let cols = b.row(24.0);
+            let left = b.column(4.0);
+            let right = b.column(4.0);
+            for c in [left, right] {
+                b.commands.entity(c).entry::<Node>().and_modify(|mut n| {
+                    n.flex_grow = 1.0;
+                    n.flex_basis = Val::Px(0.0);
+                    n.width = Val::Auto;
+                });
+            }
+            b.commands.entity(cols).entry::<Node>().and_modify(|mut n| {
+                n.width = Val::Percent(100.0);
+                n.align_items = AlignItems::FlexStart;
+            });
+            b.commands.entity(cols).add_children(&[left, right]);
+            let mut list = left;
             for k in KEYS {
                 // O tamanho dos pixels só vale no Retrô.
                 if k == Key::Pixels && st.full_hd {
                     continue;
                 }
+                if k == Key::Fov {
+                    list = right;
+                }
                 let head = match k {
                     Key::Master => Some(s.sound),
                     Key::Sensitivity => Some(s.mouse),
+                    Key::PadSensitivity => Some(s.controller),
                     Key::Fov => Some(s.image),
                     _ => None,
                 };
@@ -526,17 +583,44 @@ fn build(
                 let e = b.button(key_label(k), Action::Setting(k), Look::Row, true, &extra);
                 b.commands.entity(list).add_child(e);
             }
-            kids.push(list);
+            kids.push(cols);
             let row = b.row(8.0);
             let back = b.button(s.back, Action::Back, Look::Primary, true, &[]);
             let reset = b.button(s.reset, Action::ResetSettings, Look::Plain, true, &[]);
             b.commands.entity(row).add_children(&[back, reset]);
             kids.push(row);
         }
-        Page::Level => {
+        Page::Chapter => {
             new_game_step(b, &mut kids, 0);
             let list = b.column(6.0);
-            for (i, (name, lead)) in s.levels.iter().enumerate() {
+            let current = levels::def(ui.level).chapter;
+            for (ci, ch) in levels::chapters().iter().enumerate() {
+                let open = level_open(progress, ch.levels[0]);
+                let cleared = ch.levels.iter().all(|&i| !progress.cleared_on(LEVEL_IDS[i]).is_empty());
+                let tag_text = if !open {
+                    s.locked
+                } else if cleared {
+                    s.chapter_cleared
+                } else {
+                    ""
+                };
+                let tag = b.text(tag_text, 1, if open { palette::LIMA } else { palette::LILAS });
+                let names: Vec<&str> = ch.levels.iter().map(|&i| level_text(&levels::def(i).id).0).collect();
+                let hint = b.hint(&names.join(" · "), palette::LILAS);
+                let label = format!("{} {}", ci + 1, chapter_name(&ch.id));
+                let e = b.button(&label, Action::PickChapter(ci), Look::Option { selected: current == ci, fast: false }, open, &[tag, hint]);
+                b.commands.entity(list).add_child(e);
+            }
+            kids.push(list);
+            nav(b, &mut kids, s.next, Action::Next);
+        }
+        Page::Level => {
+            new_game_step(b, &mut kids, 1);
+            let list = b.column(6.0);
+            let chapter = &levels::chapters()[levels::def(ui.level).chapter];
+            for &i in &chapter.levels {
+                let d = levels::def(i);
+                let (name, lead) = level_text(&d.id);
                 let open = level_open(progress, i);
                 let cleared = !progress.cleared_on(LEVEL_IDS[i]).is_empty();
                 let tag_text = if !open {
@@ -548,7 +632,7 @@ fn build(
                 };
                 let tag = b.text(tag_text, 1, if open { palette::LIMA } else { palette::LILAS });
                 let hint = b.hint(lead, palette::LILAS);
-                let label = format!("{} {}", i + 1, name);
+                let label = format!("{} {}", d.code(), name);
                 let e = b.button(&label, Action::PickLevel(i), Look::Option { selected: ui.level == i, fast: false }, open, &[tag, hint]);
                 b.commands.entity(list).add_child(e);
             }
@@ -556,7 +640,7 @@ fn build(
             nav(b, &mut kids, s.next, Action::Next);
         }
         Page::Difficulty => {
-            new_game_step(b, &mut kids, 1);
+            new_game_step(b, &mut kids, 2);
             let list = b.column(6.0);
             for (i, (name, lead)) in s.difficulties.iter().enumerate() {
                 let open = diff_open(progress, i);
@@ -569,7 +653,7 @@ fn build(
             nav(b, &mut kids, s.next, Action::Next);
         }
         Page::Pace => {
-            new_game_step(b, &mut kids, 2);
+            new_game_step(b, &mut kids, 3);
             let list = b.column(6.0);
             for (i, (name, lead)) in s.paces.iter().enumerate() {
                 let tag = b.text("", 1, palette::LILAS);
@@ -581,16 +665,18 @@ fn build(
             nav(b, &mut kids, s.next, Action::Next);
         }
         Page::Ready => {
-            new_game_step(b, &mut kids, 3);
+            new_game_step(b, &mut kids, 4);
+            let d = levels::def(ui.level);
             let rows = [
-                (s.level, format!("{} {}", ui.level + 1, s.levels[ui.level].0)),
+                (s.steps[0], format!("{} {}", d.chapter + 1, chapter_name(&levels::chapters()[d.chapter].id))),
+                (s.level, format!("{} {}", d.code(), level_text(&d.id).0)),
                 (s.difficulty, s.difficulties[ui.diff].0.to_string()),
-                (s.steps[2], s.paces[ui.pace].0.to_string()),
+                (s.steps[3], s.paces[ui.pace].0.to_string()),
             ];
             for (k, v) in rows {
                 let row = b.commands.spawn(Node { justify_content: JustifyContent::SpaceBetween, width: Val::Percent(100.0), ..default() }).id();
                 let l = b.text(k, 2, palette::LILAS);
-                let r = b.text(&v, 2, if ui.pace == 1 && k == s.steps[2] { palette::LARANJA } else { palette::CREME });
+                let r = b.text(&v, 2, if ui.pace == 1 && k == s.steps[3] { palette::LARANJA } else { palette::CREME });
                 b.commands.entity(row).add_children(&[l, r]);
                 kids.push(row);
             }
@@ -605,13 +691,23 @@ fn build(
         Page::Controls => {
             let title = b.text(s.controls_title, 3, palette::CREME);
             kids.push(title);
-            for (k, v) in s.control_rows {
+            // Com um controle ligado, uma coluna com os botões dele.
+            let pad = crate::pad::connected();
+            for (i, (k, v)) in s.control_rows.iter().enumerate() {
                 let row = b.commands.spawn(Node { column_gap: Val::Px(14.0), align_items: AlignItems::Center, width: Val::Percent(100.0), ..default() }).id();
                 let key = b.hint(k, palette::LIMA);
                 let cell = b.commands.spawn(Node { width: Val::Px(170.0), flex_shrink: 0.0, ..default() }).id();
                 b.commands.entity(cell).add_child(key);
+                let mut cells = vec![cell];
+                if pad {
+                    let btn = b.hint(&pad_row(i), palette::LARANJA);
+                    let pcell = b.commands.spawn(Node { width: Val::Px(130.0), flex_shrink: 0.0, ..default() }).id();
+                    b.commands.entity(pcell).add_child(btn);
+                    cells.push(pcell);
+                }
                 let desc = b.hint(v, palette::CREME);
-                b.commands.entity(row).add_children(&[cell, desc]);
+                cells.push(desc);
+                b.commands.entity(row).add_children(&cells);
                 kids.push(row);
             }
             let back = b.button(s.back, Action::Back, Look::Plain, true, &[]);
@@ -644,7 +740,7 @@ fn build(
             let acc = if stats.shots_fired > 0 { (stats.shots_hit as f32 / stats.shots_fired as f32 * 100.0).round() as u32 } else { 0 };
             let secs = stats.time.floor() as u32;
             let rows = [
-                (s.level, format!("{} {}", cfg.level + 1, s.levels[cfg.level].0)),
+                (s.level, format!("{} {}", levels::def(cfg.level).code(), level_text(&levels::def(cfg.level).id).0)),
                 (s.difficulty, difficulty_label(cfg)),
                 (m.result_goal.0, m.result_goal.1.clone()),
                 (s.kills, stats.kills.to_string()),
@@ -665,7 +761,7 @@ fn build(
             }
             let list = b.column(8.0);
             b.commands.entity(list).insert(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(8.0), width: Val::Percent(100.0), margin: UiRect::top(Val::Px(12.0)), ..default() });
-            let next_open = victory && cfg.level + 1 < LEVEL_IDS.len() && LEVEL_BUILT[cfg.level + 1];
+            let next_open = victory && cfg.level + 1 < LEVEL_IDS.len();
             if next_open {
                 let e = b.button(s.next_level, Action::NextLevel, Look::Primary, true, &[]);
                 b.commands.entity(list).add_child(e);
@@ -838,12 +934,20 @@ pub fn menu_update(
                 side = 1;
             }
         }
-        let y = p.get(GamepadAxis::LeftStickY).unwrap_or(0.0);
-        if y.abs() > 0.6 && ui.stick_cool <= 0.0 {
-            step = if y > 0.0 { -1 } else { 1 };
-            ui.stick_cool = 0.22;
-        } else if y.abs() < 0.3 {
+        // Analógico: um passo por inclinação, repetindo se ficar inclinado.
+        let v = p.left_stick();
+        let along = if sideways { v.y } else if v.x.abs() > v.y.abs() { -v.x } else { v.y };
+        if v.length() > 0.6 && ui.stick_cool <= 0.0 {
+            if sideways && v.x.abs() > v.y.abs() {
+                side = if v.x > 0.0 { 1 } else { -1 };
+            } else {
+                step = if along > 0.0 { -1 } else { 1 };
+            }
+            ui.stick_cool = if ui.stick_held { 0.12 } else { 0.32 };
+            ui.stick_held = true;
+        } else if v.length() < 0.3 {
             ui.stick_cool = 0.0;
+            ui.stick_held = false;
         }
         if p.just_pressed(GamepadButton::South) {
             activate = Some(ui.focus);
@@ -896,7 +1000,7 @@ pub fn menu_update(
         set_text(&mut texts, &mut images, it.label, &label, fg);
     }
 
-    let pad_start = pads.iter().any(|p| p.just_pressed(GamepadButton::Start));
+    let pad_start = pads.iter().any(|p| p.any_just_pressed([GamepadButton::Start, GamepadButton::Select]));
     if page == Page::Pause && (back || pad_start) && flow.t > 0.2 {
         requests.0 = Some(Request::Resume);
         return;
@@ -904,8 +1008,9 @@ pub fn menu_update(
     if back && page != Page::Result {
         match page {
             Page::Home => {}
-            Page::Level | Page::Controls | Page::Profiles | Page::Settings if flow.screen == Screen::Menu => ui.open(Page::Home),
+            Page::Chapter | Page::Controls | Page::Profiles | Page::Settings if flow.screen == Screen::Menu => ui.open(Page::Home),
             Page::Controls | Page::Settings => ui.open(Page::Pause),
+            Page::Level => ui.open(Page::Chapter),
             Page::Difficulty => ui.open(Page::Level),
             Page::Pace => ui.open(Page::Difficulty),
             Page::Ready => ui.open(Page::Pace),
@@ -981,23 +1086,30 @@ pub fn menu_update(
             requests.0 = Some(Request::SaveQuit);
         }
         Action::Setting(_) => {}
-        Action::NewGame => ui.open(Page::Level),
+        Action::NewGame => ui.open(Page::Chapter),
         Action::Controls => ui.open(Page::Controls),
         Action::Quit => requests.0 = Some(Request::Quit),
         Action::Back => match page {
             Page::Controls | Page::Settings if flow.screen == Screen::Paused => ui.open(Page::Pause),
-            Page::Level | Page::Controls | Page::Profiles | Page::Settings => ui.open(Page::Home),
+            Page::Chapter | Page::Controls | Page::Profiles | Page::Settings => ui.open(Page::Home),
+            Page::Level => ui.open(Page::Chapter),
             Page::Difficulty => ui.open(Page::Level),
             Page::Pace => ui.open(Page::Difficulty),
             Page::Ready => ui.open(Page::Pace),
             _ => {}
         },
         Action::Next => match page {
+            Page::Chapter => ui.open(Page::Level),
             Page::Level => ui.open(Page::Difficulty),
             Page::Difficulty => ui.open(Page::Pace),
             Page::Pace => ui.open(Page::Ready),
             _ => {}
         },
+        Action::PickChapter(c) => pick(ui, |u| {
+            if levels::def(u.level).chapter != c {
+                u.level = levels::chapters()[c].levels[0];
+            }
+        }),
         Action::PickLevel(l) => pick(ui, |u| u.level = l),
         Action::PickDiff(d) => pick(ui, |u| u.diff = d),
         Action::PickPace(p) => pick(ui, |u| u.pace = p),
@@ -1045,17 +1157,6 @@ fn pick(ui: &mut MenuUi, f: impl FnOnce(&mut MenuUi)) {
 }
 
 /// O último aparelho usado foi um controle (os avisos mostram o botão do controle).
-static USING_PAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 pub fn using_pad() -> bool {
-    USING_PAD.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-pub fn track_input_device(keys: Res<ButtonInput<KeyCode>>, mouse: Res<ButtonInput<MouseButton>>, pads: Query<&Gamepad>) {
-    use std::sync::atomic::Ordering::Relaxed;
-    if pads.iter().any(|p| p.get_just_pressed().next().is_some()) {
-        USING_PAD.store(true, Relaxed);
-    } else if keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some() {
-        USING_PAD.store(false, Relaxed);
-    }
+    crate::pad::using()
 }

@@ -6,7 +6,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
-## [0.8.0] - 2026-12-02
+## [0.10.0] - 2026-12-02
 
 ### Adicionado
 
@@ -14,6 +14,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
   - **Retrô** (padrão): a imagem de sempre, em pixel art de cerca de 200 linhas.
   - **Full HD**: a cena é desenhada em 1080 linhas, as texturas são geradas 4 vezes maiores, com relevo fino nas juntas e grão, e filtradas sem serrilhado. As cores não são mais reduzidas às 16 da fase, só puxadas para elas, e a neblina fica contínua.
 - A troca vale na hora, sem reiniciar. Com Full HD, a opção "Pixels" some (só vale no Retrô).
+
+## [0.9.0] - 2026-12-02
+
+### Adicionado
+
+- Capítulos: as 5 fases viram os 5 capítulos da campanha (Turno da Noite, Verde, Ferro, Memória e Coração), por enquanto com uma arena cada. Nova partida agora é Capítulo > Fase > Dificuldade > Ritmo > Jogar, na web e na versão nativa. As fases aparecem com capítulo e arena (1-1 Vigília, 2-1 Estufa...).
+- Pasta `data/` com os dados de cada arena (neblina, ondas, objetivo, lanterna, mini-mapa) e a ordem dos capítulos. A web e a versão nativa leem os mesmos arquivos; arenas novas entram ali.
+
+### Mudado
+
+- Ao vencer, "Próxima fase" passa pela abertura do capítulo quando a próxima fase abre um capítulo que tem abertura.
+- Jogos salvos continuam valendo: as fases vencidas e o ponto salvo de cada perfil não mudam.
 
 ## [0.7.0] - 2026-12-01
 

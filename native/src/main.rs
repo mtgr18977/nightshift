@@ -23,6 +23,7 @@ mod materials;
 mod menu;
 mod meshes;
 mod pace;
+mod pad;
 mod palette;
 mod pixel;
 mod player;
@@ -57,6 +58,8 @@ fn main() {
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
             title: "Night Shift".into(),
+            // Classe da janela no Linux (liga a janela ao atalho .desktop).
+            name: Some("night_shift".into()),
             resolution: (1280, 800).into(),
             present_mode: PresentMode::AutoVsync,
             ..default()
@@ -74,6 +77,8 @@ fn main() {
     ))
         .insert_resource(ClearColor(Color::BLACK))
         .init_resource::<MouseLock>()
+        .init_resource::<pad::ActivePad>()
+        .init_resource::<pad::PadLost>()
         .init_resource::<Arsenal>()
         .init_resource::<Health>()
         .init_resource::<CombatRng>()
@@ -84,11 +89,12 @@ fn main() {
         .init_resource::<pixel::Fov>()
         .init_resource::<materials::Flashlight>()
         .init_resource::<levels::LoadedLevel>()
+        .add_systems(Update, set_window_icon)
         .add_systems(Startup, (setup, hud::setup_hud, hud::setup_match_hud, game::setup_match, menu::setup_menu, canvas::setup_canvas, settings::setup_fps).chain())
         .add_systems(
             Update,
             (
-                (shot::auto_screenshot, game::test_hooks, menu::track_input_device, flow::flow_update, menu::menu_update, game::autosave, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
+                (shot::auto_screenshot, game::test_hooks, pad::track, flow::flow_update, menu::menu_update, game::autosave, game::handle_requests, player::cursor_lock, player::menu_camera).chain(),
                 (player::player_update, weapon::arsenal_update, combat::combat_update, combat::enemies_update).chain().run_if(flow::playing),
                 game::match_update.run_if(game::match_running),
                 enemies::sync_enemies,
@@ -103,6 +109,7 @@ fn main() {
                 flow::hud_visibility,
                 game::music_update,
                 audio::update_listener,
+                pad::send_rumble,
                 settings::apply_live,
                 pixel::apply_fov,
                 pixel::resize_pixel,
@@ -145,4 +152,22 @@ fn setup(
     enemies::setup_enemies(&mut commands, &mut meshes, &mut mats, &mut fx, &light);
     commands.insert_resource(light);
     commands.insert_resource(level);
+}
+
+/// Ícone da janela (barra de título no Windows, barra de tarefas no Linux X11).
+/// No Mac o ícone vem do .app. A janela nasce depois do Startup, então tenta
+/// a cada quadro até conseguir.
+fn set_window_icon(mut done: Local<bool>, window: Query<Entity, With<PrimaryWindow>>, _main_thread: bevy::ecs::system::NonSendMarker) {
+    if *done {
+        return;
+    }
+    let Ok(entity) = window.single() else { return };
+    bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
+        let Some(w) = ww.get_window(entity) else { return };
+        let rgba = include_bytes!("../icon/icon-64.rgba").to_vec();
+        if let Ok(icon) = winit::window::Icon::from_rgba(rgba, 64, 64) {
+            w.set_window_icon(Some(icon));
+        }
+        *done = true;
+    });
 }

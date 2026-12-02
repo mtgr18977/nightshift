@@ -22,11 +22,15 @@ pub struct Player {
     pub jumped: bool,
     /// Metros andados desde o último passo (som de passo a cada 2,3 m).
     step_distance: f32,
+    /// Corrida ligada pelo clique do analógico (vale até parar de andar para a frente).
+    sprint_latched: bool,
+    /// Tempo com o analógico direito no fim do curso (giro rápido).
+    turn_held: f32,
 }
 
 impl Player {
     pub fn new(yaw: f32) -> Self {
-        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true, hop_boost: 1.0, ground_time: 0.0, jumped: false, step_distance: 0.0 }
+        Self { velocity: Vec3::ZERO, yaw, pitch: 0.0, on_ground: true, hop_boost: 1.0, ground_time: 0.0, jumped: false, step_distance: 0.0, sprint_latched: false, turn_held: 0.0 }
     }
 }
 
@@ -67,29 +71,21 @@ pub fn menu_camera(time: Res<Time>, flow: Res<crate::flow::Flow>, mut q: Single<
     tf.rotation = Quat::from_euler(EulerRot::YXZ, pl.yaw, pl.pitch, 0.0);
 }
 
-fn stick(v: f32) -> f32 {
-    // Zona morta e curva de resposta (mais precisão perto do centro).
-    let dead = 0.15;
-    if v.abs() < dead {
-        0.0
-    } else {
-        let t = (v.abs() - dead) / (1.0 - dead);
-        v.signum() * t * t
-    }
-}
-
 pub fn player_update(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     motion: Res<AccumulatedMouseMotion>,
     lock: Res<MouseLock>,
     gamepads: Query<&Gamepad>,
+    active: Res<crate::pad::ActivePad>,
+    enemies: Res<crate::enemies::Enemies>,
     level: Res<Level>,
     mut q: Query<(&mut Player, &mut Transform)>,
 ) {
     let dt = time.delta_secs().min(P::MAX_DELTA);
     let Ok((mut pl, mut tf)) = q.single_mut() else { return };
-    let pad = gamepads.iter().next();
+    let pad = active.get(&gamepads);
+    let move_stick = pad.map(|g| crate::pad::shape(g.left_stick(), 0.16, 1.0)).unwrap_or(Vec2::ZERO);
 
     // --- olhar
     let st = crate::settings::get();
@@ -101,10 +97,26 @@ pub fn player_update(
         pl.pitch -= d.y * k * invert;
     }
     if let Some(g) = pad {
-        let rx = stick(g.get(GamepadAxis::RightStickX).unwrap_or(0.0));
-        let ry = stick(g.get(GamepadAxis::RightStickY).unwrap_or(0.0));
-        pl.yaw -= rx * P::STICK_LOOK_SPEED * dt;
-        pl.pitch += ry * P::STICK_LOOK_SPEED * 0.7 * dt * invert;
+        let raw = g.right_stick();
+        let look = crate::pad::shape(raw, 0.12, 1.8);
+        // No fim do curso, o giro acelera (até 1,8× em 0,35 s) para virar rápido.
+        if raw.length() > 0.93 && look.x.abs() > 0.6 {
+            pl.turn_held += dt;
+        } else {
+            pl.turn_held = 0.0;
+        }
+        let boost = 1.0 + 0.8 * ((pl.turn_held - 0.12) / 0.35).clamp(0.0, 1.0);
+        let effort = look.length().max(move_stick.length() * 0.6);
+        let assist = if crate::pad::using() {
+            crate::pad::aim_assist(tf.translation, pl.yaw, pl.pitch, &enemies.aim_targets(), &level.colliders, effort, dt)
+        } else {
+            crate::pad::Assist { slow: 1.0, yaw: 0.0, pitch: 0.0 }
+        };
+        let speed = P::STICK_LOOK_SPEED * st.pad_sensitivity * assist.slow;
+        pl.yaw -= look.x * speed * boost * dt;
+        pl.pitch += look.y * speed * 0.7 * dt * invert;
+        pl.yaw += assist.yaw;
+        pl.pitch += assist.pitch;
     }
     pl.pitch = pl.pitch.clamp(-P::MAX_PITCH, P::MAX_PITCH);
     tf.rotation = Quat::from_euler(EulerRot::YXZ, pl.yaw, pl.pitch, 0.0);
@@ -119,13 +131,19 @@ pub fn player_update(
     let pace = crate::pace::pace();
     let mut jump = keys.just_pressed(KeyCode::Space) || (pace.auto_hop && keys.pressed(KeyCode::Space));
     if let Some(g) = pad {
-        let lx = stick(g.get(GamepadAxis::LeftStickX).unwrap_or(0.0));
-        let ly = stick(g.get(GamepadAxis::LeftStickY).unwrap_or(0.0));
-        if lx != 0.0 || ly != 0.0 {
-            f = ly;
-            r = lx;
+        if move_stick != Vec2::ZERO {
+            f = move_stick.y;
+            r = move_stick.x;
         }
-        sprint |= g.pressed(GamepadButton::LeftThumb) || g.pressed(GamepadButton::LeftTrigger);
+        // Correr: segurar o gatilho esquerdo, ou clicar o analógico (fica ligado
+        // até parar de andar para a frente).
+        if g.just_pressed(GamepadButton::LeftThumb) {
+            pl.sprint_latched = !pl.sprint_latched;
+        }
+        if f < 0.25 {
+            pl.sprint_latched = false;
+        }
+        sprint |= pl.sprint_latched || g.pressed(GamepadButton::LeftTrigger2);
         jump |= g.just_pressed(GamepadButton::South) || (pace.auto_hop && g.pressed(GamepadButton::South));
     }
     let mut wish = forward * f + right * r;

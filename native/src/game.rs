@@ -353,7 +353,6 @@ impl MatchState {
 }
 
 /// Fases que já existem nesta versão.
-pub const LEVEL_BUILT: [bool; 5] = [true; 5];
 
 /// O que foi escolhido no menu.
 #[derive(Resource, Clone, Copy)]
@@ -371,7 +370,7 @@ impl Default for MatchConfig {
 
 /// Testes: `NIGHT_SHIFT_LEVEL=1..5` começa naquela fase.
 pub fn test_level() -> usize {
-    std::env::var("NIGHT_SHIFT_LEVEL").ok().and_then(|v| v.parse::<usize>().ok()).map(|n| n.clamp(1, 5) - 1).unwrap_or(0)
+    std::env::var("NIGHT_SHIFT_LEVEL").ok().and_then(|v| v.parse::<usize>().ok()).map(|n| n.clamp(1, levels::levels().len()) - 1).unwrap_or(0)
 }
 
 /// Pedidos do menu, da pausa e da tela de resultado.
@@ -438,7 +437,7 @@ fn start_match(
     ready.0 = vec![true; level.stations.len()];
     m.station_cooldown = vec![0.0; level.stations.len()];
     m.waves = Waves {
-        defs: def.waves,
+        defs: &def.waves,
         looping: def.loop_waves,
         hp_mult: d.enemy_hp,
         count_mult: d.enemy_count,
@@ -538,7 +537,7 @@ pub fn handle_requests(
         pl.pitch = 0.0;
     };
     match req {
-        Request::Play if cfg.level == 0 => {
+        Request::Play if levels::def(cfg.level).id == "vigilia" => {
             m.restore = None;
             flow.go(Screen::Cutscene);
         }
@@ -990,6 +989,7 @@ pub fn match_update(
                     if want > *stage && *warn < 0.0 {
                         *warn = 3.0;
                         x.drop_ring(*stage + 1, true);
+                        crate::pad::rumble(0.3, 0.0, 0.4);
                         let sub = if *stage == 0 { s.boss_floor_outer } else { s.boss_floor_inner };
                         objective_banner(&mut banner, s.boss_floor, sub.to_string(), 3.0);
                     }
@@ -998,6 +998,7 @@ pub fn match_update(
                         if *warn < 0.0 {
                             *stage += 1;
                             x.drop_ring(*stage, false);
+                            crate::pad::rumble(1.0, 0.6, 0.6);
                             near.push((Guardian, 1));
                             near.push((Drone, 2));
                             m.want_checkpoint = true;
@@ -1143,8 +1144,8 @@ fn describe(m: &mut MatchState, stats: &MatchStats) {
 /// onda ou no chefe; abaixa na pausa e para no resultado e na abertura.
 pub fn music_update(flow: Res<Flow>, m: Res<MatchState>, cfg: Res<MatchConfig>) {
     let theme = match flow.screen {
-        Screen::Menu => Some(cfg.level),
-        Screen::Playing | Screen::Paused if m.phase == Phase::Playing => Some(cfg.level),
+        Screen::Menu => Some(levels::music_theme(cfg.level)),
+        Screen::Playing | Screen::Paused if m.phase == Phase::Playing => Some(levels::music_theme(cfg.level)),
         _ => None,
     };
     let intensity = if flow.screen != Screen::Menu && !m.in_break && m.wave > 0 {

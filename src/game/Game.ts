@@ -11,6 +11,8 @@ import { PerfOverlay } from './render/PerfOverlay';
 import { disposeToonGradient } from './render/materials';
 import { SETTINGS, onSettingsChange } from './settings/settings';
 import { setMaxAnisotropy, setTextureDetail } from './world/textures';
+import { B, pad } from './input/Gamepad';
+import { padMenus } from './input/padMenus';
 
 /** Mantido por compatibilidade com módulos que já importam este nome. */
 export type GameStateName = GameState;
@@ -267,6 +269,17 @@ export class Game {
     this.timer.update(timestamp);
     const dt = Math.min(this.timer.getDelta(), CONFIG.loop.maxDelta);
 
+    pad.poll();
+    if (SIMULATING.has(this._state)) {
+      // Controle: Start ou Select pausam; desconectar no meio da partida também.
+      if (pad.wasPressed(B.start) || pad.wasPressed(B.select) || pad.lost) {
+        pad.lost = false;
+        this.pause();
+      }
+    } else {
+      pad.lost = false;
+      padMenus(dt, { paused: this._state === 'paused', resume: () => this.resume() });
+    }
     if (SIMULATING.has(this._state)) {
       this.player.update(dt, this.input);
       this.arena.update(dt, this.player.position);

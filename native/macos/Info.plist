@@ -10,6 +10,8 @@
   <string>com.mtgr18977.nightshift</string>
   <key>CFBundleExecutable</key>
   <string>night_shift</string>
+  <key>CFBundleIconFile</key>
+  <string>NightShift</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

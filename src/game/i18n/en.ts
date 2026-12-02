@@ -33,6 +33,14 @@ export const EN: Strings = {
     nucleo: { name: 'Core', lead: "The station's Heart has woken up. Bring it down before the floor gives way for good." },
   },
 
+  chapters: {
+    turno: 'Graveyard Shift',
+    verde: 'Green',
+    ferro: 'Iron',
+    memoria: 'Memory',
+    coracao: 'Heart',
+  },
+
   difficulties: {
     facil: { name: 'Easy', hint: 'Fewer enemies, less damage' },
     normal: { name: 'Normal', hint: 'The game as it was meant to be played' },
@@ -63,9 +71,10 @@ export const EN: Strings = {
     settings: 'Settings',
     controls: 'Controls',
     autosaveHint: 'The game saves automatically at the end of every wave and whenever you complete an objective.',
-    steps: ['LEVEL', 'DIFFICULTY', 'PACE', 'PLAY'],
+    steps: ['CHAPTER', 'LEVEL', 'DIFFICULTY', 'PACE', 'PLAY'],
     newGameTitle: 'NEW GAME',
     cleared: 'CLEARED',
+    chapterCleared: 'CLEARED',
     locked: 'LOCKED',
     back: 'Back',
     next: 'Next',
@@ -169,6 +178,7 @@ export const EN: Strings = {
       hud: (n, total) => `VALVES ${n}/${total}`,
       row: 'Valves opened',
       prompt: 'HOLD E TO OPEN',
+      promptPad: (b: string) => `HOLD ${b} TO OPEN`,
     },
     cores: {
       victory: 'DATA RECOVERED',
@@ -200,6 +210,10 @@ export const EN: Strings = {
     master: 'Master volume',
     effects: 'Effects',
     music: 'Music',
+    controller: 'CONTROLLER',
+    aimAssist: 'Aim assist',
+    aimAssistOptions: ['Off', 'Light', 'Standard'],
+    vibration: 'Vibration',
     mouse: 'MOUSE',
     sensitivity: 'Sensitivity',
     invertY: 'Invert Y axis',

@@ -504,10 +504,12 @@ pub fn arsenal_update(
     scroll: Res<AccumulatedMouseScroll>,
     lock: Res<MouseLock>,
     gamepads: Query<&Gamepad>,
+    active: Res<crate::pad::ActivePad>,
+    m: Res<crate::game::MatchState>,
     mut arsenal: ResMut<Arsenal>,
 ) {
     let dt = time.delta_secs().min(crate::config::player::MAX_DELTA) * crate::pace::pace().weapon_time;
-    let pad = gamepads.iter().next();
+    let pad = active.get(&gamepads);
     let mut firing = lock.0 && mouse.pressed(MouseButton::Left);
     if lock.0 {
         if keys.just_pressed(KeyCode::KeyR) {
@@ -528,17 +530,24 @@ pub fn arsenal_update(
     }
     if let Some(g) = pad {
         firing |= g.pressed(GamepadButton::RightTrigger2);
-        if g.just_pressed(GamepadButton::West) {
+        // Perto de uma válvula, o mesmo botão segura para abrir (sem recarregar).
+        if g.just_pressed(GamepadButton::West) && m.prompt.is_none() {
             arsenal.reload_queued = true;
         }
-        if g.just_pressed(GamepadButton::DPadRight) || g.just_pressed(GamepadButton::RightTrigger) {
+        if g.just_pressed(GamepadButton::RightTrigger) {
             arsenal.cycle(1);
         }
-        if g.just_pressed(GamepadButton::DPadLeft) {
+        if g.just_pressed(GamepadButton::LeftTrigger) {
             arsenal.cycle(-1);
         }
         if g.just_pressed(GamepadButton::North) {
             arsenal.swap_last();
+        }
+        // Direcional: cada direção é uma arma (como as teclas 1 a 4).
+        for (i, b) in [GamepadButton::DPadUp, GamepadButton::DPadRight, GamepadButton::DPadDown, GamepadButton::DPadLeft].iter().enumerate() {
+            if g.just_pressed(*b) {
+                arsenal.select(i);
+            }
         }
     }
     if !firing {
@@ -550,5 +559,6 @@ pub fn arsenal_update(
     // Lança-arco: bipe quando a carga chega a 100%.
     if arsenal.current().charge >= 1.0 && before < 1.0 {
         crate::audio::play(crate::audio::Sfx::ArcReady);
+        crate::pad::rumble(0.0, 0.25, 0.05);
     }
 }
