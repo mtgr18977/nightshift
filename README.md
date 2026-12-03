@@ -4,7 +4,7 @@ FPS 3D para navegador e para desktop (Mac, Windows e Linux), feito só para estu
 
 - **Web:** TypeScript + Vite + Three.js, publicado na Netlify
 - **Nativo:** Rust + Bevy, na pasta [`native/`](native/)
-- **Versão atual:** 0.14.0 — [releases](https://github.com/mtgr18977/nightshift/releases) · [histórico de versões](CHANGELOG.md)
+- **Versão atual:** 0.17.0 — [releases](https://github.com/mtgr18977/nightshift/releases) · [histórico de versões](CHANGELOG.md)
 
 ## Rodar a versão web
 
@@ -15,6 +15,7 @@ npm install
 npm run dev        # servidor de desenvolvimento em http://localhost:5173
 npm run build      # checagem de tipos + build de produção em dist/
 npm run preview    # serve o build
+npm test           # testes automáticos (Vitest)
 ```
 
 No console do navegador, `window.game` dá acesso ao jogo para depuração.
@@ -24,6 +25,7 @@ No console do navegador, `window.game` dá acesso ao jogo para depuração.
 ```bash
 cd native
 cargo run --release
+cargo test --release   # testes do nativo
 ```
 
 Os builds prontos ficam nas [releases](https://github.com/mtgr18977/nightshift/releases): Mac com Apple Silicon (`.dmg`), Windows x64 (`.zip`) e Linux x64 (`.tar.gz`).
@@ -58,7 +60,7 @@ Quatro armas (Rifle de Energia, Dispersora, Lança de Arco e Morteiro de Plasma)
 
 ## Ajustes e perfis
 
-Idioma (português ou inglês), volume geral, efeitos e música, sensibilidade, inverter eixo Y, campo de visão, tamanho dos pixels, tamanho da mira, medidor de FPS e tela cheia. A versão nativa tem 3 perfis, com jogo salvo ao fim de cada onda e a cada objetivo cumprido.
+Idioma (português ou inglês), volume geral, efeitos e música, sensibilidade, inverter eixo Y, campo de visão, tamanho dos pixels, tamanho da mira, medidor de FPS e tela cheia. As duas versões têm 3 perfis, cada um com nome próprio, e salvam o jogo ao fim de cada onda e a cada objetivo cumprido.
 
 ## Estrutura
 
@@ -77,7 +79,9 @@ data/
 native/                       # versão nativa em Rust + Bevy
 ```
 
-A web e a versão nativa leem os mesmos arquivos de `data/`, então arena nova entra ali.
+A web e a versão nativa leem os mesmos arquivos de `data/`, então arena nova entra ali. Como as peças se encaixam está em [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Cada pull request roda a checagem de tipos, os testes e o build da web, e o build e os testes do nativo.
 
 ## Licença
 

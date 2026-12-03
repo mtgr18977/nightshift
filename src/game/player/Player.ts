@@ -213,7 +213,6 @@ export class Player {
       sfx.play('jump');
       this.groundTime = 0;
     }
-    this.velocity.y -= PACE.gravity * dt;
 
     // --- integra e resolve colisões, um eixo por vez, em sub-passos curtos:
     // com FPS baixo o deslocamento do quadro inteiro passaria de uma parede fina.
@@ -225,7 +224,10 @@ export class Player {
       this.resolveHorizontal();
       this.position.z += this.velocity.z * h;
       this.resolveHorizontal();
-      this.position.y += this.velocity.y * h;
+      // Gravidade integrada exata (posição com o termo ½·g·h²): a altura do
+      // pulo é a mesma em qualquer FPS.
+      this.position.y += this.velocity.y * h - 0.5 * PACE.gravity * h * h;
+      this.velocity.y -= PACE.gravity * h;
       this.resolveVertical();
     }
 

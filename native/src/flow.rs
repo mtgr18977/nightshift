@@ -212,6 +212,7 @@ pub fn flow_update(
     if f.leaving > 0.0 {
         f.leaving -= dt;
         view.fade = 1.0 - (f.leaving / 0.35).max(0.0);
+        view.keep_bg = f.next == Screen::Splash;
         if f.leaving <= 0.0 {
             let next = f.next;
             f.go(next);
@@ -222,6 +223,7 @@ pub fn flow_update(
         }
     } else {
         view.fade = 0.0;
+        view.keep_bg = false;
     }
 }
 

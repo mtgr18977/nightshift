@@ -141,6 +141,10 @@ export class Match implements GameSystem {
         game.toMenu();
       },
       onSelectSlot: (slot) => this.selectSlot(slot),
+      onRenameSlot: (slot, name) => {
+        this.progress.rename(slot, name);
+        this.refreshMenu();
+      },
       onEraseSlot: (slot) => {
         this.progress.erase(slot);
         if (slot === this.progress.slot) this.selectSlot(slot);
@@ -522,10 +526,12 @@ export class Match implements GameSystem {
       paces: PACES.map((p) => ({ id: p.id, label: T.paces[p.id].name, hint: T.paces[p.id].hint, locked: false })),
       selectedPace: PACE.id,
       slot: this.progress.slot,
+      slotName: this.progress.name,
       clearedLabel: `${LEVELS.filter((l) => clearedCount(l.id)).length}/${total}`,
       continueInfo: c && this.progress.isLevelUnlocked(c.level) ? checkpointLabel(c) : null,
       slots: this.progress.summaries().map((s) => ({
         slot: s.slot,
+        name: s.name,
         empty: s.empty,
         active: s.slot === this.progress.slot,
         title: s.empty ? T.save.empty : T.save.clearedOf(s.cleared, total),

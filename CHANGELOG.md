@@ -6,6 +6,30 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.17.0] - 2026-12-03
+
+### Adicionado
+
+- Perfis com nome: na tela de perfis, o botão Nome deixa escrever até 12 letras, e o nome aparece no lugar de "Perfil 1" no menu. Na web e no nativo.
+- Testes automáticos: 55 na web (colisão e pulo em vários FPS, vida, ondas, saves, nomes de perfil, dados das arenas e cursor) e 5 no nativo (colisão, pulo e perfis).
+- Cada pull request agora roda a checagem de tipos, os testes e o build da web, e os testes do nativo no Linux.
+- ARCHITECTURE.md explica o loop, as colisões, o desenho em pixel art, os dados e os saves.
+
+### Corrigido
+
+- O menu aparecia por baixo do logo da produtora durante a saída dele, por uns 0,3 s antes da splash do jogo (web). No nativo, aparecia a arena. Agora o logo some sobre o fundo escuro.
+- README com a versão atual e os comandos de teste.
+
+## [0.16.2] - 2026-12-03
+
+### Corrigido
+
+- A altura do pulo dependia do FPS: 1,05 m a 144 FPS e 0,92 m a 20 FPS. A gravidade agora é calculada de forma exata, e o pulo alcança 1,07 m em qualquer FPS (1,08 m no ritmo Rápido). Na web e no nativo.
+
+### Alterado
+
+- Web: o passe que faz o contorno e reduz as cores à paleta agora roda uma vez por pixel de arte, e não uma vez por pixel da tela. A imagem fica idêntica e o quadro fica bem mais leve em telas grandes (em 1920×1080, de 150 ms para 31 ms no teste sem placa de vídeo).
+
 ## [0.16.1] - 2026-12-03
 
 ### Corrigido
@@ -217,7 +241,9 @@ Primeira versão numerada. O jogo agora se chama **Night Shift** (em português,
 - Visual em pixel art 3D: inimigos em 8 direções, paredes com tijolo, grade, ladrilho e cano, contorno nas quinas.
 - Novo nome: **Night Shift** / **Plantão** (antes "ORBITA: Última Vigília").
 
-[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.16.1...HEAD
+[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.17.0
+[0.16.2]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.2
 [0.16.1]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.1
 [0.16.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.0
 [0.15.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.15.0

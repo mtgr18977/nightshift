@@ -44,6 +44,7 @@ enum Action {
     Settings,
     PickSlot(usize),
     Erase(usize),
+    Rename(usize),
     Setting(Key),
     ResetSettings,
     SaveQuit,
@@ -126,6 +127,8 @@ pub struct MenuUi {
     focus_action: Option<Action>,
     /// Perfil com "Apagar" esperando confirmação.
     confirm_erase: Option<usize>,
+    /// Perfil recebendo um nome pelo teclado, e o que já foi digitado.
+    renaming: Option<(usize, String)>,
 }
 
 impl MenuUi {
@@ -134,6 +137,7 @@ impl MenuUi {
         self.focus = 0;
         self.serial += 1;
         self.confirm_erase = None;
+        self.renaming = None;
     }
 
     /// Escolhas da última partida do perfil atual.
@@ -481,7 +485,8 @@ fn build(
     match p {
         Page::Home => {
             let chip_tag = b.text(&fill(s.levels_cleared, format!("{}/{}", progress.cleared_count(), LEVEL_IDS.len()), ""), 1, palette::LIMA);
-            let chip = b.button(&fill(s.profile, progress.slot() + 1, ""), Action::Profiles, Look::Row, true, &[chip_tag]);
+            let chip_label = progress.name().map(str::to_string).unwrap_or_else(|| fill(s.profile, progress.slot() + 1, ""));
+            let chip = b.button(&chip_label, Action::Profiles, Look::Row, true, &[chip_tag]);
             kids.push(chip);
             let list = b.column(8.0);
             let saved = usable_checkpoint(progress);
@@ -524,8 +529,18 @@ fn build(
                 };
                 let hint = b.hint(&detail, palette::LILAS);
                 let row = b.row(6.0);
-                let e = b.button(&fill(s.profile, sm.slot + 1, ""), Action::PickSlot(sm.slot), Look::Option { selected: active, fast: false }, true, &[tag, hint]);
+                let typing = ui.renaming.as_ref().filter(|(slot, _)| *slot == sm.slot).map(|(_, txt)| txt.clone());
+                let label = match (&typing, &sm.name) {
+                    // Digitando: o texto com um cursor no fim.
+                    (Some(txt), _) => format!("{txt}_"),
+                    (None, Some(n)) => n.clone(),
+                    (None, None) => fill(s.profile, sm.slot + 1, ""),
+                };
+                let e = b.button(&label, Action::PickSlot(sm.slot), Look::Option { selected: active, fast: false }, true, &[tag, hint]);
                 b.commands.entity(row).add_child(e);
+                let rn = b.button(if typing.is_some() { s.confirm } else { s.rename }, Action::Rename(sm.slot), Look::Plain, true, &[]);
+                b.shrink(rn, 120.0);
+                b.commands.entity(row).add_child(rn);
                 if !sm.empty {
                     let confirming = ui.confirm_erase == Some(sm.slot);
                     let er = b.button(if confirming { s.confirm } else { s.erase }, Action::Erase(sm.slot), Look::Plain, true, &[]);
@@ -845,7 +860,7 @@ fn nav(b: &mut Builder, kids: &mut Vec<Entity>, next_label: &str, next_action: A
 pub fn menu_update(
     mut commands: Commands,
     (time, keys, mouse): (Res<Time>, Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
-    mut motion: MessageReader<bevy::input::mouse::MouseMotion>,
+    (mut motion, mut typed): (MessageReader<bevy::input::mouse::MouseMotion>, MessageReader<bevy::input::keyboard::KeyboardInput>),
     pads: Query<&Gamepad>,
     mut ui: ResMut<MenuUi>,
     flow: Res<Flow>,
@@ -901,6 +916,58 @@ pub fn menu_update(
             }
         }
     }
+    // Nome do perfil: o teclado escreve; Enter confirma, Esc cancela. O mouse continua valendo.
+    let typing = ui.renaming.is_some();
+    if let Some((slot, txt)) = ui.renaming.as_mut() {
+        use bevy::input::keyboard::Key as K;
+        let slot = *slot;
+        let mut changed = false;
+        let mut done = None;
+        for ev in typed.read() {
+            if !ev.state.is_pressed() {
+                continue;
+            }
+            match &ev.logical_key {
+                K::Character(c) => {
+                    for ch in c.chars().filter_map(crate::progress::name_char) {
+                        if txt.chars().count() < crate::progress::PROFILE_NAME_MAX {
+                            txt.push(ch);
+                            changed = true;
+                        }
+                    }
+                }
+                K::Space if txt.chars().count() < crate::progress::PROFILE_NAME_MAX => {
+                    txt.push(' ');
+                    changed = true;
+                }
+                K::Backspace => changed |= txt.pop().is_some(),
+                K::Enter => done = Some(true),
+                K::Escape => done = Some(false),
+                _ => {}
+            }
+        }
+        match done {
+            Some(save) => {
+                if save {
+                    progress.rename(slot, txt);
+                }
+                ui.renaming = None;
+                ui.focus_action = Some(Action::Rename(slot));
+                ui.serial += 1;
+                return;
+            }
+            None if changed => {
+                ui.focus_action = Some(Action::Rename(slot));
+                ui.serial += 1;
+            }
+            None => {}
+        }
+        if activate.is_none() {
+            return;
+        }
+    } else {
+        typed.clear();
+    }
     let dt = time.delta_secs();
     ui.stick_cool = (ui.stick_cool - dt).max(0.0);
     let mut step = 0i32;
@@ -932,7 +999,7 @@ pub fn menu_update(
             right_click = Some(i);
         }
     }
-    let mut back = keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Backspace);
+    let mut back = !typing && (keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Backspace));
     for p in &pads {
         if p.just_pressed(GamepadButton::DPadUp) || (!sideways && p.just_pressed(GamepadButton::DPadLeft)) {
             step = -1;
@@ -970,7 +1037,7 @@ pub fn menu_update(
             back = true;
         }
     }
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
+    if !typing && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
         activate = Some(ui.focus);
     }
     if step != 0 {
@@ -1074,6 +1141,16 @@ pub fn menu_update(
                 ui.load_choices(&progress);
             }
             ui.open(Page::Home);
+        }
+        Action::Rename(slot) => {
+            match ui.renaming.take() {
+                // Segundo clique (Confirmar): grava o que foi digitado.
+                Some((s, txt)) if s == slot => progress.rename(slot, &txt),
+                _ => ui.renaming = Some((slot, progress.profile_name(slot).unwrap_or_default())),
+            }
+            ui.confirm_erase = None;
+            ui.focus_action = Some(Action::Rename(slot));
+            ui.serial += 1;
         }
         Action::Erase(slot) => {
             if ui.confirm_erase == Some(slot) {

@@ -201,8 +201,13 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 
 .slot-list { display: flex; flex-direction: column; gap: 8px; }
 .slot-card { display: grid; grid-template-columns: 1fr; gap: 6px; }
-.slot-card.has-erase { grid-template-columns: 1fr auto; }
-.slot-card .btn-erase { padding: 8px 10px; font-size: 12px; }
+.slot-card.has-rename { grid-template-columns: 1fr auto; }
+.slot-card.has-rename.has-erase { grid-template-columns: 1fr auto auto; }
+.slot-card .btn-erase, .slot-card .btn-rename { padding: 8px 10px; font-size: 12px; }
+/* Campo de nome: ocupa a linha inteira embaixo do perfil. */
+.slot-card .name-form { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 6px; }
+.name-input { user-select: text; flex: 1; min-width: 0; padding: 8px 10px; border: 2px solid var(--ui-player); background: rgba(0, 0, 0, 0.35); color: var(--ui-text); font: inherit; font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; }
+.name-input:focus { outline: none; box-shadow: 0 0 0 2px var(--ui-player); }
 .slot-card .btn-erase.confirm { border-color: var(--ui-danger); color: var(--ui-danger); }
 
 /* Telas baixas: menu mais compacto para nunca precisar rolar. */
@@ -216,6 +221,10 @@ kbd { display: inline-block; padding: 2px 6px; border: 2px solid var(--ui-line);
 /* ---------- Splash ---------- */
 .splash { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: #1b1029; cursor: pointer; transition: opacity 320ms steps(4); }
 .splash.leaving { opacity: 0; }
+/* O logo da produtora some só no desenho: o fundo fica até a splash do jogo entrar no lugar, sem mostrar o menu por baixo. */
+.splash.studio.leaving { opacity: 1; }
+.splash.studio .splash-canvas { transition: opacity 320ms steps(4); }
+.splash.studio.leaving .splash-canvas { opacity: 0; }
 .splash-canvas { width: min(100vw, calc(100vh * 16 / 9)); height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
 /* Passar o mouse numa opção não pode parecer "escolhida". */
 .btn.option:not(.selected):hover, .btn.slot-pick:not(.selected):hover { background: transparent; border-color: var(--ui-lilas, #9a8aa8); color: var(--ui-text); }
