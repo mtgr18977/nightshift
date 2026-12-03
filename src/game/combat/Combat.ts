@@ -628,7 +628,7 @@ export class Combat {
         continue;
       }
       // Sub-passos curtos para não atravessar paredes finas.
-      const steps = Math.max(1, Math.ceil((p.vel.length() * dt) / 0.25));
+      const steps = Math.max(1, Math.ceil((p.vel.length() * dt) / 0.1));
       const h = dt / steps;
       for (let s = 0; s < steps && p.active; s++) {
         p.obj.position.addScaledVector(p.vel, h);

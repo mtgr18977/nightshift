@@ -9,6 +9,12 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use crate::arena::{Aabb, Level};
 use crate::config::player as P;
 
+/// Maior deslocamento (m) por sub-passo de colisão: menor que a parede mais
+/// fina das arenas (0,15 m) e que a folga de pouso (0,3 m).
+const MAX_SUBSTEP: f32 = 0.1;
+/// Teto de sub-passos por quadro (17,5 m/s a 20 FPS pede 9).
+const MAX_SUBSTEPS: usize = 16;
+
 #[derive(Component)]
 pub struct Player {
     pub velocity: Vec3,
@@ -193,13 +199,20 @@ pub fn player_update(
     // --- integra e resolve colisões, um eixo por vez
     let was_ground = pl.on_ground;
     let fall_speed = pl.velocity.y;
+    // Em sub-passos curtos: com FPS baixo o deslocamento do quadro inteiro
+    // passaria de uma parede fina ou de uma plataforma (igual à web).
     let mut pos = tf.translation;
-    pos.x += pl.velocity.x * dt;
-    resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
-    pos.z += pl.velocity.z * dt;
-    resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
-    pos.y += pl.velocity.y * dt;
-    resolve_vertical(&mut pos, &mut pl, &level.colliders);
+    let travel = pl.velocity.x.hypot(pl.velocity.z).max(pl.velocity.y.abs()) * dt;
+    let steps = ((travel / MAX_SUBSTEP).ceil() as usize).clamp(1, MAX_SUBSTEPS);
+    let h = dt / steps as f32;
+    for _ in 0..steps {
+        pos.x += pl.velocity.x * h;
+        resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
+        pos.z += pl.velocity.z * h;
+        resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
+        pos.y += pl.velocity.y * h;
+        resolve_vertical(&mut pos, &mut pl, &level.colliders);
+    }
     tf.translation = pos;
 
     // Pouso de uma queda de verdade e passos a cada 2,3 m no chão.
