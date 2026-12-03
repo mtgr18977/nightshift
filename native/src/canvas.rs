@@ -132,6 +132,9 @@ pub struct CanvasView {
     pub visible: bool,
     /// Escurece a tela inteira (0..1), para as saídas em degraus.
     pub fade: f32,
+    /// Durante a saída, o fundo continua opaco (só o desenho some): o logo da
+    /// produtora passa para a splash sem mostrar o que está atrás.
+    pub keep_bg: bool,
 }
 
 pub fn setup_canvas(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
@@ -161,7 +164,7 @@ pub fn setup_canvas(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         .id();
     let node = commands.spawn((ImageNode::new(image.clone()), Node { width: Val::Px(320.0), height: Val::Px(180.0), ..default() })).id();
     commands.entity(root).add_child(node);
-    commands.insert_resource(CanvasView { canvas: Canvas::default(), image, root, node, visible: false, fade: 0.0 });
+    commands.insert_resource(CanvasView { canvas: Canvas::default(), image, root, node, visible: false, fade: 0.0, keep_bg: false });
 }
 
 /// Envia o quadro desenhado e ajusta o tamanho à janela (16:9, sem cortar).
@@ -194,7 +197,7 @@ pub fn present_canvas(
         t.color = Color::srgba(1.0, 1.0, 1.0, a);
     }
     if let Ok(mut b) = bg.get_mut(v.root) {
-        b.0 = hex(palette::NOITE).with_alpha(a);
+        b.0 = hex(palette::NOITE).with_alpha(if v.keep_bg { 1.0 } else { a });
     }
     if let Some(mut img) = images.get_mut(&v.image) {
         img.data = Some(v.canvas.px.clone());
