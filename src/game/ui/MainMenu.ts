@@ -1,3 +1,4 @@
+import { filterProfileName, PROFILE_NAME_MAX } from '../levels/progress';
 import { pixelEl } from './pixelFont';
 import { t } from '../i18n';
 import { pad, type ButtonName } from '../input/Gamepad';
@@ -17,6 +18,8 @@ export interface MenuOption {
 /** Um perfil na tela de perfis. */
 export interface MenuSlot {
   slot: number;
+  /** Nome dado pelo jogador (undefined = "Perfil N"). */
+  name?: string;
   /** "3/5 FASES" ou "VAZIO". */
   title: string;
   /** Uma linha: jogo salvo e quando. */
@@ -39,6 +42,8 @@ export interface MenuModel {
   selectedPace: string;
   /** Perfil em uso (0..). */
   slot: number;
+  /** Nome do perfil em uso, se tiver. */
+  slotName?: string;
   /** Fases vencidas no perfil ("3/5"). */
   clearedLabel: string;
   /** Jogo salvo do perfil, para o botão Continuar (null = nenhum). */
@@ -55,6 +60,7 @@ export interface MenuActions {
   onSelectPace: (id: string) => void;
   onSelectSlot: (slot: number) => void;
   onEraseSlot: (slot: number) => void;
+  onRenameSlot: (slot: number, name: string) => void;
   onSettings: () => void;
 }
 
@@ -100,6 +106,8 @@ export class MainMenu {
   private model: MenuModel | null = null;
   /** Perfil com "Apagar" esperando confirmação. */
   private confirmErase = -1;
+  /** Perfil com o campo de nome aberto (-1 = nenhum). */
+  private renaming = -1;
 
   constructor(private readonly actions: MenuActions) {
     this.root = el('div', 'screen main-menu');
@@ -117,6 +125,7 @@ export class MainMenu {
   reset(): void {
     this.page = 'home';
     this.confirmErase = -1;
+    this.renaming = -1;
     this.render(true);
   }
 
@@ -137,6 +146,7 @@ export class MainMenu {
   private go(page: Page): void {
     this.page = page;
     this.confirmErase = -1;
+    this.renaming = -1;
     this.render(true);
   }
 
@@ -185,8 +195,9 @@ export class MainMenu {
     const out: HTMLElement[] = [pixelEl('h1', 'title', name, Math.max(4, Math.min(9, Math.floor(400 / cols))))];
     const profile = el('button', 'profile-chip');
     profile.type = 'button';
-    profile.append(pixelEl('span', 'chip-k', T.profile(m.slot + 1), 2), pixelEl('span', 'chip-v', T.levelsCleared(m.clearedLabel), 2));
-    profile.setAttribute('aria-label', T.profileAria(m.slot + 1, m.clearedLabel));
+    const label = m.slotName ?? T.profile(m.slot + 1);
+    profile.append(pixelEl('span', 'chip-k', label, 2), pixelEl('span', 'chip-v', T.levelsCleared(m.clearedLabel), 2));
+    profile.setAttribute('aria-label', T.profileAria(label, m.clearedLabel));
     profile.addEventListener('click', (e) => {
       e.stopPropagation();
       this.go('slots');
@@ -303,18 +314,31 @@ export class MainMenu {
       const pick = el('button', 'btn slot-pick');
       pick.type = 'button';
       const head = el('span', 'option-head');
-      head.appendChild(pixelEl('span', 'btn-label', T.profile(s.slot + 1), 2));
+      const label = s.name ?? T.profile(s.slot + 1);
+      head.appendChild(pixelEl('span', 'btn-label', label, 2));
       head.appendChild(pixelEl('span', 'option-tag', s.title, 1));
       if (s.active) head.appendChild(pixelEl('span', 'option-tag on-tag', T.inUse, 1));
       pick.append(head, el('span', 'option-hint', s.detail));
       pick.classList.toggle('selected', s.active);
-      pick.setAttribute('aria-label', T.slotAria(s.slot + 1, s.title, s.detail));
+      pick.setAttribute('aria-label', T.slotAria(label, s.title, s.detail));
       pick.addEventListener('click', (e) => {
         e.stopPropagation();
         this.actions.onSelectSlot(s.slot);
         this.go('home');
       });
       card.appendChild(pick);
+      if (this.renaming === s.slot) {
+        card.appendChild(this.nameField(s));
+      } else {
+        const rename = button(T.rename, () => {
+          this.renaming = s.slot;
+          this.confirmErase = -1;
+          this.render(false);
+          this.panel.querySelector<HTMLInputElement>('.name-input')?.focus();
+        }, 'btn-rename');
+        card.classList.add('has-rename');
+        card.appendChild(rename);
+      }
       if (!s.empty) {
         card.classList.add('has-erase');
         const confirming = this.confirmErase === s.slot;
@@ -337,6 +361,42 @@ export class MainMenu {
       list,
       this.nav(null),
     ];
+  }
+
+  /** Campo para digitar o nome do perfil. Enter salva, Esc cancela. */
+  private nameField(s: MenuSlot): HTMLElement {
+    const T = t().menu;
+    const form = el('form', 'name-form');
+    const input = el('input', 'name-input');
+    input.type = 'text';
+    input.maxLength = PROFILE_NAME_MAX;
+    input.value = s.name ?? '';
+    input.placeholder = T.profile(s.slot + 1);
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('aria-label', T.nameAria);
+    // Mostra já em maiúsculas e só com o que a fonte do jogo desenha.
+    input.addEventListener('input', () => {
+      const clean = filterProfileName(input.value);
+      if (clean !== input.value) input.value = clean;
+    });
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.renaming = -1;
+        this.render(true);
+      }
+    });
+    const save = button(T.confirm, () => form.requestSubmit(), 'btn-rename confirm');
+    save.type = 'submit';
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.renaming = -1;
+      this.actions.onRenameSlot(s.slot, input.value);
+    });
+    form.append(input, save);
+    return form;
   }
 
   private controls(): HTMLElement[] {

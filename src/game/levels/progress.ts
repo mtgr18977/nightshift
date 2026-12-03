@@ -12,6 +12,25 @@ import type { DifficultyId } from './difficulty';
 const BASE_KEY = 'orbita.progress.v1';
 const SLOT_KEY = 'orbita.slot';
 export const SLOT_COUNT = 3;
+/** Tamanho máximo do nome de um perfil. */
+export const PROFILE_NAME_MAX = 12;
+
+/**
+ * Nome de perfil só com o que a fonte do jogo desenha: letras maiúsculas
+ * (com os acentos do português), números, espaço e - . '
+ */
+export function cleanProfileName(raw: string): string {
+  return onlyDrawable(raw).replace(/ +/g, ' ').trim().slice(0, PROFILE_NAME_MAX).trim();
+}
+
+/** Filtro enquanto se digita: maiúsculas e caracteres que a fonte desenha (mantém espaços). */
+export function filterProfileName(raw: string): string {
+  return onlyDrawable(raw).slice(0, PROFILE_NAME_MAX);
+}
+
+function onlyDrawable(raw: string): string {
+  return raw.toLocaleUpperCase('pt-BR').replace(/[^A-Z0-9ÁÀÂÃÉÊÍÓÔÕÚÇ .'-]/g, '');
+}
 
 /** Perfil 1 usa a chave antiga, então quem já jogava não perde nada. */
 function keyFor(slot: number): string {
@@ -48,6 +67,8 @@ interface Data {
   checkpoint?: Checkpoint;
   /** Última vez que o perfil foi usado (ms). */
   touchedAt?: number;
+  /** Nome que o jogador deu ao perfil (vazio = "Perfil N"). */
+  name?: string;
   /** Arenas cuja caneca já foi achada. */
   mugs?: string[];
   /** Capítulo jogado arena após arena (para o resumo no fim). */
@@ -93,6 +114,8 @@ function read(slot: number): Data | null {
 /** Resumo de um perfil para a tela de perfis. */
 export interface SlotSummary {
   slot: number;
+  /** Nome dado pelo jogador, se houver. */
+  name?: string;
   empty: boolean;
   /** Fases vencidas (em qualquer dificuldade). */
   cleared: number;
@@ -134,9 +157,27 @@ export class Progress {
     return Array.from({ length: SLOT_COUNT }, (_, slot) => {
       const d = slot === this._slot ? this.data : read(slot);
       const cleared = d ? this.levelIds.filter((id) => (d.cleared[id] ?? []).length > 0).length : 0;
-      const empty = !d || (cleared === 0 && !d.checkpoint && !d.touchedAt);
-      return { slot, empty, cleared, checkpoint: d?.checkpoint, touchedAt: d?.touchedAt };
+      const empty = !d || (cleared === 0 && !d.checkpoint && !d.touchedAt && !d.name);
+      return { slot, name: d?.name, empty, cleared, checkpoint: d?.checkpoint, touchedAt: d?.touchedAt };
     });
+  }
+
+  /** Nome do perfil em uso (undefined = sem nome). */
+  get name(): string | undefined {
+    return this.data.name;
+  }
+
+  /** Dá nome a um perfil (o em uso ou outro). Nome vazio volta para "Perfil N". */
+  rename(slot: number, raw: string): void {
+    const name = cleanProfileName(raw);
+    const d = slot === this._slot ? this.data : (read(slot) ?? { cleared: {} });
+    if (name) d.name = name;
+    else delete d.name;
+    try {
+      localStorage.setItem(keyFor(slot), JSON.stringify(d));
+    } catch {
+      /* sem armazenamento */
+    }
   }
 
   /** Apaga um perfil inteiro (progresso e ponto salvo). */

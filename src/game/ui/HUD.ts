@@ -65,6 +65,7 @@ export interface ScreenActions {
   onSelectPace: (id: string) => void;
   onSelectSlot: (slot: number) => void;
   onEraseSlot: (slot: number) => void;
+  onRenameSlot: (slot: number, name: string) => void;
 }
 
 /** O que a tela de resultado mostra. */
@@ -288,6 +289,7 @@ export class HUD {
       onSelectPace: (id) => actions.onSelectPace(id),
       onSelectSlot: (slot) => actions.onSelectSlot(slot),
       onEraseSlot: (slot) => actions.onEraseSlot(slot),
+      onRenameSlot: (slot, name) => actions.onRenameSlot(slot, name),
       onSettings: () => this.openSettings(this.menu),
     });
     this.menu = this.mainMenu.root;

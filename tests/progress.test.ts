@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Progress } from '../src/game/levels/progress';
+import { Progress, cleanProfileName } from '../src/game/levels/progress';
 
 const IDS = ['a', 'b', 'c'];
 
@@ -60,5 +60,44 @@ describe('Progress (jogo salvo)', () => {
     p.addMug('a', IDS);
     p.addMug('b', IDS);
     expect(p.mugCount(IDS)).toBe(2);
+  });
+});
+
+describe('nome dos perfis', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('limpa o nome: maiúsculas, acentos do português, sem símbolos, até 12', () => {
+    expect(cleanProfileName('  joão  da   silva ')).toBe('JOÃO DA SILV');
+    expect(cleanProfileName('Ana_💥#2')).toBe('ANA2');
+    expect(cleanProfileName('   ')).toBe('');
+  });
+
+  it('guarda o nome de outro perfil sem trocar o perfil em uso', () => {
+    const p = new Progress(IDS);
+    p.rename(2, 'Paulo');
+    expect(p.slot).toBe(0);
+    expect(p.name).toBeUndefined();
+    const s = p.summaries()[2];
+    expect(s.name).toBe('PAULO');
+    expect(s.empty).toBe(false);
+    p.load(2);
+    expect(p.name).toBe('PAULO');
+  });
+
+  it('nome vazio volta para o padrão, e apagar o perfil apaga o nome', () => {
+    const p = new Progress(IDS);
+    p.rename(0, 'Teste');
+    p.rename(0, '');
+    expect(p.name).toBeUndefined();
+    p.rename(1, 'X');
+    p.erase(1);
+    expect(p.summaries()[1].name).toBeUndefined();
+  });
+
+  it('o nome sobrevive ao progresso salvo depois', () => {
+    const p = new Progress(IDS);
+    p.rename(0, 'Ana');
+    p.recordClear('a', 'normal');
+    expect(new Progress(IDS).name).toBe('ANA');
   });
 });

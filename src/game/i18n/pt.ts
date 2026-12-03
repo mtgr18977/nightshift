@@ -77,7 +77,7 @@ export const PT = {
   menu: {
     profile: (n: number) => `PERFIL ${n}`,
     levelsCleared: (label: string) => `${label} FASES`,
-    profileAria: (n: number, label: string) => `Perfil ${n}, ${label} fases vencidas. Trocar perfil`,
+    profileAria: (name: string, label: string) => `${name}, ${label} fases vencidas. Trocar perfil`,
     continue: 'Continuar',
     newGame: 'Nova partida',
     profiles: 'Perfis',
@@ -97,10 +97,12 @@ export const PT = {
     playHint: 'Clique em Jogar para capturar o mouse. Esc libera o cursor e pausa.',
     inUse: 'EM USO',
     erase: 'Apagar',
+    rename: 'Nome',
+    nameAria: 'Nome do perfil',
     confirm: 'Confirmar',
     profilesTitle: 'PERFIS',
     profilesHint: 'Cada perfil guarda as fases vencidas e um jogo em andamento.',
-    slotAria: (n: number, title: string, detail: string) => `Perfil ${n}. ${title}. ${detail}`,
+    slotAria: (name: string, title: string, detail: string) => `${name}. ${title}. ${detail}`,
     controlsTitle: 'CONTROLES',
     controlRows: [
       ['W A S D', 'Mover'],

@@ -72,7 +72,7 @@ export const EN: Strings = {
   menu: {
     profile: (n) => `PROFILE ${n}`,
     levelsCleared: (label) => `${label} LEVELS`,
-    profileAria: (n, label) => `Profile ${n}, ${label} levels cleared. Switch profile`,
+    profileAria: (name, label) => `${name}, ${label} levels cleared. Switch profile`,
     continue: 'Continue',
     newGame: 'New game',
     profiles: 'Profiles',
@@ -92,10 +92,12 @@ export const EN: Strings = {
     playHint: 'Click Play to capture the mouse. Esc frees the cursor and pauses.',
     inUse: 'IN USE',
     erase: 'Delete',
+    rename: 'Name',
+    nameAria: 'Profile name',
     confirm: 'Confirm',
     profilesTitle: 'PROFILES',
     profilesHint: 'Each profile keeps your cleared levels and one game in progress.',
-    slotAria: (n, title, detail) => `Profile ${n}. ${title}. ${detail}`,
+    slotAria: (name, title, detail) => `${name}. ${title}. ${detail}`,
     controlsTitle: 'CONTROLS',
     controlRows: [
       ['W A S D', 'Move'],
