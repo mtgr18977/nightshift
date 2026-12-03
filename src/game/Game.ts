@@ -97,6 +97,15 @@ export class Game {
         this.setState('paused');
       }
     });
+    // O navegador recusou travar o cursor (Continuar logo depois do Esc, por
+    // exemplo): sem o cursor travado o mouse não mira, então volta para a pausa.
+    // Quem joga no controle não precisa do cursor e segue jogando.
+    this.input.onLockError(() => {
+      if (SIMULATING.has(this._state) && !pad.using) {
+        this.resumeTo = this._state;
+        this.setState('paused');
+      }
+    });
     window.addEventListener('resize', this.onResize);
     document.addEventListener('visibilitychange', this.onVisibility);
     this.offSettings = onSettingsChange((st) => {
@@ -272,7 +281,10 @@ export class Game {
     pad.poll();
     if (SIMULATING.has(this._state)) {
       // Controle: Start ou Select pausam; desconectar no meio da partida também.
-      if (pad.wasPressed(B.start) || pad.wasPressed(B.select) || pad.lost) {
+      // Esc sem o cursor travado (jogando no controle) não chega como perda do
+      // Pointer Lock: pausa aqui.
+      const escUnlocked = this.input.wasPressed('Escape') && !this.input.isLocked;
+      if (pad.wasPressed(B.start) || pad.wasPressed(B.select) || pad.lost || escUnlocked) {
         pad.lost = false;
         this.pause();
       }

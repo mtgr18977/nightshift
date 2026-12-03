@@ -12,6 +12,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Com o jogo rodando devagar (20 FPS ou menos), o jogador caía através de plataformas e passarelas e, correndo no ritmo Rápido, podia atravessar paredes finas. O movimento agora é dividido em passos curtos, e o resultado é o mesmo em qualquer FPS. Na web e no nativo.
 - Tiros dos inimigos também andam em passos mais curtos e não passam mais por paredes de 15 cm.
+- Web: quando o navegador recusava travar o cursor (por exemplo, clicar em Continuar logo depois do Esc), a partida seguia sem o mouse mirar e sem jeito de pausar pelo teclado. Agora o jogo volta para a pausa e é só clicar em Continuar de novo. Quem joga no controle continua jogando normalmente.
+- Web: Esc pausa também quando se joga no controle, sem o cursor travado.
 
 ## [0.16.0] - 2026-12-02
 
