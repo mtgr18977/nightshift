@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lançamento Night Shift</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e4,#14121f);--panel:light-dark(#fffdf7,#1d1a2c);--ink:light-dark(#1b1726,#efe9dc);--mute:light-dark(#5d566b,#a9a2b8);--rule:light-dark(#d9d1bf,#34304a);--coral:light-dark(#d9442f,#ff7a66);--ok:light-dark(#1f8a73,#3fcaa9);--mid:light-dark(#b07a0c,#f2b33d);--no:light-dark(#8a8396,#7d778e);--na:light-dark(#6b4fa8,#a98bea)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font:700 clamp(30px,4.6vw,50px)/1.05 Silkscreen,Inter,monospace;letter-spacing:-.02em;margin:0 0 14px}
+h2{font:700 clamp(21px,2.6vw,27px)/1.15 Inter,sans-serif;letter-spacing:-.01em;margin:0 0 10px}
+h3{font-size:17px;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:18px;max-width:78ch}
+.hero{border-bottom:1px solid var(--rule)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin:22px 0 6px}
+.kpi{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px}
+.kpi b{display:block;font:700 clamp(24px,3vw,32px)/1.1 Inter;white-space:nowrap}
+.kpi span{color:var(--mute);font-size:14px}
+.gantt{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px;margin-top:18px}
+.months{display:grid;grid-template-columns:minmax(110px,22%) 1fr;font-size:13px;color:var(--mute)}
+.mrow{position:relative;height:20px}
+.mrow i{position:absolute;top:0;font-style:normal;white-space:nowrap;border-left:1px solid var(--rule);padding-left:4px}
+.lane{display:grid;grid-template-columns:minmax(110px,22%) 1fr;align-items:center;border-top:1px solid var(--rule);padding:7px 0}
+.lane>div:first-child{font-size:14px;font-weight:600;padding-right:8px}
+.track{position:relative;height:28px}
+.bar{position:absolute;top:3px;height:22px;border-radius:4px;font-size:12px;line-height:22px;padding:0 6px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar.wait{background:repeating-linear-gradient(45deg,var(--no) 0 6px,color-mix(in srgb,var(--no) 70%,transparent) 6px 12px)}
+.today,.launch{position:absolute;top:0;bottom:0;width:2px}
+.today{background:var(--ink);opacity:.5}.launch{background:var(--coral)}
+.gwrap{position:relative}
+.marks{position:absolute;left:22%;right:0;top:20px;bottom:0;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend s{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:5px;text-decoration:none}
+.tally{display:flex;height:30px;border-radius:6px;overflow:hidden;margin:12px 0 6px}
+.tally div{color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 18px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--rule);padding:8px}
+td{border-bottom:1px solid var(--rule);padding:9px 8px;vertical-align:top}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.t-ok{background:var(--ok)}.t-mid{background:var(--mid)}.t-no{background:var(--no)}.t-na{background:var(--na)}.t-hi{background:var(--coral)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px 18px}
+.card ul,.card ol{margin:6px 0 0;padding-left:20px}
+.card li{margin-bottom:6px}
+.dec{counter-reset:d;display:grid;gap:14px}
+.d{background:var(--panel);border:1px solid var(--rule);border-left:4px solid var(--coral);border-radius:8px;padding:14px 16px}
+.d h3{margin:0 0 6px}
+.d .rec{font-weight:600}
+.src{font-size:14px;color:var(--mute)}
+.src a{color:inherit}
+a{color:var(--coral)}
+@media(max-width:760px){.cols{grid-template-columns:1fr}.months,.lane{grid-template-columns:86px 1fr}.marks{left:86px}.lane>div:first-child{font-size:12.5px}.bar{font-size:0;padding:0}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px;flex:0 0 34%}}
+</style>
+</head>
+<body>
+
+<section class="band hero"><div class="wrap">
+<h1>Lançamento do Night Shift</h1>
+<p class="lead">O plano colado é um roteiro genérico de 16 a 24 semanas, e boa parte dele o Night Shift já cumpriu: o jogo roda nativo nos três sistemas, tem saves, controles, ajustes, EN/PT-BR, testes e builds automáticos. O que falta de verdade é <b>conteúdo (capítulos 2 a 5)</b>, <b>a burocracia e o calendário da Steam</b> e <b>a vitrine</b> (trailer, capas, páginas). Minha proposta: beta no itch.io já na semana que vem, com o capítulo 1; Steam com a 1.0 completa por volta do fim de fevereiro de 2027.</p>
+<div class="kpis">
+<div class="kpi"><b id="k-done">0</b><span>itens do plano colado já feitos</span></div>
+<div class="kpi"><b>21 dias</b><span>de carência entre pagar a taxa Steam e poder lançar</span></div>
+<div class="kpi"><b>2 semanas</b><span>mínimo da página "Em breve" pública antes do lançamento</span></div>
+<div class="kpi"><b>9 de 25</b><span>arenas prontas (capítulo 1 completo, 2 a 5 com 1 cada)</span></div>
+</div>
+
+<div class="gantt" id="gantt" aria-label="Cronograma proposto, dezembro de 2026 a março de 2027"></div>
+<div class="legend"><span><s style="background:var(--ok)"></s>itch.io</span><span><s style="background:var(--coral)"></s>Steam</span><span><s style="background:var(--na)"></s>Conteúdo e código</span><span><s style="background:var(--mid)"></s>Vitrine</span><span><s class="wait" style="background:var(--no)"></s>Espera obrigatória</span><span>linha escura = hoje (3 dez) · linha coral = 1.0 (24 fev)</span></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>O plano colado contra o estado real do repositório</h2>
+<p>Conferi o <code>main</code> do repositório (versão 0.17.0, PR #40) e as notas do projeto. Cada linha abaixo é um item do plano colado.</p>
+<div class="tally" id="tally"></div>
+<div class="scroll"><table class="stack" id="audit"><thead><tr><th>Item do plano</th><th>Situação</th><th>O que existe hoje / o que falta</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel);border-block:1px solid var(--rule)"><div class="wrap">
+<h2>O que não se aplica, e por quê</h2>
+<div class="cols">
+<div class="card"><h3>"Escolher Three.js ou Bevy" e "avaliar Tauri ou Electron"</h3>
+<p>Essa decisão já foi tomada em 30/11: desktop é <b>nativo em Rust + Bevy</b>, sem Electron, Tauri ou qualquer wrapper. O nativo tem paridade com a web desde a 0.7 e gera .dmg, .zip e .tar.gz a cada versão. A web continua existindo como jogo no navegador.</p>
+<p>O ponto válido do plano é o custo: toda mudança hoje é feita duas vezes. Para o lançamento isso vira uma vantagem, porque a versão web roda direto na página do itch.io sem download. Depois da 1.0 vale decidir se a web congela (ver decisão 4).</p></div>
+<div class="card"><h3>Outras partes que eu descartaria</h3>
+<ul>
+<li><b>Reorganizar <code>src/</code> em core/combat/…</b>: o ARCHITECTURE.md já explica a estrutura atual. Mexer em tudo agora só gera risco.</li>
+<li><b>YAML de exemplo da matriz de CI</b>: o <code>native.yml</code> real já faz isso, com testes e releases.</li>
+<li><b>Texto de posicionamento em inglês</b> ("procedural visuals… survive the night"): genérico e com cara de texto gerado. A descrição da loja deve sair de você, com a história real (Sassamaru, o Coração, o zelador do turno da noite).</li>
+<li><b>Rótulo "Free-to-Play"</b>: na Steam basta marcar "This is a free product". F2P costuma vir com compras dentro do jogo, que o Night Shift não tem.</li>
+<li><b>Estimativa de 16 a 24 semanas</b>: as fases 1, 2, 4 e quase toda a 5 já estão feitas.</li>
+</ul></div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Riscos reais do lançamento</h2>
+<div class="scroll"><table class="stack" id="risks"><thead><tr><th>Risco</th><th>Peso</th><th>O que acontece</th><th>Como resolver</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="wrap">
+<h2>O trabalho que sobra, em pacotes</h2>
+<p>Cada pacote vira um PR (ou uma tarefa sua, quando depende de conta ou dinheiro). Nada disso foi começado: este thread é só de planejamento.</p>
+<div class="scroll"><table class="stack" id="work"><thead><tr><th>#</th><th>Pacote</th><th>Quem</th><th>Tamanho</th><th>Bloqueia</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel);border-block:1px solid var(--rule)"><div class="wrap">
+<h2>A 1.0 deve ser só o capítulo 1?</h2>
+<div class="scroll"><table class="stack" id="scope"><thead><tr><th>Opção</th><th>Arenas</th><th>Duração aprox.</th><th>Data possível</th><th>Prós e contras</th></tr></thead><tbody></tbody></table></div>
+<p><b>Minha recomendação é a B.</b> O calendário da Steam (carência de 21 dias, revisão da página, 2 semanas de "Em breve", recesso de fim de ano) já empurra qualquer lançamento para o fim de janeiro. Nesse intervalo, no ritmo do capítulo 1 (4 arenas novas, com inimigos e chefe, em cerca de 2 dias de PRs), os capítulos 2 a 5 cabem com folga. A beta do itch.io com o capítulo 1 ocupa o meio do caminho e traz retorno de jogadores. Se em 31/01 os capítulos não estiverem prontos, cai para a C sem mudar a data.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Decisões que você precisa tomar</h2>
+<div class="dec" id="dec"></div>
+<h3 style="margin-top:28px">Fontes conferidas hoje</h3>
+<p class="src">Steamworks: <a href="https://partner.steamgames.com/doc/gettingstarted/onboarding">onboarding</a> (US$ 100, 21 dias, 2 semanas "Em breve", dados fiscais até 30 dias) · <a href="https://partner.steamgames.com/doc/gettingstarted/appfee">taxa do app</a> (recuperável após US$ 1.000) · <a href="https://partner.steamgames.com/doc/store/review_process">processo de revisão</a> (trailer de gameplay, build por plataforma, Mac 64-bit, pesquisa de IA) · <a href="https://partner.steamgames.com/doc/store/releasing">lançamento</a> (enviar 7 dias antes; não lança sozinho) · <a href="https://partner.steamgames.com/doc//store/freetoplay">jogos gratuitos</a>. IA: <a href="https://www.pcgamer.com/software/ai/steam-updates-ai-disclosure-form-to-specify-that-its-focused-on-ai-generated-content-that-is-consumed-by-players-not-efficiency-tools-used-behind-the-scenes/">PC Gamer, jan/2026</a>. Mac: <a href="https://developer.apple.com/developer-id">Apple Developer ID</a>, <a href="https://www.macrumors.com/2024/08/06/macos-sequoia-gatekeeper-security-change/">Gatekeeper no Sequoia</a>. itch.io: <a href="https://itch.io/docs/creators/html5">jogos HTML5</a>. Repositório: <a href="https://github.com/mtgr18977/nightshift">mtgr18977/nightshift</a> em 0.17.0.</p>
+</div></section>
+
+<script>
+{
+const S=(t)=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tag={ok:['t-ok','Feito'],mid:['t-mid','Parcial'],no:['t-no','Falta'],na:['t-na','Não se aplica']};
+const audit=[
+['Campanha com começo, progressão e fim','mid','CG de abertura, capítulo 1 com 5 arenas, CG de encerramento e resumo; chefe final (Coração) no Núcleo. Capítulos 2 a 5 têm 1 arena cada, das 5 planejadas.'],
+['Objetivos claros e dificuldade crescente','ok','Ondas, cartão de acesso, válvula, segurar o elevador; 4 dificuldades com Pesadelo; ritmo Padrão/Rápido.'],
+['Variedade de inimigos e armas','ok','4 armas e 10 tipos de inimigo, incluindo Faxineiro e Carregador.'],
+['Chefes e encontros especiais','ok','Carregador (fim do cap. 1) e Coração (Núcleo).'],
+['Vida, munição, checkpoints, reinício','ok','Ponto salvo na derrota, autosave e "Salvar e sair".'],
+['Menu, pausa, configurações','ok','Menu em etapas, pausa, ajustes em 2 colunas, logo da produtora e splash.'],
+['Créditos','no','Não existe tela de créditos. Pela sua regra, só nomes e ferramentas, sem frases de efeito.'],
+['Resolução, áudio, sensibilidade, controles','mid','Retrô/Full HD, volumes, sensibilidade de mouse e controle, mira assistida, vibração. Falta remapear teclas (não é exigido, mas a Steam e o Deck recomendam).'],
+['Salvamento de progresso','ok','3 perfis com nome, Continuar, autosave. Na Steam, o Auto-Cloud sincroniza a pasta sem código novo.'],
+['Teclado, mouse e controle','ok','Xbox, PlayStation, Switch Pro e Steam Deck, com ícones por família.'],
+['Escolher uma só implementação','na','Já decidido: nativo Rust + Bevy para desktop, web para navegador.'],
+['Tauri ou Electron','na','Contraria sua decisão de 30/11 (nativo, sem wrapper).'],
+['Protótipo nos 3 sistemas','ok','Releases v0.1 a v0.17 com Mac .dmg, Windows .zip e Linux .tar.gz.'],
+['Mac 64-bit / Intel','mid','Só Apple Silicon (aarch64). Macs Intel não rodam hoje.'],
+['Assinatura Mac e Windows','no','Mac sem assinatura nem notarização; Windows sem assinatura (aviso do SmartScreen).'],
+['Matriz de CI e testes','ok','native.yml (3 sistemas, testes Rust, releases) e web.yml (tipos, 55 testes Vitest, build).'],
+['Vazamentos, colisões, FPS','ok','PRs #39 e #40: colisão e pulo iguais em qualquer FPS, descarte medido sem vazamento.'],
+['Teste em hardware modesto e instalação limpa','no','Medições foram em nuvem sem placa de vídeo. Falta rodar em PCs reais e numa máquina Windows limpa.'],
+['Localização EN e PT-BR','ok','Idioma pelo sistema, trocável nos ajustes.'],
+['Página e beta no itch.io','no','Ainda não existe.'],
+['Conta Steamworks, taxa, página Em breve','no','Ainda não existe.'],
+['Integração Steamworks / SteamPipe / Deck','no','Nenhuma linha de Steamworks no código. Para um jogo gratuito sem conquistas, não é obrigatória.'],
+['README, arquitetura, changelog, licença','ok','README, ARCHITECTURE.md, CHANGELOG com links, MIT ou Apache-2.0.'],
+['Game design, guia de testes','mid','Não há game-design.md. A raiz ainda tem sobras de medição (leakshots/, shot-*.json).'],
+['Trailer, capturas, identidade','mid','Há dezenas de prints nos arquivos do projeto e logo, ícone e paleta prontos. Falta trailer e as capas no tamanho da Steam.']
+];
+const n={ok:0,mid:0,no:0,na:0};audit.forEach(a=>n[a[1]]++);
+document.getElementById('k-done').textContent=n.ok+' de '+audit.length;
+document.querySelector('#audit tbody').innerHTML=audit.map(a=>`<tr><td data-l="Item">${S(a[0])}</td><td data-l="Situação"><span class="tag ${tag[a[1]][0]}">${tag[a[1]][1]}</span></td><td data-l="Hoje">${S(a[2])}</td></tr>`).join('');
+const col={ok:'var(--ok)',mid:'var(--mid)',no:'var(--no)',na:'var(--na)'};
+document.getElementById('tally').innerHTML=['ok','mid','no','na'].map(k=>`<div style="flex:${n[k]};background:${col[k]}" title="${tag[k][1]}">${tag[k][1]} ${n[k]}</div>`).join('');
+
+const risks=[
+['Mac: "app danificado" no download do itch.io','Alto','Arquivo baixado pelo navegador ganha quarentena. Desde o macOS 15 o atalho de Control-clique não libera mais; o jogador precisa ir em Ajustes do Sistema ou usar o Terminal. Muita gente desiste aí.','Apple Developer Program (US$ 99/ano) e notarizar no native.yml. Sem pagar: instrução clara na página. Pela Steam o problema é menor, porque o cliente não marca quarentena, mas a Valve recomenda notarizar.'],
+['Calendário da Steam','Alto','Carência de 21 dias após a taxa, revisão da página (enviar 7 dias úteis antes), 2 semanas de "Em breve", revisão da build e recesso de fim de ano. Lançar não é automático: você aperta o botão.','Pagar a taxa já na primeira semana de dezembro, para a carência correr junto com o trabalho de conteúdo.'],
+['Trailer obrigatório','Médio','A página só é aprovada com pelo menos um trailer marcado como gameplay.','Trailer curto do capítulo 1 em janeiro; troca por um da 1.0 depois. Gravação de tela sua (OBS) com montagem simples.'],
+['Dados fiscais e bancários','Médio','Mesmo gratuito, o cadastro pede nome legal, banco e questionário fiscal, que pode levar até 30 dias para verificar.','Fazer junto com a taxa. Como pessoa física (sole proprietorship) é aceito.'],
+['Pesquisa de IA da Steam','Médio','A Steam pede declaração de conteúdo gerado por IA que o jogador vê. Desde jan/2026, ferramentas de IA usadas só no desenvolvimento ficam fora.','Responder com honestidade: a arte e o som são gerados por código escrito no projeto, não por modelo em tempo real. Os textos do jogo são seus. A redação final é sua.'],
+['Nome "Night Shift"','Médio','A busca da Steam por "Night Shift" traz várias páginas de outros jogos. Fica difícil de achar e pode haver conflito de marca.','Decidir um subtítulo ou nome distinto para a loja antes de criar o app (o nome pode mudar depois, mas a URL e as capas não).'],
+['Duas bases de código','Médio','Cada arena nova é feita em TypeScript e em Rust. As 16 arenas novas dobram o trabalho.','As arenas já são dados (JSON lidos pelos dois). O custo extra fica nos inimigos e objetivos novos. Ver decisão 4.'],
+['Steam Deck: texto pequeno','Baixo','A revisão de compatibilidade pede texto legível em 1280×800. A pixel art de 200 linhas pode deixar o HUD pequeno.','Testar com o modo Retrô e Full HD; se preciso, HUD maior no Deck. Build Linux nativo já existe.'],
+['Windows sem assinatura','Baixo','SmartScreen avisa no .zip do itch.io. Na Steam não aparece.','Aceitar e explicar na página. Certificado de assinatura é caro para um jogo gratuito.']
+];
+const w={Alto:'t-hi',Médio:'t-mid',Baixo:'t-no'};
+document.querySelector('#risks tbody').innerHTML=risks.map(r=>`<tr><td data-l="Risco"><b>${S(r[0])}</b></td><td data-l="Peso"><span class="tag ${w[r[1]]}">${r[1]}</span></td><td data-l="O que acontece">${S(r[2])}</td><td data-l="Como resolver">${S(r[3])}</td></tr>`).join('');
+
+const work=[
+['1','Beta 0.18 no itch.io: página, build web (HTML5) e os 3 nativos via butler, canais por sistema, link para relatar bugs','Claude (PR) + você (conta itch e chave do butler nos segredos do GitHub)','1 a 2 dias','nada'],
+['2','Steamworks: conta, papéis, taxa de US$ 100, banco e questionário fiscal','Você','1 dia + esperas','3, 7, 8'],
+['3','Capítulos 2 a 5: 4 arenas novas por capítulo, CG de abertura de cada um, inimigos e objetivos novos','Claude (4 PRs por capítulo) + sua aprovação','6 a 8 semanas','9 (opção B)'],
+['4','Tela de créditos (nomes e ferramentas, sem frases), remapear teclas, limpar raiz do repo, game-design.md','Claude (PR)','2 dias','nada'],
+['5','Mac: build Intel junto (binário universal) e notarização no native.yml','Claude (PR) + você (Apple Developer, se aprovar)','1 a 2 dias','nada'],
+['6','Testes reais: PC Windows limpo, notebook modesto, Mac, Steam Deck (se tiver acesso)','Você (ou amigos da beta)','contínuo','9'],
+['7','Steam: depots por sistema, SteamPipe no CI, Auto-Cloud dos saves, testes no Deck','Claude (PR) + você (segredos do steamcmd)','3 a 5 dias','9'],
+['8','Vitrine: capas nos tamanhos da Steam, 5+ capturas, trailer de gameplay, descrição EN/PT','Você (texto e trailer) + Claude (capas geradas no estilo do jogo)','1 semana','página Em breve'],
+['9','Build 1.0: congelar, revisão da build, botão de lançar na Steam e no itch.io','Você','2 semanas','—']
+];
+document.querySelector('#work tbody').innerHTML=work.map(r=>`<tr><td data-l="#">${r[0]}</td><td data-l="Pacote">${S(r[1])}</td><td data-l="Quem">${S(r[2])}</td><td data-l="Tamanho" style="white-space:nowrap">${S(r[3])}</td><td data-l="Bloqueia">${S(r[4])}</td></tr>`).join('');
+
+const scope=[
+['A. Só o capítulo 1','5','cerca de 31 min','fim de jan/2027','Sai mais cedo e é a parte mais polida. Mas o menu mostra capítulos 2 a 5 com 1 arena cada, ou precisa escondê-los; a história para no meio.'],
+['B. Jogo inteiro, 5 × 5 (recomendado)','25','2 a 3 h (estimativa)','24 fev/2027','Campanha completa, que é o que um portfólio mostra melhor. Usa o tempo que a Steam já obriga a esperar. Risco: atrasar se os capítulos novos pedirem inimigos muito diferentes.'],
+['C. O que existe hoje, reorganizado','9','cerca de 50 min','fim de jan/2027','Tem começo, chefe e fim. Mas os capítulos ficam desiguais (5, 1, 1, 1, 1) e parece inacabado. Serve de reserva para a B.']
+];
+document.querySelector('#scope tbody').innerHTML=scope.map(r=>`<tr><td data-l="Opção"><b>${S(r[0])}</b></td><td data-l="Arenas">${r[1]}</td><td data-l="Duração" style="white-space:nowrap">${S(r[2])}</td><td data-l="Data" style="white-space:nowrap">${S(r[3])}</td><td data-l="Prós e contras">${S(r[4])}</td></tr>`).join('');
+
+const dec=[
+['1. Escopo da 1.0','Só capítulo 1, jogo inteiro 5 × 5, ou o que existe hoje.','Jogo inteiro (B), com a C como reserva em 31/01.'],
+['2. Pagar a taxa Steam agora?','US$ 100 por app, não reembolsável. Os 21 dias de carência e a verificação fiscal só começam depois.','Sim, na primeira semana de dezembro.'],
+['3. Apple Developer Program (US$ 99/ano)','Sem ele, quem baixa o Mac pelo itch.io esbarra no Gatekeeper.','Sim, se o Mac importa para o portfólio. Se não, lançar Mac só pela Steam e com instrução no itch.io.'],
+['4. Futuro da versão web','Manter as duas até a 1.0 (a web é a demo no navegador do itch.io) e depois decidir se congela.','Manter até a 1.0; depois a web vira "jogue o capítulo 1 no navegador" e só o nativo recebe conteúdo novo.'],
+['5. Nome na loja','"Night Shift" sozinho divide a busca com vários outros jogos.','Escolher um subtítulo ou nome distinto antes de criar o app na Steam.'],
+['6. Créditos e texto da loja','Quem aparece nos créditos e quem escreve a descrição da loja e da página do itch.io.','Créditos só com nomes e ferramentas; a descrição escrita por você, com os fatos do jogo que eu listo.'],
+['7. Começar pelo pacote 1 (beta no itch.io)?','Preciso que você crie a conta no itch.io e gere a chave do butler para eu configurar o envio automático.','Sim: é o passo mais barato e já coloca o jogo na mão de pessoas.']
+];
+document.getElementById('dec').innerHTML=dec.map(d=>`<div class="d"><h3>${S(d[0])}</h3><p>${S(d[1])}</p><p class="rec">Recomendo: ${S(d[2])}</p></div>`).join('');
+
+// Cronograma
+const t0=Date.UTC(2026,11,1),t1=Date.UTC(2027,2,8),span=t1-t0;
+const x=(y,m,d)=>((Date.UTC(y,m-1,d)-t0)/span*100);
+const lanes=[
+['itch.io',[[2026,12,4,2026,12,12,'ok','Beta 0.18 · cap. 1'],[2026,12,12,2027,2,17,'ok','Atualizações da beta'],[2027,2,24,2027,3,6,'ok','1.0']]],
+['Steam: conta',[[2026,12,4,2026,12,8,'coral','Taxa'],[2026,12,8,2026,12,29,'wait','Carência 21 dias'],[2026,12,29,2027,1,7,'wait','Fiscal']]],
+['Steam: loja',[[2027,1,5,2027,1,15,'wait','Revisão da página'],[2027,1,15,2027,2,24,'coral','Em breve (mín. 2 semanas)']]],
+['Conteúdo',[[2026,12,8,2027,2,6,'na','Capítulos 2 a 5'],[2027,2,6,2027,2,10,'na','Congelar']]],
+['Código Steam',[[2026,12,14,2026,12,18,'na','Créditos, Mac'],[2027,1,19,2027,1,30,'na','Depots, Cloud, Deck']]],
+['Vitrine',[[2026,12,22,2027,1,5,'mid','Trailer cap. 1, capas'],[2027,2,6,2027,2,13,'mid','Trailer 1.0']]],
+['Revisão build',[[2027,2,10,2027,2,20,'wait','Revisão da build 1.0']]]
+];
+const bg={ok:'var(--ok)',coral:'var(--coral)',na:'var(--na)',mid:'var(--mid)'};
+const months=[[2026,12,1,'dez'],[2027,1,1,'jan'],[2027,2,1,'fev'],[2027,3,1,'mar']];
+let h='<div class="gwrap"><div class="months"><div></div><div class="mrow">'+months.map(m=>`<i style="left:${x(m[0],m[1],m[2])}%">${m[3]}</i>`).join('')+'</div></div>';
+h+=lanes.map(l=>`<div class="lane"><div>${S(l[0])}</div><div class="track">${l[1].map(b=>{const a=x(b[0],b[1],b[2]),e=x(b[3],b[4],b[5]);return `<div class="bar ${b[6]==='wait'?'wait':''}" style="left:${a}%;width:${e-a}%;${b[6]!=='wait'?'background:'+bg[b[6]]:''}" title="${S(b[7])}">${S(b[7])}</div>`}).join('')}</div></div>`).join('');
+h+=`<div class="marks"><div class="today" style="left:${x(2026,12,3)}%"></div><div class="launch" style="left:${x(2027,2,24)}%"></div></div></div>`;
+document.getElementById('gantt').innerHTML=h;
+}
+</script>
+</body>
+</html>
