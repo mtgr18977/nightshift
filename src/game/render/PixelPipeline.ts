@@ -7,9 +7,12 @@ import { PALETTE_LIST } from './palette';
  *
  * 1. Cenário e arma são desenhados em dois render targets pequenos
  *    (~480×270), cada um com sua profundidade.
- * 2. Um passe final amplia a imagem para a tela em escala inteira, sem
- *    suavização, desenha um contorno de 1 pixel nas silhuetas e reduz cada
- *    pixel à paleta fixa, com dithering ordenado (Bayer 4×4).
+ * 2. Um passe de cor, também na resolução interna, desenha um contorno de
+ *    1 pixel nas silhuetas e reduz cada pixel à paleta fixa, com dithering
+ *    ordenado (Bayer 4×4).
+ * 3. Uma cópia simples amplia o resultado para a tela em escala inteira, sem
+ *    suavização. Assim o passe de cor roda uma vez por pixel de arte, e não
+ *    uma vez por pixel da tela (em 1080p com escala 5, 25 vezes menos).
  *
  * A arma continua por cima do cenário (como nas duas passadas de antes),
  * mas passa pelo mesmo contorno e pela mesma paleta.
@@ -17,6 +20,8 @@ import { PALETTE_LIST } from './palette';
 export class PixelPipeline {
   readonly world: THREE.WebGLRenderTarget;
   readonly weapon: THREE.WebGLRenderTarget;
+  /** Imagem final na resolução interna (contorno + paleta), antes de ampliar. */
+  private readonly post: THREE.WebGLRenderTarget;
   /** Tamanho interno atual (pixels "de arte"). */
   readonly size = new THREE.Vector2(1, 1);
   /** Quantos pixels da tela cada pixel de arte ocupa. */
@@ -26,10 +31,18 @@ export class PixelPipeline {
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly material: THREE.ShaderMaterial;
   private readonly quad: THREE.Mesh;
+  private readonly blitScene = new THREE.Scene();
+  private readonly blitMaterial: THREE.ShaderMaterial;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {
     this.world = PixelPipeline.makeTarget();
     this.weapon = PixelPipeline.makeTarget();
+    this.post = new THREE.WebGLRenderTarget(1, 1, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      generateMipmaps: false,
+      depthBuffer: false,
+    });
 
     const palette = PALETTE_LIST.map(
       (hex) => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255),
@@ -45,7 +58,6 @@ export class PixelPipeline {
         tWeapon: { value: this.weapon.texture },
         tWeaponDepth: { value: this.weapon.depthTexture },
         uLow: { value: this.size },
-        uScale: { value: 1 },
         uNear: { value: camera.near },
         uFar: { value: camera.far },
         uDither: { value: dither },
@@ -65,7 +77,6 @@ export class PixelPipeline {
         uniform sampler2D tWeapon;
         uniform sampler2D tWeaponDepth;
         uniform vec2 uLow;
-        uniform float uScale;
         uniform float uNear;
         uniform float uFar;
         uniform float uDither;
@@ -116,7 +127,8 @@ export class PixelPipeline {
         }
 
         void main() {
-          vec2 cell = floor(gl_FragCoord.xy / uScale);
+          // Roda direto na resolução interna: cada fragmento é um pixel de arte.
+          vec2 cell = floor(gl_FragCoord.xy);
           vec2 texel = 1.0 / uLow;
           vec2 uv = (cell + 0.5) * texel;
 
@@ -153,6 +165,30 @@ export class PixelPipeline {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
+
+    // Ampliação para a tela: só copia o pixel de arte, sem filtro.
+    this.blitMaterial = new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tPost: { value: this.post.texture },
+        uLow: { value: this.size },
+        uScale: { value: 1 },
+      },
+      vertexShader: /* glsl */ `
+        void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tPost;
+        uniform vec2 uLow;
+        uniform float uScale;
+        void main() {
+          vec2 cell = floor(gl_FragCoord.xy / uScale);
+          gl_FragColor = texture2D(tPost, (cell + 0.5) / uLow);
+        }`,
+    });
+    const blit = new THREE.Mesh(this.quad.geometry, this.blitMaterial);
+    blit.frustumCulled = false;
+    this.blitScene.add(blit);
   }
 
   private static makeTarget(): THREE.WebGLRenderTarget {
@@ -200,7 +236,8 @@ export class PixelPipeline {
     this.size.set(w, h);
     this.world.setSize(w, h);
     this.weapon.setSize(w, h);
-    this.material.uniforms.uScale.value = this.scale;
+    this.post.setSize(w, h);
+    this.blitMaterial.uniforms.uScale.value = this.scale;
   }
 
   /** Desenha o quadro: cenário (layer 0), arma (viewLayer) e o passe final na tela. */
@@ -225,8 +262,10 @@ export class PixelPipeline {
     renderer.setClearAlpha(clearAlpha);
     scene.background = bg;
 
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(this.post);
     renderer.render(this.quadScene, this.quadCamera);
+    renderer.setRenderTarget(null);
+    renderer.render(this.blitScene, this.quadCamera);
   }
 
   dispose(): void {
@@ -234,7 +273,9 @@ export class PixelPipeline {
     this.weapon.depthTexture?.dispose();
     this.world.dispose();
     this.weapon.dispose();
+    this.post.dispose();
     this.material.dispose();
+    this.blitMaterial.dispose();
     this.quad.geometry.dispose();
   }
 }

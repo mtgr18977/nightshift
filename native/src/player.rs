@@ -194,7 +194,6 @@ pub fn player_update(
         pl.jumped = true;
         crate::audio::play(crate::audio::Sfx::Jump);
     }
-    pl.velocity.y -= pace.gravity * dt;
 
     // --- integra e resolve colisões, um eixo por vez
     let was_ground = pl.on_ground;
@@ -210,7 +209,9 @@ pub fn player_update(
         resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
         pos.z += pl.velocity.z * h;
         resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
-        pos.y += pl.velocity.y * h;
+        // Gravidade integrada exata: a altura do pulo é a mesma em qualquer FPS.
+        pos.y += pl.velocity.y * h - 0.5 * pace.gravity * h * h;
+        pl.velocity.y -= pace.gravity * h;
         resolve_vertical(&mut pos, &mut pl, &level.colliders);
     }
     tf.translation = pos;

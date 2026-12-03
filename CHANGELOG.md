@@ -6,6 +6,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.16.2] - 2026-12-03
+
+### Corrigido
+
+- A altura do pulo dependia do FPS: 1,05 m a 144 FPS e 0,92 m a 20 FPS. A gravidade agora é calculada de forma exata, e o pulo alcança 1,07 m em qualquer FPS (1,08 m no ritmo Rápido). Na web e no nativo.
+
+### Alterado
+
+- Web: o passe que faz o contorno e reduz as cores à paleta agora roda uma vez por pixel de arte, e não uma vez por pixel da tela. A imagem fica idêntica e o quadro fica bem mais leve em telas grandes (em 1920×1080, de 150 ms para 31 ms no teste sem placa de vídeo).
+
 ## [0.16.1] - 2026-12-03
 
 ### Corrigido
@@ -217,7 +227,8 @@ Primeira versão numerada. O jogo agora se chama **Night Shift** (em português,
 - Visual em pixel art 3D: inimigos em 8 direções, paredes com tijolo, grade, ladrilho e cano, contorno nas quinas.
 - Novo nome: **Night Shift** / **Plantão** (antes "ORBITA: Última Vigília").
 
-[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.16.1...HEAD
+[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.16.2...HEAD
+[0.16.2]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.2
 [0.16.1]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.1
 [0.16.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.0
 [0.15.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.15.0
