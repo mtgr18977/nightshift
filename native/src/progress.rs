@@ -66,6 +66,9 @@ struct Data {
     pace: Option<String>,
     checkpoint: Option<Checkpoint>,
     touched_at: Option<u64>,
+    /// Nome que o jogador deu ao perfil (None = "Perfil N").
+    #[serde(default)]
+    name: Option<String>,
     /// Arenas cuja caneca já foi achada.
     #[serde(default)]
     mugs: Vec<String>,
@@ -101,10 +104,27 @@ pub struct ChapterDone {
 /// Resumo de um perfil para a tela de perfis.
 pub struct SlotSummary {
     pub slot: usize,
+    pub name: Option<String>,
     pub empty: bool,
     pub cleared: usize,
     pub checkpoint: Option<Checkpoint>,
     pub touched_at: Option<u64>,
+}
+
+/// Tamanho máximo do nome de um perfil.
+pub const PROFILE_NAME_MAX: usize = 12;
+
+/// Um caractere que a fonte do jogo desenha, já em maiúscula (None = não entra no nome).
+pub fn name_char(c: char) -> Option<char> {
+    let up = c.to_uppercase().next()?;
+    (up.is_ascii_uppercase() || up.is_ascii_digit() || "ÁÀÂÃÉÊÍÓÔÕÚÇ .'-".contains(up)).then_some(up)
+}
+
+/// Nome de perfil só com o que a fonte desenha, espaços simples e até 12 caracteres (igual à web).
+pub fn clean_profile_name(raw: &str) -> String {
+    let only: String = raw.chars().filter_map(name_char).collect();
+    let words: Vec<&str> = only.split(' ').filter(|w| !w.is_empty()).collect();
+    words.join(" ").chars().take(PROFILE_NAME_MAX).collect::<String>().trim().to_string()
 }
 
 pub fn now() -> u64 {
@@ -176,9 +196,10 @@ impl Progress {
             .map(|slot| {
                 let d = if slot == self.slot { Some(self.data.clone()) } else { read(slot) };
                 let cleared = d.as_ref().map(|d| LEVEL_IDS.iter().filter(|id| d.cleared.get(**id).is_some_and(|c| !c.is_empty())).count()).unwrap_or(0);
-                let empty = d.as_ref().is_none_or(|d| cleared == 0 && d.checkpoint.is_none() && d.touched_at.is_none());
+                let empty = d.as_ref().is_none_or(|d| cleared == 0 && d.checkpoint.is_none() && d.touched_at.is_none() && d.name.is_none());
                 SlotSummary {
                     slot,
+                    name: d.as_ref().and_then(|d| d.name.clone()),
                     empty,
                     cleared,
                     checkpoint: d.as_ref().and_then(|d| d.checkpoint.clone()),
@@ -186,6 +207,32 @@ impl Progress {
                 }
             })
             .collect()
+    }
+
+    /// Nome do perfil em uso (None = sem nome).
+    pub fn name(&self) -> Option<&str> {
+        self.data.name.as_deref()
+    }
+
+    /// Nome de um perfil (o em uso ou outro). Vazio volta para "Perfil N".
+    pub fn profile_name(&self, slot: usize) -> Option<String> {
+        if slot == self.slot { self.data.name.clone() } else { read(slot).and_then(|d| d.name) }
+    }
+
+    /// Dá nome a um perfil (o em uso ou outro). Nome vazio volta para "Perfil N".
+    pub fn rename(&mut self, slot: usize, raw: &str) {
+        let name = clean_profile_name(raw);
+        let name = if name.is_empty() { None } else { Some(name) };
+        if slot == self.slot {
+            self.data.name = name;
+            self.save();
+        } else {
+            let mut d = read(slot).unwrap_or_default();
+            d.name = name;
+            if let Ok(text) = serde_json::to_string_pretty(&d) {
+                write_file(&format!("profile{}.json", slot + 1), &text);
+            }
+        }
     }
 
     /// Apaga um perfil inteiro (progresso e ponto salvo).
@@ -377,4 +424,45 @@ fn compute_offset() -> i64 {
         }
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nome_do_perfil_igual_a_web() {
+        assert_eq!(clean_profile_name("  joão  da   silva "), "JOÃO DA SILV");
+        assert_eq!(clean_profile_name("Ana_💥#2"), "ANA2");
+        assert_eq!(clean_profile_name("   "), "");
+    }
+
+    /// Tudo num teste só: a pasta de dados vem de uma variável de ambiente.
+    #[test]
+    fn perfis_liberam_fases_e_guardam_nome() {
+        let dir = std::env::temp_dir().join(format!("nightshift-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // SAFETY: só este teste mexe na variável.
+        unsafe { std::env::set_var("NIGHT_SHIFT_DATA", &dir) };
+        let mut p = Progress::default();
+        assert!(p.is_level_unlocked(0));
+        assert!(!p.is_level_unlocked(1));
+        p.record_clear(LEVEL_IDS[0], "normal");
+        assert!(p.is_level_unlocked(1));
+
+        p.rename(2, "paulo");
+        assert_eq!(p.slot(), 0);
+        assert_eq!(p.name(), None);
+        let s = &p.summaries()[2];
+        assert_eq!(s.name.as_deref(), Some("PAULO"));
+        assert!(!s.empty);
+        p.load(2);
+        assert_eq!(p.name(), Some("PAULO"));
+        p.rename(2, "");
+        assert_eq!(p.name(), None);
+        p.erase(2);
+        p.load(0);
+        assert!(p.is_level_unlocked(1), "o progresso do perfil 1 continua salvo");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -64,6 +64,9 @@ jobs:
           key: native-${{ matrix.name }}-${{ hashFiles('native/Cargo.lock') }}
       - name: Compilar (release)
         run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Testes
+        if: runner.os == 'Linux'
+        run: cargo test --release --locked --target ${{ matrix.target }}
       - name: Empacotar (macOS)
         if: runner.os == 'macOS'
         run: ./macos/bundle.sh

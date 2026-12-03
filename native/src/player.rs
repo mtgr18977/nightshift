@@ -201,19 +201,7 @@ pub fn player_update(
     // Em sub-passos curtos: com FPS baixo o deslocamento do quadro inteiro
     // passaria de uma parede fina ou de uma plataforma (igual à web).
     let mut pos = tf.translation;
-    let travel = pl.velocity.x.hypot(pl.velocity.z).max(pl.velocity.y.abs()) * dt;
-    let steps = ((travel / MAX_SUBSTEP).ceil() as usize).clamp(1, MAX_SUBSTEPS);
-    let h = dt / steps as f32;
-    for _ in 0..steps {
-        pos.x += pl.velocity.x * h;
-        resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
-        pos.z += pl.velocity.z * h;
-        resolve_horizontal(&mut pos, &mut pl, &level.colliders, level.player_bound);
-        // Gravidade integrada exata: a altura do pulo é a mesma em qualquer FPS.
-        pos.y += pl.velocity.y * h - 0.5 * pace.gravity * h * h;
-        pl.velocity.y -= pace.gravity * h;
-        resolve_vertical(&mut pos, &mut pl, &level.colliders);
-    }
+    integrate(&mut pos, &mut pl, dt, pace.gravity, &level.colliders, level.player_bound);
     tf.translation = pos;
 
     // Pouso de uma queda de verdade e passos a cada 2,3 m no chão.
@@ -230,6 +218,23 @@ pub fn player_update(
         }
     } else if pl.on_ground {
         pl.step_distance = 2.3 * 0.6;
+    }
+}
+
+/// Move o jogador `dt` segundos pela velocidade atual, com gravidade e colisões.
+fn integrate(pos: &mut Vec3, pl: &mut Player, dt: f32, gravity: f32, colliders: &[Aabb], bound: f32) {
+    let travel = pl.velocity.x.hypot(pl.velocity.z).max(pl.velocity.y.abs()) * dt;
+    let steps = ((travel / MAX_SUBSTEP).ceil() as usize).clamp(1, MAX_SUBSTEPS);
+    let h = dt / steps as f32;
+    for _ in 0..steps {
+        pos.x += pl.velocity.x * h;
+        resolve_horizontal(pos, pl, colliders, bound);
+        pos.z += pl.velocity.z * h;
+        resolve_horizontal(pos, pl, colliders, bound);
+        // Gravidade integrada exata: a altura do pulo é a mesma em qualquer FPS.
+        pos.y += pl.velocity.y * h - 0.5 * gravity * h * h;
+        pl.velocity.y -= gravity * h;
+        resolve_vertical(pos, pl, colliders);
     }
 }
 
@@ -334,5 +339,62 @@ fn resolve_vertical(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb]) {
             pl.ground_time = 0.0;
         }
         pl.on_ground = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FPS: [f32; 4] = [144.0, 60.0, 30.0, 20.0];
+    const EYE: f32 = P::EYE_HEIGHT;
+
+    fn aabb(min: [f32; 3], max: [f32; 3]) -> Aabb {
+        Aabb { min: Vec3::from(min), max: Vec3::from(max) }
+    }
+
+    #[test]
+    fn nao_atravessa_parede_fina_em_nenhum_fps() {
+        let wall = [aabb([0.0, 0.0, -5.0], [0.15, 3.0, 5.0])];
+        for fps in FPS {
+            let mut pl = Player::new(0.0);
+            let mut pos = Vec3::new(-1.2, EYE, 0.0);
+            for _ in 0..(fps * 0.5) as usize {
+                pl.velocity.x = 17.5;
+                integrate(&mut pos, &mut pl, 1.0 / fps, 24.0, &wall, 40.0);
+            }
+            assert!(pos.x < 0.0, "{fps} FPS: atravessou (x = {})", pos.x);
+        }
+    }
+
+    #[test]
+    fn pousa_em_plataforma_fina_em_nenhum_fps() {
+        let slab = [aabb([-2.0, 2.8, -2.0], [2.0, 3.0, 2.0])];
+        for fps in FPS {
+            let mut pl = Player::new(0.0);
+            pl.on_ground = false;
+            let mut pos = Vec3::new(0.0, 3.0 + 4.0 + EYE, 0.0);
+            for _ in 0..(fps * 1.5) as usize {
+                integrate(&mut pos, &mut pl, 1.0 / fps, 18.0, &slab, 40.0);
+            }
+            assert!((pos.y - EYE - 3.0).abs() < 0.01, "{fps} FPS: pés em {}", pos.y - EYE);
+            assert!(pl.on_ground);
+        }
+    }
+
+    #[test]
+    fn pulo_tem_a_mesma_altura_em_qualquer_fps() {
+        for fps in FPS {
+            let mut pl = Player::new(0.0);
+            pl.velocity.y = 6.2;
+            pl.on_ground = false;
+            let mut pos = Vec3::new(0.0, EYE, 0.0);
+            let mut apex: f32 = 0.0;
+            for _ in 0..(fps * 1.5) as usize {
+                integrate(&mut pos, &mut pl, 1.0 / fps, 18.0, &[], 40.0);
+                apex = apex.max(pos.y - EYE);
+            }
+            assert!((apex - 6.2 * 6.2 / 36.0).abs() < 0.01, "{fps} FPS: pulo de {apex}");
+        }
     }
 }
