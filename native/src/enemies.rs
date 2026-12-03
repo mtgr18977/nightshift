@@ -2817,7 +2817,7 @@ impl Enemies {
                 continue;
             }
             // Sub-passos curtos para não atravessar paredes finas.
-            let steps = ((p.vel.length() * dt) / 0.25).ceil().max(1.0) as u32;
+            let steps = ((p.vel.length() * dt) / 0.1).ceil().max(1.0) as u32;
             let h = dt / steps as f32;
             for _ in 0..steps {
                 p.pos += p.vel * h;

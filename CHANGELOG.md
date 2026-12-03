@@ -6,6 +6,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.16.1] - 2026-12-03
+
+### Corrigido
+
+- Com o jogo rodando devagar (20 FPS ou menos), o jogador caía através de plataformas e passarelas e, correndo no ritmo Rápido, podia atravessar paredes finas. O movimento agora é dividido em passos curtos, e o resultado é o mesmo em qualquer FPS. Na web e no nativo.
+- Tiros dos inimigos também andam em passos mais curtos e não passam mais por paredes de 15 cm.
+- Web: quando o navegador recusava travar o cursor (por exemplo, clicar em Continuar logo depois do Esc), a partida seguia sem o mouse mirar e sem jeito de pausar pelo teclado. Agora o jogo volta para a pausa e é só clicar em Continuar de novo. Quem joga no controle continua jogando normalmente.
+- Web: Esc pausa também quando se joga no controle, sem o cursor travado.
+
 ## [0.16.0] - 2026-12-02
 
 ### Adicionado
@@ -208,7 +217,8 @@ Primeira versão numerada. O jogo agora se chama **Night Shift** (em português,
 - Visual em pixel art 3D: inimigos em 8 direções, paredes com tijolo, grade, ladrilho e cano, contorno nas quinas.
 - Novo nome: **Night Shift** / **Plantão** (antes "ORBITA: Última Vigília").
 
-[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.16.0...HEAD
+[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.1
 [0.16.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.0
 [0.15.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.15.0
 [0.14.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.14.0

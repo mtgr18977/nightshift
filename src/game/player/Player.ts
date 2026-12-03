@@ -9,6 +9,14 @@ import { aimAssist, type AimTarget } from '../input/aimAssist';
 
 /** Metros entre dois sons de passo. */
 const STEP_LENGTH = 2.3;
+/**
+ * Maior deslocamento (m) por sub-passo de colisão. Menor que a parede mais
+ * fina das arenas (0,15 m) e que a folga de pouso (0,3 m): assim o jogador não
+ * atravessa paredes nem cai através de plataformas quando o quadro demora.
+ */
+const MAX_SUBSTEP = 0.1;
+/** Teto de sub-passos por quadro (17,5 m/s a 20 FPS pede 9). */
+const MAX_SUBSTEPS = 16;
 
 const P = CONFIG.player;
 
@@ -20,7 +28,8 @@ const P = CONFIG.player;
  *
  * Colisão: cilindro vertical (raio P.radius) contra as Box3 da arena,
  * resolvida eixo a eixo (X, Z e depois Y), o que permite deslizar nas paredes
- * e subir em caixas com pulo.
+ * e subir em caixas com pulo. O movimento do quadro é dividido em sub-passos
+ * de no máximo MAX_SUBSTEP metros, para o resultado não depender do FPS.
  */
 export class Player {
   readonly camera: THREE.PerspectiveCamera;
@@ -206,13 +215,19 @@ export class Player {
     }
     this.velocity.y -= PACE.gravity * dt;
 
-    // --- integra e resolve colisões, um eixo por vez
-    this.position.x += this.velocity.x * dt;
-    this.resolveHorizontal();
-    this.position.z += this.velocity.z * dt;
-    this.resolveHorizontal();
-    this.position.y += this.velocity.y * dt;
-    this.resolveVertical();
+    // --- integra e resolve colisões, um eixo por vez, em sub-passos curtos:
+    // com FPS baixo o deslocamento do quadro inteiro passaria de uma parede fina.
+    const travel = Math.max(Math.hypot(this.velocity.x, this.velocity.z), Math.abs(this.velocity.y)) * dt;
+    const steps = Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(travel / MAX_SUBSTEP)));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.position.x += this.velocity.x * h;
+      this.resolveHorizontal();
+      this.position.z += this.velocity.z * h;
+      this.resolveHorizontal();
+      this.position.y += this.velocity.y * h;
+      this.resolveVertical();
+    }
 
     // Passos: um a cada STEP_LENGTH metros andados no chão.
     const hSpeed = Math.hypot(this.velocity.x, this.velocity.z);

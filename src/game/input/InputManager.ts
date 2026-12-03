@@ -10,6 +10,7 @@ export class InputManager {
   private wheelSteps = 0;
   private readonly buttons = new Set<number>();
   private readonly lockListeners = new Set<(locked: boolean) => void>();
+  private readonly lockErrorListeners = new Set<() => void>();
   private readonly element: HTMLElement;
 
   constructor(element: HTMLElement) {
@@ -22,6 +23,7 @@ export class InputManager {
     document.addEventListener('mouseup', this.onMouseUp);
     document.addEventListener('wheel', this.onWheel, { passive: true });
     document.addEventListener('pointerlockchange', this.handleLockChange);
+    document.addEventListener('pointerlockerror', this.handleLockError);
   }
 
   get isLocked(): boolean {
@@ -30,9 +32,23 @@ export class InputManager {
 
   /** Só pode ser chamado dentro de um gesto do usuário (clique, tecla). */
   requestLock(): void {
-    const result = this.element.requestPointerLock() as unknown;
-    // Em alguns navegadores retorna Promise e pode rejeitar (ex.: Esc muito recente).
-    if (result instanceof Promise) result.catch(() => undefined);
+    let result: unknown;
+    try {
+      result = this.element.requestPointerLock() as unknown;
+    } catch {
+      this.handleLockError();
+      return;
+    }
+    // Nos navegadores atuais retorna Promise, que rejeita quando o navegador
+    // recusa (ex.: Esc há menos de ~1 s, ou pedido sem clique). Os antigos só
+    // disparam 'pointerlockerror'.
+    if (result instanceof Promise) result.catch(this.handleLockError);
+  }
+
+  /** O navegador recusou travar o cursor. */
+  onLockError(cb: () => void): () => void {
+    this.lockErrorListeners.add(cb);
+    return () => this.lockErrorListeners.delete(cb);
   }
 
   exitLock(): void {
@@ -97,7 +113,9 @@ export class InputManager {
     document.removeEventListener('mouseup', this.onMouseUp);
     document.removeEventListener('wheel', this.onWheel);
     document.removeEventListener('pointerlockchange', this.handleLockChange);
+    document.removeEventListener('pointerlockerror', this.handleLockError);
     this.lockListeners.clear();
+    this.lockErrorListeners.clear();
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -139,5 +157,11 @@ export class InputManager {
     const locked = this.isLocked;
     if (!locked) this.clear();
     for (const cb of this.lockListeners) cb(locked);
+  };
+
+  private handleLockError = (): void => {
+    // O Chrome dispara o evento e rejeita a Promise: os ouvintes aguentam as duas vezes.
+    if (this.isLocked) return;
+    for (const cb of this.lockErrorListeners) cb();
   };
 }
