@@ -57,12 +57,37 @@ td{border-bottom:1px solid var(--rule);padding:9px 8px;vertical-align:top}
 .src{font-size:14px;color:var(--mute)}
 .src a{color:inherit}
 a{color:var(--coral)}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);padding-block:0}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+.tabs a{font:700 14px/1 Silkscreen,Inter,monospace;color:var(--mute);text-decoration:none;padding:14px 12px 12px;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--coral)}
+.tabs a:hover{color:var(--ink)}
+[hidden]{display:none!important}
+.ver{border-top:1px solid var(--rule);padding:18px 0 6px}
+.ver h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:4px}
+.ver h2 small{font:400 14px Inter,sans-serif;color:var(--mute)}
+.ver h3{display:flex;gap:8px;align-items:center;font-size:15px;margin:12px 0 4px}
+.ver ul{margin:0 0 8px;padding-left:20px;max-width:80ch}
+.ver li{margin-bottom:5px}
+.ver code,.post code{font-size:.92em}
+.post{border-top:1px solid var(--rule);padding:22px 0 8px}
+.post h2{margin-bottom:2px}
+.post .src{margin-bottom:12px}
+.post img{max-width:100%;height:auto;border-radius:6px}
+.post ul,.post ol{padding-left:22px;max-width:72ch}
 @media(max-width:760px){.cols{grid-template-columns:1fr}.months,.lane{grid-template-columns:86px 1fr}.marks{left:86px}.lane>div:first-child{font-size:12.5px}.bar{font-size:0;padding:0}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px;flex:0 0 34%}}
 </style>
 </head>
 <body>
 
+<nav class="band tabs" aria-label="Abas"><div class="wrap">
+<a href="#plano" data-tab="plano">Plano</a>
+<a href="#changelog" data-tab="changelog">Changelog</a>
+<a href="#diario" data-tab="diario">Diário</a>
+</div></nav>
+
+<main id="tab-plano">
 <section class="band hero"><div class="wrap">
 <h1>Lançamento do Night Shift</h1>
 <p class="src">Plano de 3 de dezembro de 2026, com o jogo na versão 0.17.0.</p>
@@ -127,6 +152,24 @@ a{color:var(--coral)}
 <p class="src">Consultadas em 3/12/2026.</p>
 <p class="src">Steamworks: <a href="https://partner.steamgames.com/doc/gettingstarted/onboarding">cadastro</a> (US$ 100, 21 dias, 2 semanas de página pública, verificação fiscal em até 30 dias) · <a href="https://partner.steamgames.com/doc/gettingstarted/appfee">taxa por app</a> (devolvida após US$ 1.000 de receita) · <a href="https://partner.steamgames.com/doc/store/review_process">revisão</a> (trailer de gameplay, build por sistema, Mac 64-bit, questionário de IA) · <a href="https://partner.steamgames.com/doc/store/releasing">publicação</a> (enviar 7 dias úteis antes; o lançamento é manual) · <a href="https://partner.steamgames.com/doc//store/freetoplay">jogos gratuitos</a>. IA: <a href="https://www.pcgamer.com/software/ai/steam-updates-ai-disclosure-form-to-specify-that-its-focused-on-ai-generated-content-that-is-consumed-by-players-not-efficiency-tools-used-behind-the-scenes/">PC Gamer, jan/2026</a>. Mac: <a href="https://developer.apple.com/developer-id">Developer ID</a>, <a href="https://www.macrumors.com/2024/08/06/macos-sequoia-gatekeeper-security-change/">Gatekeeper no macOS 15</a>. itch.io: <a href="https://itch.io/docs/creators/html5">jogos HTML5</a>. Código: <a href="https://github.com/mtgr18977/nightshift">mtgr18977/nightshift</a>.</p>
 </div></section>
+</main>
+
+<main id="tab-changelog" hidden>
+<section class="band"><div class="wrap">
+<h1>Changelog</h1>
+<p class="src">Lido do <a href="https://github.com/mtgr18977/nightshift/blob/main/CHANGELOG.md">CHANGELOG.md</a> do repositório.</p>
+<div class="tally" id="cl-tally"></div>
+<div class="legend" id="cl-legend" style="margin-bottom:14px"></div>
+<div id="cl"></div>
+</div></section>
+</main>
+
+<main id="tab-diario" hidden>
+<section class="band"><div class="wrap">
+<h1>Diário</h1>
+<div id="posts"></div>
+</div></section>
+</main>
 
 <script>
 {
@@ -216,6 +259,92 @@ let h='<div class="gwrap"><div class="months"><div></div><div class="mrow">'+mon
 h+=lanes.map(l=>`<div class="lane"><div>${S(l[0])}</div><div class="track">${l[1].map(b=>{const a=x(b[0],b[1],b[2]),e=x(b[3],b[4],b[5]);return `<div class="bar ${b[6]==='wait'?'wait':''}" style="left:${a}%;width:${e-a}%;${b[6]!=='wait'?'background:'+bg[b[6]]:''}" title="${S(b[7])}">${S(b[7])}</div>`}).join('')}</div></div>`).join('');
 h+=`<div class="marks"><div class="today" style="left:${x(2026,12,3)}%"></div><div class="launch" style="left:${x(2027,4,13)}%"></div></div></div>`;
 document.getElementById('gantt').innerHTML=h;
+}
+</script>
+<script>
+{
+// Abas: #plano, #changelog, #diario
+const tabs=['plano','changelog','diario'];
+const S=(t)=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Markdown curto: negrito, itálico, código, links e imagens
+const inline=(t,base='')=>S(t)
+  .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(m,a,u)=>`<img alt="${a}" src="${/^(https?:|\/)/.test(u)?u:base+u}" loading="lazy">`)
+  .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,'<a href="$2">$1</a>')
+  .replace(/`([^`]+)`/g,'<code>$1</code>')
+  .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+  .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+const md=(src,base='')=>{
+  let h='',list=null,para=[];
+  const flush=()=>{if(para.length){h+=`<p>${inline(para.join(' '),base)}</p>`;para=[]}if(list){h+=`</${list}>`;list=null}};
+  for(const raw of src.split('\n')){
+    const l=raw.trimEnd();let m;
+    if(!l.trim()){flush();continue}
+    if((m=l.match(/^(#{1,4})\s+(.*)/))){flush();const n=Math.min(m[1].length+1,4);h+=`<h${n}>${inline(m[2],base)}</h${n}>`;continue}
+    if((m=l.match(/^\s*([-*]|\d+\.)\s+(.*)/))){const k=/\d/.test(m[1])?'ol':'ul';if(para.length||list!==k){flush();h+=`<${k}>`;list=k}h+=`<li>${inline(m[2],base)}</li>`;continue}
+    if(list&&/^\s+\S/.test(raw)){h=h.replace(/<\/li>$/,' '+inline(l.trim(),base)+'</li>');continue}
+    if(list)flush();
+    para.push(l.trim());
+  }
+  flush();return h;
+};
+
+let clDone=false,diaDone=false;
+function show(){
+  const id=tabs.includes(location.hash.slice(1))?location.hash.slice(1):'plano';
+  tabs.forEach(t=>{document.getElementById('tab-'+t).hidden=t!==id;const a=document.querySelector(`[data-tab=${t}]`);if(t===id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(id==='changelog'&&!clDone){clDone=true;loadChangelog()}
+  if(id==='diario'&&!diaDone){diaDone=true;loadDiary()}
+}
+addEventListener('hashchange',()=>{show();scrollTo(0,0)});
+show();
+
+// Changelog: lido direto do CHANGELOG.md do main
+const kind={Adicionado:'t-ok',Corrigido:'t-hi',Alterado:'t-mid',Mudado:'t-mid',Removido:'t-no'};
+async function loadChangelog(){
+  const box=document.getElementById('cl');
+  box.innerHTML='<p class="src">Carregando…</p>';
+  let txt;
+  try{const r=await fetch('https://raw.githubusercontent.com/mtgr18977/nightshift/main/CHANGELOG.md',{cache:'no-cache'});if(!r.ok)throw 0;txt=await r.text()}
+  catch(e){box.innerHTML='<p>Não foi possível carregar agora. O histórico está no <a href="https://github.com/mtgr18977/nightshift/blob/main/CHANGELOG.md">CHANGELOG.md</a>.</p>';return}
+  const refs={};txt.replace(/^\[([^\]]+)\]:\s*(\S+)/gm,(m,k,u)=>refs[k]=u);
+  const vers=[];let v=null,sec=null;
+  for(const l of txt.split('\n')){
+    let m;
+    if((m=l.match(/^##\s+\[([^\]]+)\](?:\s*-\s*(\S+))?/))){v={name:m[1],date:m[2]||'',secs:[]};vers.push(v);sec=null;continue}
+    if(!v||/^\[[^\]]+\]:/.test(l))continue;
+    if((m=l.match(/^###\s+(.*)/))){sec={name:m[1].trim(),items:[]};v.secs.push(sec);continue}
+    if((m=l.match(/^\s*-\s+(.*)/))&&sec){sec.items.push(m[1]);continue}
+    if(sec&&sec.items.length&&/^\s+\S/.test(l))sec.items[sec.items.length-1]+=' '+l.trim();
+  }
+  const shown=vers.filter(x=>x.secs.some(s=>s.items.length));
+  const fmt=d=>{const m=d.match(/^(\d{4})-(\d\d)-(\d\d)$/);return m?`${+m[3]}/${+m[2]}/${m[1]}`:d};
+  const count={};shown.forEach(x=>x.secs.forEach(s=>{const k=s.name==='Mudado'?'Alterado':s.name;count[k]=(count[k]||0)+s.items.length}));
+  const total=Object.values(count).reduce((a,b)=>a+b,0);
+  const order=Object.keys(count).sort((a,b)=>count[b]-count[a]);
+  document.getElementById('cl-tally').innerHTML=order.map(k=>`<div class="${kind[k]||'t-na'}" style="flex:${count[k]}" title="${S(k)} ${count[k]}">${count[k]/total>.12?S(k)+' ':''}${count[k]}</div>`).join('');
+  const sw={'t-ok':'var(--ok)','t-hi':'var(--coral)','t-mid':'var(--mid)','t-no':'var(--no)','t-na':'var(--na)'};
+  document.getElementById('cl-legend').innerHTML=order.map(k=>`<span><s style="background:${sw[kind[k]||'t-na']}"></s>${S(k)}: ${count[k]} itens</span>`).join('');
+  box.innerHTML=`<p class="src">${shown.filter(x=>x.date).length} versões, de ${fmt(shown[shown.length-1].date)} a ${fmt(shown.find(x=>x.date).date)}.</p>`+shown.map(x=>{
+    const title=refs[x.name]?`<a href="${S(refs[x.name])}">${S(x.name)}</a>`:S(x.name);
+    return `<article class="ver" id="v${S(x.name)}"><h2>${title}${x.date?`<small>${fmt(x.date)}</small>`:''}</h2>`+x.secs.filter(s=>s.items.length).map(s=>`<h3><span class="tag ${kind[s.name]||'t-na'}">${S(s.name)}</span></h3><ul>${s.items.map(i=>`<li>${inline(i)}</li>`).join('')}</ul>`).join('')+'</article>';
+  }).join('');
+}
+
+// Diário: um arquivo .md por post em diario/, listado em diario/posts.json
+async function loadDiary(){
+  const box=document.getElementById('posts');
+  let list=[];
+  try{const r=await fetch('diario/posts.json',{cache:'no-cache'});if(r.ok)list=await r.json()}catch(e){}
+  if(!list.length){box.innerHTML='<p class="src">Sem posts.</p>';return}
+  list=[...list].sort().reverse();
+  const posts=await Promise.all(list.map(f=>fetch('diario/'+f,{cache:'no-cache'}).then(r=>r.ok?r.text():'').catch(()=>'')));
+  box.innerHTML=posts.map((t,i)=>{
+    if(!t)return '';
+    const f=list[i],d=(f.match(/^(\d{4})-(\d\d)-(\d\d)/)||[]);
+    const m=t.match(/^#\s+(.*)\n?/);const title=m?m[1]:f;const body=m?t.slice(m[0].length):t;
+    return `<article class="post" id="${S(f.replace(/\.md$/,''))}"><h2>${inline(title)}</h2>${d[0]?`<p class="src">${+d[3]}/${+d[2]}/${d[1]}</p>`:''}${md(body,'diario/')}</article>`;
+  }).join('');
+}
 }
 </script>
 </body>

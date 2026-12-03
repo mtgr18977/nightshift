@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Página de lançamento com abas Plano, Changelog e Diário. A aba Changelog lê este arquivo direto do repositório; a aba Diário mostra os posts de `docs/lancamento/diario/`.
+- CONTRIBUTING.md com a regra de entrada no changelog em todo PR e o passo a passo para publicar um post do diário.
+- Checagem no PR que falha quando falta entrada no CHANGELOG.md.
+
 ## [0.17.0] - 2026-12-03
 
 ### Adicionado
