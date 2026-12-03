@@ -1,0 +1,25 @@
+name: Changelog
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  entrada:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: O PR tem entrada no CHANGELOG.md
+        run: |
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$files"
+          if echo "$files" | grep -qx 'CHANGELOG.md'; then exit 0; fi
+          if ! echo "$files" | grep -qv '^docs/lancamento/diario/'; then
+            echo "Só posts do diário: não precisa de entrada."; exit 0
+          fi
+          echo "::error file=CHANGELOG.md::Falta a entrada no CHANGELOG.md (ver CONTRIBUTING.md)."
+          exit 1
