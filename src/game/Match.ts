@@ -2,6 +2,7 @@ import { Cutscene, chapterIntro, chapterOutro } from './ui/Cutscene';
 import * as THREE from 'three';
 import type { Game, GameSystem } from './Game';
 import { emptyStats, type GameState, type MatchStats } from './GameState';
+import { canSaveCheckpoint, checkpointStats } from './matchRules';
 import { HUD, type MenuModel, type MinimapData } from './ui/HUD';
 import type { Enemy, EnemyKind } from './enemies/Enemy';
 import type { Hive } from './enemies/Hive';
@@ -92,6 +93,10 @@ export class Match implements GameSystem {
   readonly waves: WaveManager<WaveEnemy>;
   readonly progress = new Progress(LEVELS.map((l) => l.id));
   stats: MatchStats = emptyStats();
+  /** Estatísticas no começo da onda em andamento (o jogo salvo recomeça a onda). */
+  private waveStartStats: MatchStats = emptyStats();
+  /** Vitória já registrada nesta partida: win() não roda duas vezes e nada mais é salvo. */
+  private finished = false;
   level: LevelDef;
   difficulty: Difficulty;
 
@@ -233,20 +238,23 @@ export class Match implements GameSystem {
     });
     this.combat?.arsenal.select(c.weapon);
     this.stats = { ...emptyStats(), ...c.stats, wavesCleared: c.wavesDone };
+    this.waveStartStats = { ...this.stats };
     this.resumeFrom = c;
   }
 
   /**
    * Salva a partida em andamento no perfil. Chamado ao fim de cada onda, a
    * cada passo do objetivo e em "Salvar e sair". Inimigos vivos não entram:
-   * a onda em andamento recomeça ao continuar.
+   * a onda em andamento recomeça ao continuar (e os abates dela também).
    */
   saveCheckpoint(): void {
-    if (!this.game.inMatch || this.game.player.dead || this.pendingStart) return;
+    const ok = canSaveCheckpoint({ inMatch: this.game.inMatch, dead: this.game.player.dead, finished: this.finished, pendingStart: this.pendingStart });
+    if (!ok) return;
     const p = this.game.player;
-    const st = this.stats;
     const inWave = this.game.state === 'playing' || (this.game.state === 'paused' && !this.waves.inBreak);
-    const wavesDone = Math.max(0, this.waves.wave - (inWave && this.waves.remaining > 0 ? 1 : 0));
+    const restarts = inWave && this.waves.remaining > 0;
+    const wavesDone = Math.max(0, this.waves.wave - (restarts ? 1 : 0));
+    const st = checkpointStats(this.stats, this.waveStartStats, restarts);
     let objective: unknown;
     if (this.objective) objective = this.objective.save();
     else if (this.level.objective.kind === 'hives') objective = this.hives.filter((h) => !h.hive.alive).map((h) => h.spot).concat(this.hivesBefore);
@@ -334,6 +342,8 @@ export class Match implements GameSystem {
       this.bossMusic = boss;
       if (this.game.state === 'playing') music.play(this.musicId(), this.combatIntensity());
     }
+    // Venceu neste quadro: estação, chão que machuca e morte não contam mais.
+    if (this.finished) return;
     this.updateStations(dt);
     this.updateHazards(dt);
     this.updateVisited();
@@ -347,6 +357,8 @@ export class Match implements GameSystem {
     this.placeMug();
     this.chapterDone = undefined;
     this.stats = emptyStats();
+    this.waveStartStats = emptyStats();
+    this.finished = false;
     this.hives = [];
     this.hivesDestroyed = 0;
     this.hivesBefore = [];
@@ -554,13 +566,12 @@ export class Match implements GameSystem {
       .slice(0, o.count)
       .map((p, i) => ({ p, i }))
       .filter(({ i }) => !this.hivesBefore.includes(i))
-      .map(({ p, i }) => ({
-        spot: i,
-        hive: this.combat!.spawnGroup('hive', p.clone(), 1, this.difficulty.enemyHp)[0] as unknown as Hive,
+      .flatMap(({ p, i }) => {
+        const hive = this.combat!.spawnGroup('hive', p.clone(), 1, this.difficulty.enemyHp)[0] as unknown as Hive | undefined;
+        if (!hive) return [];
         // Primeiro bando sai escalonado, para as 3 não soltarem juntas.
-        timer: o.spawnEvery * (0.5 + i * 0.35),
-        wasps: [],
-      }));
+        return [{ spot: i, hive, timer: o.spawnEvery * (0.5 + i * 0.35), wasps: [] }];
+      });
     this.hivesDestroyed = this.hivesBefore.length;
   }
 
@@ -657,6 +668,8 @@ export class Match implements GameSystem {
   }
 
   private win(): void {
+    if (this.finished) return;
+    this.finished = true;
     this.stats.wavesCleared = Math.max(this.stats.wavesCleared, this.waves.wave);
     const ch = chapterOf(this.level);
     const st = this.stats;
@@ -764,6 +777,7 @@ export class Match implements GameSystem {
   private onWaveEvent(e: WaveEvent): void {
     switch (e.type) {
       case 'waveStart':
+        this.waveStartStats = { ...this.stats };
         this.game.setPhase('playing');
         sfx.play('waveStart');
         music.setIntensity(this.combatIntensity());
@@ -801,6 +815,7 @@ export class Match implements GameSystem {
     if (far.length > 0) {
       point = far[(index * 7 + Math.floor(Math.random() * far.length)) % far.length];
     } else {
+      if (points.length === 0) throw new Error(`Match: a fase ${this.level.id} não tem pontos de spawn.`);
       point = points.reduce((a, b) => (a.distanceTo(player) >= b.distanceTo(player) ? a : b));
     }
     if (!this.combat) throw new Error('Match: sistema de combate não conectado (setCombat).');

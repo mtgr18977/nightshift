@@ -112,7 +112,8 @@ export class Player {
   }
 
   takeDamage(amount: number): void {
-    if (this.dead || amount <= 0) return;
+    // NaN deixaria a vida em NaN, que nunca chega a 0 (jogador imortal).
+    if (this.dead || !Number.isFinite(amount) || amount <= 0) return;
     amount *= this.damageTakenMult;
     this.health = Math.max(0, this.health - amount);
     this.timeSinceDamage = 0;
@@ -121,7 +122,7 @@ export class Player {
   }
 
   heal(amount: number): void {
-    if (this.dead || amount <= 0) return;
+    if (this.dead || !Number.isFinite(amount) || amount <= 0) return;
     this.health = Math.min(this.maxHealth, this.health + amount);
   }
 
@@ -131,6 +132,10 @@ export class Player {
   }
 
   update(dt: number, input: InputManager): void {
+    // dt inválido zeraria a integração; acima do teto do loop, os 16 sub-passos
+    // de 0,1 m não cobririam o quadro e uma parede fina poderia ser atravessada.
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    dt = Math.min(dt, CONFIG.loop.maxDelta);
     this.timeSinceDamage += dt;
     if (this.dead) return;
 
@@ -261,7 +266,8 @@ export class Player {
       if (b.max.y <= feet + stepTolerance || b.min.y >= head) continue;
       // Degrau: borda baixa o bastante (contando o pulo) sobe sozinho, em vez de bloquear.
       const rise = b.max.y - this.feetY;
-      if (rise <= P.stepHeight && b.min.y <= this.feetY + 0.1) {
+      // Sem espaço para a cabeça em cima do degrau: ele bloqueia como parede.
+      if (rise <= P.stepHeight && b.min.y <= this.feetY + 0.1 && this.headroomAt(b.max.y)) {
         const cxs = THREE.MathUtils.clamp(this.position.x, b.min.x, b.max.x);
         const czs = THREE.MathUtils.clamp(this.position.z, b.min.z, b.max.z);
         const ddx = this.position.x - cxs;
@@ -311,6 +317,21 @@ export class Player {
     const lim = this.arenaHalf - rad;
     this.position.x = THREE.MathUtils.clamp(this.position.x, -lim, lim);
     this.position.z = THREE.MathUtils.clamp(this.position.z, -lim, lim);
+  }
+
+  /** Cabe o jogador em pé com os pés em `feet` (nenhuma caixa entre os pés e a cabeça)? */
+  private headroomAt(feet: number): boolean {
+    const r2 = P.radius * P.radius * 0.8;
+    const head = feet + P.eyeHeight + 0.1;
+    for (const b of this.colliders) {
+      if (b.min.y >= head || b.max.y <= feet + 0.05) continue;
+      const cx = THREE.MathUtils.clamp(this.position.x, b.min.x, b.max.x);
+      const cz = THREE.MathUtils.clamp(this.position.z, b.min.z, b.max.z);
+      const dx = this.position.x - cx;
+      const dz = this.position.z - cz;
+      if (dx * dx + dz * dz < r2) return false;
+    }
+    return true;
   }
 
   /** Piso (y = 0), topo de caixas ao cair e teto de caixas ao subir. */

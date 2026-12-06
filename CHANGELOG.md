@@ -6,8 +6,21 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.17.1] - 2026-12-06
+
+### Corrigido
+
+- Salvar no meio de uma onda e continuar recomeçava a onda, mas os abates dela já estavam somados e contavam de novo. Agora o jogo salvo guarda os abates do começo da onda. Na web e no nativo.
+- A vitória podia ser registrada duas vezes no mesmo quadro, e o chão que machuca e as estações de vida continuavam agindo nesse quadro depois dela (web).
+- Dano ou cura que não fosse um número (NaN) deixava a vida em NaN e o jogador imortal na web, e matava na hora no nativo. Agora é ignorado.
+- Um quadro muito longo, chamado fora do loop principal, podia passar do limite de sub-passos da colisão e atravessar uma parede fina. O jogador agora limita o próprio passo de tempo e ignora um passo inválido. Na web e no nativo.
+- O degrau automático subia o jogador mesmo com um teto baixo logo acima, e a cabeça ficava dentro do teto. Agora o degrau sem espaço em cima bloqueia como uma parede. Na web e no nativo.
+- Uma morte no meio de um disparo podia, se fizesse outro raio de mira, apagar a lista de acertos do próprio disparo (web).
+- Uma colmeia que não nascesse travava a fase das colmeias, e fase sem ponto de surgimento dava um erro confuso. Agora a colmeia é pulada e o erro diz qual fase está sem pontos (web).
+
 ### Adicionado
 
+- 11 testes novos na web (jogo salvo, dano inválido, quadro longo, degrau sob teto) e 5 no nativo. O ritmo Rápido agora volta ao Padrão depois de cada teste, mesmo quando um falha.
 - Página de lançamento com abas Plano, Changelog e Diário. A aba Changelog lê este arquivo direto do repositório; a aba Diário mostra os posts de `docs/lancamento/diario/`.
 - CONTRIBUTING.md com a regra de entrada no changelog em todo PR e o passo a passo para publicar um post do diário.
 - Checagem no PR que falha quando falta entrada no CHANGELOG.md.
@@ -247,7 +260,8 @@ Primeira versão numerada. O jogo agora se chama **Night Shift** (em português,
 - Visual em pixel art 3D: inimigos em 8 direções, paredes com tijolo, grade, ladrilho e cano, contorno nas quinas.
 - Novo nome: **Night Shift** / **Plantão** (antes "ORBITA: Última Vigília").
 
-[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.17.0...HEAD
+[Não lançado]: https://github.com/mtgr18977/nightshift/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/mtgr18977/nightshift/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/mtgr18977/nightshift/releases/tag/v0.17.0
 [0.16.2]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.2
 [0.16.1]: https://github.com/mtgr18977/nightshift/releases/tag/v0.16.1

@@ -109,6 +109,11 @@ export class Combat {
   private raycaster = new THREE.Raycaster();
   private losRay = new THREE.Raycaster();
   private hits: THREE.Intersection[] = [];
+  /**
+   * Acertos em inimigos de um disparo. Lista própria: uma morte no meio do
+   * laço (onDeath) pode fazer outro raycast, que zeraria `hits`.
+   */
+  private shotHits: THREE.Intersection[] = [];
   private firing = false;
   private wasFiring = false;
   private reloadQueued = false;
@@ -413,13 +418,13 @@ export class Combat {
       const wall = this.hits.length ? this.hits[0] : null;
       const wallDist = wall ? wall.distance : shot.range;
 
-      this.hits.length = 0;
-      this.raycaster.intersectObjects(this.hitboxes, false, this.hits);
+      this.shotHits.length = 0;
+      this.raycaster.intersectObjects(this.hitboxes, false, this.shotHits);
       const struck = new Set<Enemy>();
       let endDist = wallDist;
       let endNormal: THREE.Vector3 | null = wall?.face ? wall.face.normal.clone().transformDirection(wall.object.matrixWorld) : null;
       let stoppedByEnemy = false;
-      for (const h of this.hits) {
+      for (const h of this.shotHits) {
         if (h.distance >= wallDist) break;
         const enemy = h.object.userData.enemy as Enemy | undefined;
         if (!enemy || !enemy.alive || struck.has(enemy)) continue;
