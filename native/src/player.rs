@@ -223,6 +223,12 @@ pub fn player_update(
 
 /// Move o jogador `dt` segundos pela velocidade atual, com gravidade e colisões.
 fn integrate(pos: &mut Vec3, pl: &mut Player, dt: f32, gravity: f32, colliders: &[Aabb], bound: f32) {
+    // dt inválido estragaria a posição; acima do teto, os 16 sub-passos de 0,1 m
+    // não cobririam o quadro e uma parede fina poderia ser atravessada.
+    if !dt.is_finite() || dt <= 0.0 {
+        return;
+    }
+    let dt = dt.min(P::MAX_DELTA);
     let travel = pl.velocity.x.hypot(pl.velocity.z).max(pl.velocity.y.abs()) * dt;
     let steps = ((travel / MAX_SUBSTEP).ceil() as usize).clamp(1, MAX_SUBSTEPS);
     let h = dt / steps as f32;
@@ -249,7 +255,8 @@ fn resolve_horizontal(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb], bound
         }
         // Degrau: borda baixa o bastante sobe sozinha, em vez de bloquear.
         let rise = b.max.y - feet;
-        if rise <= P::STEP_HEIGHT && b.min.y <= feet + 0.1 {
+        // Sem espaço para a cabeça em cima do degrau: ele bloqueia como parede.
+        if rise <= P::STEP_HEIGHT && b.min.y <= feet + 0.1 && headroom_at(*pos, b.max.y, colliders) {
             let cxs = pos.x.clamp(b.min.x, b.max.x);
             let czs = pos.z.clamp(b.min.z, b.max.z);
             let ddx = pos.x - cxs;
@@ -303,6 +310,20 @@ fn resolve_horizontal(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb], bound
     let lim = bound - rad;
     pos.x = pos.x.clamp(-lim, lim);
     pos.z = pos.z.clamp(-lim, lim);
+}
+
+/// Cabe o jogador em pé com os pés em `feet` (nenhuma caixa entre os pés e a cabeça)?
+fn headroom_at(pos: Vec3, feet: f32, colliders: &[Aabb]) -> bool {
+    let r2 = P::RADIUS * P::RADIUS * 0.8;
+    let head = feet + P::EYE_HEIGHT + 0.1;
+    !colliders.iter().any(|b| {
+        if b.min.y >= head || b.max.y <= feet + 0.05 {
+            return false;
+        }
+        let dx = pos.x - pos.x.clamp(b.min.x, b.max.x);
+        let dz = pos.z - pos.z.clamp(b.min.z, b.max.z);
+        dx * dx + dz * dz < r2
+    })
 }
 
 fn resolve_vertical(pos: &mut Vec3, pl: &mut Player, colliders: &[Aabb]) {
@@ -395,6 +416,45 @@ mod tests {
                 apex = apex.max(pos.y - EYE);
             }
             assert!((apex - 6.2 * 6.2 / 36.0).abs() < 0.01, "{fps} FPS: pulo de {apex}");
+        }
+    }
+
+    #[test]
+    fn nao_atravessa_parede_num_quadro_longo() {
+        let wall = [aabb([0.0, 0.0, -5.0], [0.15, 3.0, 5.0])];
+        let mut pl = Player::new(0.0);
+        let mut pos = Vec3::new(-0.6, EYE, 0.0);
+        pl.velocity.x = 17.5;
+        integrate(&mut pos, &mut pl, 1.0, 24.0, &wall, 40.0);
+        assert!(pos.x < 0.0, "atravessou (x = {})", pos.x);
+    }
+
+    #[test]
+    fn dt_invalido_nao_estraga_a_posicao() {
+        let mut pl = Player::new(0.0);
+        pl.velocity.x = 5.0;
+        let mut pos = Vec3::new(0.0, EYE, 0.0);
+        for dt in [f32::NAN, f32::INFINITY, -1.0, 0.0] {
+            integrate(&mut pos, &mut pl, dt, 18.0, &[], 40.0);
+        }
+        assert_eq!(pos, Vec3::new(0.0, EYE, 0.0));
+    }
+
+    #[test]
+    fn sobe_degrau_baixo_e_nao_sobe_com_teto_em_cima() {
+        let step = aabb([0.0, 0.0, -2.0], [4.0, 0.4, 2.0]);
+        let ceiling = aabb([0.0, 2.0, -2.0], [4.0, 2.5, 2.0]);
+        for (colliders, expected) in [(vec![step], 0.4), (vec![step, ceiling], 0.0)] {
+            let mut pl = Player::new(0.0);
+            let mut pos = Vec3::new(-1.0, EYE, 0.0);
+            for _ in 0..30 {
+                pl.velocity.x = 5.0;
+                integrate(&mut pos, &mut pl, 1.0 / 60.0, 18.0, &colliders, 40.0);
+            }
+            assert!((pos.y - EYE - expected).abs() < 0.01, "pés em {} (esperado {expected})", pos.y - EYE);
+            if expected == 0.0 {
+                assert!(pos.x < 0.0, "entrou embaixo do teto (x = {})", pos.x);
+            }
         }
     }
 }

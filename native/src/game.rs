@@ -292,6 +292,9 @@ pub struct MatchState {
     pub looping: bool,
     /// Algum passo foi cumprido: salvar o jogo (lido pelo sistema de saves).
     pub want_checkpoint: bool,
+    /// Abates no começo da onda em andamento: o jogo salvo recomeça a onda, e os
+    /// abates dela não podem contar duas vezes.
+    pub wave_start_kills: u32,
     /// Jogo salvo escolhido em Continuar (lido ao começar).
     pub continue_from: Option<crate::progress::Checkpoint>,
     last_taken: f32,
@@ -334,6 +337,7 @@ impl Default for MatchState {
             boss: false,
             looping: false,
             want_checkpoint: false,
+            wave_start_kills: 0,
             continue_from: None,
             last_taken: 0.0,
             hazard_acc: 0.0,
@@ -451,6 +455,7 @@ fn start_match(
     m.hazard_acc = 0.0;
     m.hazard_time = 0.0;
     m.want_checkpoint = false;
+    m.wave_start_kills = 0;
     *stats = MatchStats::default();
     *health = Health { mult: d.damage_taken, ..default() };
     arsenal.reset();
@@ -635,6 +640,7 @@ fn resume_from(
     health.health = c.health.clamp(1.0, health.max);
     health.taken = c.stats.damage_taken;
     stats.kills = c.stats.kills;
+    m.wave_start_kills = c.stats.kills;
     stats.shots_fired = c.stats.shots_fired;
     stats.shots_hit = c.stats.shots_hit;
     stats.time = c.stats.time_seconds;
@@ -674,19 +680,21 @@ pub fn autosave(
     let live = matches!(flow.screen, Screen::Playing | Screen::Paused) && m.phase == Phase::Playing && health.health > 0.0 && !matches!(m.obj, Obj::Pending);
     if live {
         let (tf, pl) = *player;
+        let waves_done = m.waves_done();
+        let kills = checkpoint_kills(stats.kills, m.wave_start_kills, waves_done < m.waves.round);
         let ammo = arsenal.weapons.iter().map(|w| crate::progress::WeaponSave { ammo: w.ammo, reserve: w.reserve.floor() }).collect();
         progress.save_checkpoint(crate::progress::Checkpoint {
             level: crate::progress::LEVEL_IDS[cfg.level].to_string(),
             difficulty: crate::progress::DIFF_IDS[cfg.difficulty as usize].to_string(),
             pace: if cfg.pace == PaceId::Rapido { "rapido" } else { "padrao" }.to_string(),
-            waves_done: m.waves_done(),
+            waves_done,
             health: health.health,
             pos: tf.translation.to_array(),
             yaw: pl.yaw,
             weapon: arsenal.selected(),
             ammo,
             stats: crate::progress::StatsSave {
-                kills: stats.kills,
+                kills,
                 shots_fired: stats.shots_fired,
                 shots_hit: stats.shots_hit,
                 damage_taken: health.taken,
@@ -699,6 +707,12 @@ pub fn autosave(
     if quit {
         requests.0 = Some(Request::ToMenu);
     }
+}
+
+/// Abates que vão para o jogo salvo: com a onda em andamento, ela recomeça ao
+/// continuar, então vale o número do começo dela.
+fn checkpoint_kills(now: u32, wave_start: u32, wave_restarts: bool) -> u32 {
+    if wave_restarts { wave_start } else { now }
 }
 
 /// Grupo de inimigos num ponto da fase a 12 m ou mais do jogador.
@@ -882,6 +896,7 @@ pub fn match_update(
     for e in events {
         match e {
             WaveEvent::Start(n) => {
+                m.wave_start_kills = stats.kills;
                 wave_start_banner(&mut banner, n, m.total_waves, m.looping);
                 crate::audio::play(Sfx::WaveStart);
             }
@@ -1437,5 +1452,16 @@ pub fn test_hooks(
             describe(&mut m, &stats);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod checkpoint_tests {
+    use super::checkpoint_kills;
+
+    #[test]
+    fn abates_da_onda_que_recomeca_nao_contam_duas_vezes() {
+        assert_eq!(checkpoint_kills(14, 10, true), 10);
+        assert_eq!(checkpoint_kills(14, 10, false), 14);
     }
 }

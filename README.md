@@ -4,7 +4,7 @@ FPS 3D para navegador e para desktop (Mac, Windows e Linux), feito só para estu
 
 - **Web:** TypeScript + Vite + Three.js, publicado na Netlify
 - **Nativo:** Rust + Bevy, na pasta [`native/`](native/)
-- **Versão atual:** 0.17.0 — [releases](https://github.com/mtgr18977/nightshift/releases) · [histórico de versões](CHANGELOG.md) · [como contribuir](CONTRIBUTING.md)
+- **Versão atual:** 0.17.1 — [releases](https://github.com/mtgr18977/nightshift/releases) · [histórico de versões](CHANGELOG.md) · [como contribuir](CONTRIBUTING.md)
 
 ## Rodar a versão web
 

@@ -42,7 +42,8 @@ impl Default for Health {
 
 impl Health {
     pub fn take(&mut self, amount: f32) {
-        if amount <= 0.0 {
+        // NaN mataria na hora (f32::max ignora NaN) e estragaria o dano somado.
+        if !amount.is_finite() || amount <= 0.0 {
             return;
         }
         if self.health <= 0.0 {
@@ -60,7 +61,7 @@ impl Health {
 impl Health {
     /// Dano vindo de um ponto do mundo: além do dano, marca de que lado veio.
     pub fn take_from(&mut self, amount: f32, from: Vec3, eye: Vec3) {
-        if amount <= 0.0 || self.health <= 0.0 {
+        if !amount.is_finite() || amount <= 0.0 || self.health <= 0.0 {
             return;
         }
         self.take(amount);
@@ -82,6 +83,10 @@ impl Health {
 
     /// Cura até o máximo. Devolve quanto curou.
     pub fn heal(&mut self, amount: f32) -> f32 {
+        // NaN curaria tudo (f32::min ignora NaN).
+        if !amount.is_finite() || amount <= 0.0 {
+            return 0.0;
+        }
         let before = self.health;
         self.health = (self.health + amount).min(self.max);
         self.health - before
@@ -428,5 +433,21 @@ pub fn enemies_update(
             fx.sparks_at(p, n, role::DANGER, 8, 4.0);
             fx.impact_flash(p, role::WARNING, 0.2);
         }
+    }
+}
+
+#[cfg(test)]
+mod health_tests {
+    use super::Health;
+
+    #[test]
+    fn dano_e_cura_que_nao_sao_numeros_sao_ignorados() {
+        let mut h = Health { health: 60.0, ..Default::default() };
+        h.take(f32::NAN);
+        h.take(f32::INFINITY);
+        assert_eq!(h.health, 60.0);
+        assert_eq!(h.taken, 0.0);
+        assert_eq!(h.heal(f32::NAN), 0.0);
+        assert_eq!(h.health, 60.0);
     }
 }
