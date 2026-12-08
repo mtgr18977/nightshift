@@ -2,6 +2,8 @@
 
 FPS 3D para navegador e para desktop (Mac, Windows e Linux), feito só para estudo. Toda a arte é gerada por código — geometria Three.js, shaders e texturas desenhadas em canvas — sem sprite, imagem ou modelo importado, e o áudio também sai do código, sem arquivo de som no repositório.
 
+**Jogar no navegador:** <https://fps-sassa.netlify.app>
+
 - **Web:** TypeScript + Vite + Three.js, publicado na Netlify
 - **Nativo:** Rust + Bevy, na pasta [`native/`](native/)
 - **Versão atual:** 0.17.1 — [releases](https://github.com/mtgr18977/nightshift/releases) · [histórico de versões](CHANGELOG.md) · [como contribuir](CONTRIBUTING.md)
