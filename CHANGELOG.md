@@ -6,6 +6,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Alterado
+
+- README revisado para quem chega de fora: link para jogar no navegador (`https://fps-sassa.netlify.app`), nomes certos das armas (*Espalhador* e *Lança-arco*), *atirar* e *recarregar* na tabela de controles, cinco capítulos e nove arenas, canecas escondidas e cor das armas, requisitos da web e do nativo, ajustes e perfis, estrutura atualizada e o que o console expõe.
+- README agora diz que o build para macOS é Apple Silicon e que o áudio só começa depois do primeiro clique ou tecla.
+
 ## [0.17.1] - 2026-12-06
 
 ### Corrigido
@@ -187,7 +192,7 @@ Inclui também tudo o que estava previsto para a 0.4.0 (logo, splash, menus, abe
 - Logo da Sassamaru Tiny Games ao abrir o jogo, seguido da splash do Night Shift (Plantão), com os mesmos desenhos da versão web.
 - Menu principal: Nova partida, Controles e Sair do jogo, com a câmera girando devagar pela arena ao fundo.
 - Nova partida em 4 passos, como na web: fase, dificuldade, ritmo e resumo antes de jogar. Fases ainda não liberadas aparecem bloqueadas.
-- Dificuldades Fácil, Normal, Difícil e Pesadelo (liberado ao vencer todas as fases no Difícil), que mudam vida e quantidade de inimigos, dano recebido, cura entre ondas e tempo de pausa.
+- Dificuldades Fácil, Normal, Difícil e Pesadelo (liberado ao vencer todas as fases no Difícil), que mudam vida e quantidade de inimigos, dano recebido, cura entre ondas e pausa.
 - Ritmos Padrão e Rápido. No Rápido tudo fica mais veloz e segurar Espaço encadeia pulos ganhando embalo.
 - CG de abertura antes da Vigília, com as 6 cenas e as legendas da web. Segure qualquer botão por 5 segundos para pular.
 - Pausa com Esc (ou Start no controle, ou ao sair da janela): Retomar, Reiniciar fase, Controles e Voltar ao menu.
@@ -208,7 +213,7 @@ Inclui também tudo o que estava previsto para a 0.4.0 (logo, splash, menus, abe
 - As 5 ondas da Vigília, com pausa de 8 segundos entre elas, cura de 25 e reposição de munição.
 - Estações de vida: curam 40 e voltam depois de 30 segundos.
 - HUD da partida: onda atual, inimigos restantes, avisos de onda, contagem para a próxima onda e marca de acerto.
-- Tela de resultado com fase, dificuldade, ondas, abates, precisão, dano recebido e tempo, e o botão "Jogar novamente" (também com Enter ou com o botão A do controle).
+- Tela de resultado com fase, dificuldade, ondas, abates, precisão, dano recebido e tempo, e o botão "Jogar novamente" (também com Enter ou com a tecla A do controle).
 
 ## [0.2.0] - 2026-12-01
 
