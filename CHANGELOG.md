@@ -10,6 +10,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - README revisado para quem chega de fora: link para jogar no navegador (`https://fps-sassa.netlify.app`), nomes certos das armas (*Espalhador* e *Lança-arco*), *atirar* e *recarregar* na tabela de controles, cinco capítulos e nove arenas, canecas escondidas e cor das armas, requisitos da web e do nativo, ajustes e perfis, estrutura atualizada e o que o console expõe.
 - README agora diz que o build para macOS é Apple Silicon e que o áudio só começa depois do primeiro clique ou tecla.
+- README ganhou duas capturas no topo: a tela de abertura e o menu principal sobre a arena, em `docs/imagens/`.
 
 ## [0.17.1] - 2026-12-06
 

@@ -1,5 +1,9 @@
 # Night Shift (Plantão)
 
+![Tela de abertura do Night Shift](docs/imagens/titulo.png)
+
+![Menu principal sobre a arena](docs/imagens/menu.png)
+
 FPS 3D para navegador e para desktop (Mac, Windows e Linux), feito só para estudo. Toda a arte é gerada por código — geometria Three.js, shaders e texturas desenhadas em canvas — sem sprite, imagem ou modelo importado, e o áudio também sai do código, sem arquivo de som no repositório.
 
 **Jogar no navegador:** <https://fps-sassa.netlify.app>
@@ -103,6 +107,7 @@ data/
 tests/                        # testes da versão web (Vitest)
 native/                       # versão nativa em Rust + Bevy
 docs/lancamento/              # página de lançamento e diário do projeto
+docs/imagens/                 # capturas usadas no README
 ```
 
 A web e a versão nativa leem os mesmos arquivos de `data/`, então arena nova entra ali — o formato está explicado em [`data/README.md`](data/README.md). Como as peças se encaixam está em [ARCHITECTURE.md](ARCHITECTURE.md).
