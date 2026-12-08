@@ -1,14 +1,24 @@
 # Night Shift (Plantão)
 
-FPS 3D para navegador e para desktop (Mac, Windows e Linux), feito só para estudo. Toda a arte é gerada por código — geometria Three.js, shaders e texturas desenhadas em canvas — sem sprite, imagem ou modelo importado.
+FPS 3D para navegador e para desktop (Mac, Windows e Linux), feito só para estudo. Toda a arte é gerada por código — geometria Three.js, shaders e texturas desenhadas em canvas — sem sprite, imagem ou modelo importado, e o áudio também sai do código, sem arquivo de som no repositório.
 
 - **Web:** TypeScript + Vite + Three.js, publicado na Netlify
 - **Nativo:** Rust + Bevy, na pasta [`native/`](native/)
 - **Versão atual:** 0.17.1 — [releases](https://github.com/mtgr18977/nightshift/releases) · [histórico de versões](CHANGELOG.md) · [como contribuir](CONTRIBUTING.md)
 
-## Rodar a versão web
+## Requisitos
 
-Requer Node.js 20.19+ ou 22.12+ (testado com 22).
+**Web:** um navegador com WebGL (o jogo avisa na tela se não encontrar) e, para rodar ou buildar, Node.js 20.19+ ou 22.12+ (testado com 22).
+
+**Nativo:** Rust stable. No Linux, além do toolchain, são necessárias as bibliotecas que o Bevy usa para áudio, entrada e janela — as mesmas que a CI instala:
+
+```bash
+sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+```
+
+No macOS, o alvo é 11.0 ou mais novo; no Windows, o build usa o toolchain MSVC.
+
+## Rodar a versão web
 
 ```bash
 npm install
@@ -18,7 +28,7 @@ npm run preview    # serve o build
 npm test           # testes automáticos (Vitest)
 ```
 
-No console do navegador, `window.game` dá acesso ao jogo para depuração.
+O áudio só começa depois do primeiro clique ou tecla — é regra do navegador. No console do navegador, `window.game` dá acesso ao jogo para depuração.
 
 ## Rodar a versão nativa
 
@@ -28,7 +38,7 @@ cargo run --release
 cargo test --release   # testes do nativo
 ```
 
-Os builds prontos ficam nas [releases](https://github.com/mtgr18977/nightshift/releases): Mac com Apple Silicon (`.dmg`), Windows x64 (`.zip`) e Linux x64 (`.tar.gz`).
+Os builds prontos ficam nas [releases](https://github.com/mtgr18977/nightshift/releases): macOS com Apple Silicon (`.dmg`), Windows x64 (`.zip`) e Linux x64 (`.tar.gz`).
 
 ## Controles
 
@@ -42,7 +52,8 @@ Os builds prontos ficam nas [releases](https://github.com/mtgr18977/nightshift/r
 | E | interagir (segurar nas válvulas da Fundição) |
 | Esc | pausar e soltar o cursor |
 | F3 | medidor de FPS |
-| Controle | Xbox, PlayStation, Switch Pro e Steam Deck |
+
+No controle (Xbox, PlayStation, Switch Pro e Steam Deck): analógicos e gatilhos como no teclado e no mouse, o botão oeste interage e o L3 liga e desliga a corrida.
 
 ## Campanha
 
@@ -53,14 +64,16 @@ Cinco capítulos, cada um com suas fases. As fases aparecem com o capítulo e a 
 | 1 — Turno da Noite | Vigília (5 ondas) · Refeitório (3 ondas, estreia do Faxineiro) · Dormitórios (achar o cartão de acesso) · Coliseu (piso de blocos que sobem e descem, 6 ondas) · Mercado Noturno (segurar o elevador de carga, chefe Carregador) |
 | 2 — Verde | Estufa (destruir as 3 colmeias) |
 | 3 — Ferro | Fundição (abrir as 3 válvulas) |
-| 4 — Memória | Arquivo (labirinto escuro, pegar os 3 núcleos) |
+| 4 — Memória | Arquivo (labirinto escuro com lanterna e mini-mapa, pegar os 3 núcleos) |
 | 5 — Coração | Núcleo (chefe Coração) |
 
-Quatro armas (Rifle de Energia, Dispersora, Lança de Arco e Morteiro de Plasma), dificuldades Fácil, Normal, Difícil e Pesadelo — o Pesadelo abre ao vencer tudo no Difícil — e ritmo Padrão ou Rápido. Cada fase tem caminhos escondidos com estação de vida.
+Nas fases de objetivo, as ondas se repetem até o objetivo ser cumprido. Quatro armas (Rifle de Energia, Dispersora, Lança de Arco e Morteiro de Plasma), dificuldades Fácil, Normal, Difícil e Pesadelo — o Pesadelo abre ao vencer tudo no Difícil — e ritmo Padrão ou Rápido. Cada fase tem caminhos escondidos com estação de vida.
 
 ## Ajustes e perfis
 
-Idioma (português ou inglês), volume geral, efeitos e música, sensibilidade, inverter eixo Y, campo de visão, tamanho dos pixels, tamanho da mira, medidor de FPS e tela cheia. As duas versões têm 3 perfis, cada um com nome próprio, e salvam o jogo ao fim de cada onda e a cada objetivo cumprido.
+Idioma (português ou inglês), volume geral, efeitos e música, sensibilidade do mouse e do controle, inverter eixo Y, assistência de mira, vibração do controle, campo de visão, resolução, tamanho dos pixels, tamanho da mira, medidor de FPS e skin da arma. A versão nativa tem ainda a opção de tela cheia.
+
+As duas versões têm 3 perfis, cada um com nome próprio (até 12 caracteres), e salvam o jogo ao fim de cada onda e a cada objetivo cumprido. "Continuar" retoma a fase em andamento de onde parou.
 
 ## Estrutura
 
@@ -74,14 +87,22 @@ src/
     input/ levels/ player/ render/ settings/   # entrada, fases, jogador, desenho, ajustes
     ui/ waves/ weapons/ world/                 # telas, ondas, armas e mundo
 data/
+  README.md                   # como escrever uma arena
   chapters.json               # ordem dos capítulos e das arenas
   arenas/*.json               # dados de cada arena (neblina, ondas, objetivo...)
+tests/                        # testes da versão web (Vitest)
 native/                       # versão nativa em Rust + Bevy
+docs/lancamento/              # página de lançamento e diário do projeto
 ```
 
-A web e a versão nativa leem os mesmos arquivos de `data/`, então arena nova entra ali. Como as peças se encaixam está em [ARCHITECTURE.md](ARCHITECTURE.md).
+A web e a versão nativa leem os mesmos arquivos de `data/`, então arena nova entra ali — o formato está explicado em [`data/README.md`](data/README.md). Como as peças se encaixam está em [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Cada pull request roda a checagem de tipos, os testes e o build da web, e o build e os testes do nativo.
+## Testes e integração contínua
+
+- `npm run typecheck` e `npm test` para a versão web, `cargo test --release` para a nativa.
+- O workflow da web roda tipos, testes e build em pushes e pull requests que mexam em código web.
+- O workflow do nativo compila para macOS (Apple Silicon), Windows x64 e Linux x64, e roda os testes no Linux, quando muda algo em `native/` ou `data/`.
+- Os dois ignoram mudanças só de Markdown, então um pull request apenas de documentação não dispara checagem.
 
 ## Licença
 
